@@ -63,7 +63,7 @@ llm:
 
 **3.** Restart the server, then test with `/ai Hello`
 
-> Supports all OpenAI-compatible APIs — DeepSeek / Zhipu AI / Moonshot / SiliconFlow (China) · OpenAI / Groq / Gemini / OpenRouter (International). Just change `api_url` and `model`.
+> Supports all OpenAI-compatible APIs — DeepSeek / Zhipu AI / Moonshot / SiliconFlow (China) · OpenAI / Groq / Gemini / OpenRouter / OrcaRouter (International). Just change `api_url` and `model`.
 
 ## Examples
 
