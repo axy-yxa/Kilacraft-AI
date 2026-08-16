@@ -160,4 +160,14 @@ public class WebConfigManager {
     public boolean isYouComConfigured() {
         return youComApiKey != null && !youComApiKey.isEmpty();
     }
+
+    /**
+     * 是否至少配置了一家搜索供应商的 API key。
+     *
+     * <p>注册阶段与 Mod 能力位判定共用：仅 {@code search.enabled=true} 但无任何供应商 key 时，
+     * WebSearchSkill 不应进意图识别候选（否则 LLM 选中后执行才报"未配置"，体验差）。</p>
+     */
+    public boolean hasAnyProviderConfigured() {
+        return isZhipuConfigured() || isBaiduQianfanConfigured() || isVolcengineDoubaoConfigured() || isQiniuBaiduConfigured() || isAlibabaIqsConfigured() || isTavilyConfigured() || isBraveConfigured() || isExaConfigured() || isYouComConfigured();
+    }
 }

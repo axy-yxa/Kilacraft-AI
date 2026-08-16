@@ -2,11 +2,11 @@ package com.zm.kilacraftAI.service.event;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ServerEventTypeEnum;
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.db.DatabaseManager;
 import com.zm.kilacraftAI.db.dao.ServerEventDao;
-import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import org.bukkit.Material;
 import org.bukkit.entity.*;
@@ -94,14 +94,10 @@ public class EventCollector implements Listener {
      *
      * <p>EntityResurrectEvent 在实体可能复活时触发。isCancelled=true 表示没有图腾，
      * 因此 ignoreCancelled=true 只监听实际触发图腾的情况。</p>
-     *
-     * <p>注意：getLastDamageCause() 在复活事件中可能已被清除，
-     * 改用缓存最后伤害源的方式获取真实死因。</p>
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTotemUse(EntityResurrectEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        // 优先从缓存的最后伤害源获取，fallback 到空串
         String cause = "";
         if (player.getLastDamageCause() != null) {
             cause = player.getLastDamageCause().getCause().name();
@@ -157,10 +153,9 @@ public class EventCollector implements Listener {
         String cause = entity.getLastDamageCause() != null ? entity.getLastDamageCause().getCause().name() : "UNKNOWN";
         StringBuilder data = new StringBuilder(entity.getType().name()).append(" (").append(cause).append(")");
 
-        // 追加杀手实体信息（如被僵尸打死、被骷髅射死等）
+        // 如果杀手是投射物（如箭），追溯到真正的发射者
         if (entity.getLastDamageCause() instanceof EntityDamageByEntityEvent edbe) {
             Entity damager = edbe.getDamager();
-            // 如果杀手是投射物（如箭），追溯到真正的发射者
             if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter) {
                 damager = shooter;
             }
@@ -183,9 +178,7 @@ public class EventCollector implements Listener {
         if (killer == null) return;
         // 排除自杀（虽然理论上不会发生，防御性判断）
         if (killer.getUniqueId().equals(victim.getUniqueId())) return;
-        // 杀手侧：击杀了谁
         submitEvent(ServerEvent.of(ServerEventTypeEnum.PLAYER_PVP_KILL, killer.getUniqueId(), victim.getUniqueId(), victim.getName()));
-        // 受害者侧：被谁击杀
         submitEvent(ServerEvent.of(ServerEventTypeEnum.PLAYER_PVP_DEATH, victim.getUniqueId(), killer.getUniqueId(), killer.getName()));
     }
 
@@ -235,7 +228,6 @@ public class EventCollector implements Listener {
     public void onCureVillager(EntityTransformEvent event) {
         if (event.getTransformReason() != EntityTransformEvent.TransformReason.CURED) return;
         if (!(event.getEntity() instanceof ZombieVillager)) return;
-        // 僵尸村民转换位置附近最近的在线玩家
         Player nearest = getNearestPlayer(event.getEntity(), 10.0);
         if (nearest == null) return;
         submitEvent(ServerEvent.of(ServerEventTypeEnum.PLAYER_CURE_VILLAGER, nearest.getUniqueId(), ""));

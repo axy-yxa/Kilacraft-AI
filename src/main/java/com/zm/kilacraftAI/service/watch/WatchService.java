@@ -235,7 +235,6 @@ public final class WatchService implements Listener {
         if (list == null || list.isEmpty()) {
             return SkillResult.success(I18nService.tr("当前没有任何监听。"));
         }
-        // 精确匹配 watchId
         if (watchId != null && !watchId.isBlank()) {
             List<Watch> removed = new ArrayList<>();
             synchronized (list) {
@@ -254,7 +253,6 @@ public final class WatchService implements Listener {
                 return SkillResult.success(I18nService.tr("已取消监听：{}", watchId));
             }
         }
-        // 模糊匹配 description
         if (description != null && !description.isBlank()) {
             List<Watch> snapshot;
             synchronized (list) {
@@ -432,7 +430,7 @@ public final class WatchService implements Listener {
             }
 
             Map<String, String> entities = new LinkedHashMap<>(watch.params());
-            // 安全消毒（不可跳过，§6.4）
+            // 安全消毒不可跳过
             Map<String, String> sanitized = SkillSecurityFilter.sanitize(watch.skillName(), watch.actionName(), new SkillContext(player, watch.actionName(), entities));
             if (sanitized == null) {
                 PluginLoggerUtil.debug(LOG_MODULE, I18nService.tr("监听评估失败：安全消毒拒绝（玩家 {}，监听 {}，{}.{}）", player.getName(), watch.watchId(), watch.skillName(), watch.actionName()));
@@ -543,7 +541,7 @@ public final class WatchService implements Listener {
             if (coordinator == null) return;
             SkillContext ctx = new SkillContext(player, "notify", Map.of());
             AnalysisSummary summary = new AnalysisSummary().userMessage(userMessage).injectEventTrigger(eventDescription);
-            coordinator.outputAnalysisResult(player, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.SKILL_RESULT, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
+            coordinator.outputAnalysisResult(player, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.NOTIFICATION, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
                 if (player.isOnline() && plugin.getTriggerActionPresenter() != null) {
                     plugin.getTriggerActionPresenter().present(player, userMessage, intentText);
                 }
@@ -636,15 +634,11 @@ public final class WatchService implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID id = event.getPlayer().getUniqueId();
-        // 暂停轮询定时器
         FoliaCompat.ScheduledTask task = pollTasks.remove(id);
         if (task != null) task.cancel();
-        // 清理防重入锁
         pollLocks.remove(id);
         // 单例 Listener 常驻，事件索引在延迟窗口超时统一清理（防永久离线泄漏）
-        // 如果没有 watch，不需要延迟删除
         if (!watches.containsKey(id) || watches.get(id).isEmpty()) return;
-        // 启动延迟删除定时器
         long graceTicks = configManager.getOfflineGraceMinutes() * 60L * 20L;
         FoliaCompat.ScheduledTask timer = FoliaCompat.runTaskLater(plugin, () -> {
             List<Watch> removed = watches.remove(id);
@@ -725,20 +719,17 @@ public final class WatchService implements Listener {
         private final String displayName;
         private final WatchMode mode;
 
-        // POLLING 字段
         private final String skillName;
         private final String actionName;
         private final String resultPath;
         private final Map<String, String> params;
 
-        // 共有字段
         private final String operator;
         private final String threshold;
         private final String intent;
         private final boolean singleShot;
         private final UUID owner;
 
-        // EVENT 字段
         private final String eventType;
         private final Map<String, String> filterParams;
 

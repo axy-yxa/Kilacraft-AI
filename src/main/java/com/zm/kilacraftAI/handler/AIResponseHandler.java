@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /**
  * AI 响应处理器接口
- * 用于统一处理 AI 的响应结果
+ * <p>用于统一处理 AI 的响应结果。
  *
  * @author Zm_Mmm
  * @since 2026-03-25
@@ -41,6 +41,23 @@ public interface AIResponseHandler {
     void showStreamChunk(String chunk, String currentMessage);
 
     /**
+     * 显示思考内容增量（深度思考模型的 reasoning_content 流式片段）。
+     * default 空实现——只有需要转发给 Mod 的 handler 才 override。
+     *
+     * @param delta            思考内容增量
+     * @param currentReasoning 当前累积的完整思考内容
+     */
+    default void showReasoningChunk(String delta, String currentReasoning) {
+    }
+
+    /**
+     * 思考内容结束（正文即将开始输出）。
+     * default 空实现——handler 可据此触发 UI 折叠等行为。
+     */
+    default void showReasoningEnd() {
+    }
+
+    /**
      * 处理错误
      *
      * @param errorMessage 错误信息
@@ -53,4 +70,15 @@ public interface AIResponseHandler {
      * @return true 启用流式输出
      */
     boolean isStreamOutputEnabled();
+
+    /**
+     * 是否计入玩家 LLM 预算。
+     *
+     * <p>与 {@link #getPlayerId()} 解耦：返回真实 playerId 的调用会被注册进 inFlightCalls
+     * （可被取消），但只有此方法返回 true 才计入预算。意图识别等物理隔离内部步骤
+     * 返回 false（可取消但不消耗玩家预算）。default true 保持现有实现语义不变。</p>
+     */
+    default boolean countsToBudget() {
+        return true;
+    }
 }

@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.skills.framework.Skill;
 import com.zm.kilacraftAI.skills.framework.SkillManager;
@@ -24,47 +25,37 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, String[] args) {
         if (args.length == 1) {
-            // 第一级参数：所有子命令
             List<String> completions = new ArrayList<>();
 
-            // reload 命令（需要权限）
             if (PluginPermissionEnum.RELOAD.hasPermission(sender)) {
                 completions.add("reload");
             }
 
-            // clear 命令（需要权限）
             if (PluginPermissionEnum.CLEAR_SELF.hasPermission(sender) || PluginPermissionEnum.CLEAR_OTHER.hasPermission(sender)) {
                 completions.add("clear");
             }
 
-            // chat 命令（如果启用）
             completions.add("chat");
 
-            // knowledge 命令（需要权限）
             if (PluginPermissionEnum.KNOWLEDGE.hasPermission(sender)) {
                 completions.add("knowledge");
             }
 
-            // personalities 命令（需要权限）
             if (PluginPermissionEnum.PERSONALITIES.hasPermission(sender)) {
                 completions.add("personalities");
             }
 
-            // suggestion 命令（全体可用，玩家级开关）
             completions.add("suggestion");
 
-            // tasks 命令（需要权限）
             if (PluginPermissionEnum.TASKS.hasPermission(sender)) {
                 completions.add("tasks");
             }
 
-            // profile 命令（需要管理员权限）
             if (PluginPermissionEnum.ADMIN_HEALTH.hasPermission(sender)) {
                 completions.add("profile");
                 completions.add("notify");
             }
 
-            // 查询类命令（自查看或对应 other 权限）
             if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender) || PluginPermissionEnum.USAGE_OTHER.hasPermission(sender)) {
                 completions.add("usage");
             }
@@ -74,10 +65,11 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender) || PluginPermissionEnum.MEMORY_OTHER.hasPermission(sender)) {
                 completions.add("memory");
             }
-            // 全体可用
+            if (PluginPermissionEnum.SHARE.hasPermission(sender)) {
+                completions.add("share");
+            }
             completions.add("skills");
             completions.add("run");
-            // 管理员信息命令
             if (PluginPermissionEnum.ADMIN_INFO.hasPermission(sender)) {
                 completions.add("doctor");
                 completions.add("about");
@@ -90,7 +82,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 2 && "knowledge".equals(args[0])) {
-            // knowledge 的子命令
             List<String> completions = new ArrayList<>();
 
             if (PluginPermissionEnum.KNOWLEDGE.hasPermission(sender)) {
@@ -101,7 +92,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 2 && "personalities".equals(args[0])) {
-            // personalities 的子命令
             List<String> completions = new ArrayList<>();
 
             if (PluginPermissionEnum.PERSONALITIES.hasPermission(sender)) {
@@ -112,7 +102,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 2 && "suggestion".equals(args[0])) {
-            // suggestion 的子命令
             List<String> completions = new ArrayList<>();
             completions.add("on");
             completions.add("off");
@@ -121,7 +110,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 2 && "profile".equals(args[0])) {
-            // profile 的子命令
             List<String> completions = new ArrayList<>();
 
             if (PluginPermissionEnum.ADMIN_HEALTH.hasPermission(sender)) {
@@ -134,7 +122,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 2 && "notify".equals(args[0])) {
-            // notify 的子命令
             List<String> completions = new ArrayList<>();
 
             if (PluginPermissionEnum.ADMIN_HEALTH.hasPermission(sender)) {
@@ -145,7 +132,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
         }
 
         if (args.length == 3 && "profile".equals(args[0]) && "start".equals(args[1])) {
-            // profile start 的秒数建议
             List<String> completions = new ArrayList<>();
             completions.add("30");
             completions.add("60");
@@ -186,11 +172,15 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             return getCompletions(args[1], completions);
         }
 
-        if (args.length == 2 && "run".equals(args[0]) && sender instanceof Player player) {
+        if (args.length == 2 && "run".equals(args[0])) {
+            // Mod 面板命令通道包装 ModCommandSender（不实现 Player 接口），统一经 playerOf 解包真实玩家
+            Player player = ModCommandSender.playerOf(sender);
             List<String> completions = new ArrayList<>();
-            SkillManager skillManager = KilacraftAI.getInstance().getSkillManager();
-            if (skillManager != null) {
-                for (Skill skill : skillManager.getAvailableSkills(player)) completions.add(skill.getName());
+            if (player != null) {
+                SkillManager skillManager = KilacraftAI.getInstance().getSkillManager();
+                if (skillManager != null) {
+                    for (Skill skill : skillManager.getAvailableSkills(player)) completions.add(skill.getName());
+                }
             }
             return getCompletions(args[1], completions);
         }

@@ -3,9 +3,9 @@ package com.zm.kilacraftAI.skills.bukkit;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
 import com.zm.kilacraftAI.service.bukkit.BukkitAPIResultFormatter;
 import com.zm.kilacraftAI.service.translate.ItemTranslator;
+import com.zm.kilacraftAI.skills.framework.SkillResult;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -20,10 +20,9 @@ import java.util.Set;
 /**
  * 玩家基础信息查询 Skill（player.info 域，18 个 action）
  *
- * <p>承载原 {@code GenericBukkitAPISkill} 中权限 {@code kilacraft.api.player.info} 下的全部 API：
+ * <p>提供权限 {@code kilacraft.api.player.info} 下的全部 API：
  * 位置/视线位置/速度/游戏模式/飞行状态与速度/行走速度/主手偏好/Ping/载具/瞄准方块/指南针目标/
- * 上次死亡点/姿势/脚下方块/客户端语言/显示名/床重生点。
- * 入参/反参/字段名/线程模型/Folia 兼容逐项沿用原实现，零行为回归。</p>
+ * 上次死亡点/姿势/脚下方块/客户端语言/显示名/床重生点。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-03
@@ -107,7 +106,6 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
         dataMap.put("y", y);
         dataMap.put("z", z);
         if (world != null) dataMap.put("world", world);
-        // 模板 "位置：X={x}, Y={y}, Z={z}, 世界={world}"，x/y/z 经 formatMapValue（%.2f）
         String worldDisplay = world != null ? world : BukkitAPIResultFormatter.formatMapValue(null);
         String message = I18nService.tr("位置：X={}, Y={}, Z={}, 世界={}", String.format("%.2f", x), String.format("%.2f", y), String.format("%.2f", z), worldDisplay);
         return SkillResult.success(message, dataMap);
@@ -116,8 +114,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 视线位置（method_chain: getEyeLocation，返回 Location）
      *
-     * <p>Folia 路径：extractThreadSafeData(Location) 提取为 Map，formatLocationFromMap 格式化（「位置：...」）；
-     * Spigot 路径：返回原始 Location，extractDataFromResult 提取字段，formatResult 走默认 toString（沿用原行为）。</p>
+     * <p>Folia 路径提取为 Map 后经 formatLocationFromMap 格式化；Spigot 路径直接 toString。</p>
      */
     private SkillResult getEyeLocation(Player player) {
         Location loc = player.getEyeLocation();
@@ -133,7 +130,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
             }
             message = BukkitAPIResultFormatter.formatLocationFromMap(locMap);
         } else {
-            // Spigot：原始 Location，formatResult 无 Location 分支，走 toString（原行为）
+            // Spigot：原始 Location 直接走 toString
             dataMap.put("raw_result", loc);
             BukkitAPIResultFormatter.putLocationFields(loc, dataMap);
             message = loc.toString();
@@ -144,8 +141,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 速度向量（method_chain: getVelocity，返回 Vector）
      *
-     * <p>Folia 路径：extractThreadSafeData(Vector) 提取为 Map，formatVectorFromMap 格式化；
-     * Spigot 路径：返回原始 Vector，formatResult 走默认 toString。</p>
+     * <p>Folia 路径提取为 Map 后经 formatVectorFromMap 格式化；Spigot 路径直接 toString。</p>
      */
     private SkillResult getVelocity(Player player) {
         Vector velocity = player.getVelocity();
@@ -208,7 +204,6 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", speed);
         dataMap.put("api_id", "get_player_fly_speed");
         dataMap.put("fly_speed", speed);
-        // 原 formatResult：Float 且 apiId 含 "speed" → "速度：{:.2f}"
         String message = I18nService.tr("速度：{}", String.format("%.2f", speed));
         return SkillResult.success(message, dataMap);
     }
@@ -312,8 +307,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 指南针目标（method_chain: getCompassTarget，返回 Location）
      *
-     * <p>Folia 路径：extractThreadSafeData(Location)→Map，formatLocationFromMap；
-     * Spigot 路径：返回原始 Location，extractDataFromResult 提取字段，formatResult 走 toString。</p>
+     * <p>Folia 路径提取为 Map 后经 formatLocationFromMap 格式化；Spigot 路径直接 toString。</p>
      */
     private SkillResult getCompassTarget(Player player) {
         Location loc = player.getCompassTarget();
@@ -394,8 +388,8 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 脚下方块（getFeetBlock 特殊路径：getLocation().subtract(0,1,0).getBlock()，callSyncOnEntity）
      *
-     * <p>Folia 路径：区域线程内 extractThreadSafeData(Block)→Map，formatFeetBlockFromMap；
-     * Spigot 路径：返回原始 Block，extractDataFromResult 提取 block_type/x/y/z/world，formatResult 硬编码文案。</p>
+     * <p>Folia 路径：区域线程内提取 Block 为 Map 后经 formatFeetBlockFromMap 格式化；
+     * Spigot 路径直接提取字段并硬编码文案。</p>
      */
     private SkillResult getFeetBlock(Player player) {
         Map<String, Object> dataMap = new HashMap<>();
@@ -442,7 +436,6 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", locale);
         dataMap.put("api_id", "get_player_locale");
         dataMap.put("locale", locale);
-        // 原 formatResult：String 非 biome → 走默认 toString
         String message = String.valueOf(locale);
         return SkillResult.success(message, dataMap);
     }
@@ -463,8 +456,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 床重生点（method_chain: getBedSpawnLocation，返回 Location 或 null）
      *
-     * <p>Folia 路径：extractThreadSafeData(Location)→Map；Spigot 路径：返回原始 Location，
-     * extractDataFromResult 提取字段，formatResult 走 toString（null→「无结果」）。</p>
+     * <p>Folia 路径提取为 Map 后经 formatLocationFromMap 格式化；Spigot 路径直接 toString（null→「无结果」）。</p>
      */
     private SkillResult getBedSpawn(Player player) {
         Location loc = player.getBedSpawnLocation();
@@ -496,7 +488,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     }
 
     /**
-     * 把 Block 转为字段 Map（复现 formatBlockFromMap 的输入构造，用于 Spigot 路径的瞄准方块格式化）。
+     * 把 Block 转为字段 Map（供 Spigot 路径的瞄准方块格式化）。
      */
     private static Map<String, Object> toBlockMap(Block block) {
         Map<String, Object> map = new HashMap<>();

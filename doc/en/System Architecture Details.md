@@ -1,559 +1,220 @@
 # Kilacraft-AI System Architecture Details
 
-> **Last Updated**: 2026-08-04
-> **Description**: This document provides detailed explanation of Kilacraft-AI's core architecture design, working principles of three interaction modes, call chains, and design philosophy
+> **Last Updated**: 2026-08-16
+> **Description**: This document introduces the overall architecture of Kilacraft-AI: interaction modes, the core pipeline, subsystem composition, and design philosophy. For the precise per-request sequence and hook contracts, see the Lifecycle and Hooks Technical Documentation; for subsystem details, see the corresponding dedicated guides.
 
 ---
 
 ## 📋 Table of Contents
 
-- [Overview of Three Interaction Modes](#overview-of-three-interaction-modes)
-- [Mode 1 & 2: ChatListener / KilacraftCommand (Agent Enabled)](#mode-1--2-chatlistener--kilacraftcommand-agent-enabled)
-- [Mode 3: Plugin Command Mode (Agent Disabled)](#mode-3-plugin-command-mode-agent-disabled)
-- [Core Differences Comparison Table](#core-differences-comparison-table)
-- [Design Philosophy Summary](#design-philosophy-summary)
-- [How to Choose Which Mode to Use?](#how-to-choose-which-mode-to-use)
+- [Overview of Interaction Modes](#-overview-of-interaction-modes)
+- [Core Pipeline](#-core-pipeline)
+- [ReAct-Batch Verdict Loop and Its Relation to PAE](#-react-batch-verdict-loop-and-its-relation-to-pae)
+- [Plugin Command Mode](#-plugin-command-mode)
+- [Core Differences Comparison Table](#-core-differences-comparison-table)
+- [Subsystem Map](#-subsystem-map)
+- [Design Philosophy Summary](#-design-philosophy-summary)
+- [How to Choose Which Mode to Use?](#-how-to-choose-which-mode-to-use)
+- [Evolution Timeline](#-evolution-timeline)
 
 ---
 
-## 🔄 Overview of Three Interaction Modes
+## 🔄 Overview of Interaction Modes
 
-| Mode | Trigger Method | Agent Capability | Knowledge Base Retrieval | Callback Mechanism | Typical Scenarios |
-|------|---------------|------------------|------------------------|------------------|-------------------|
-| **ChatListener** | `@ai` keyword / continuous chat | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Player active interaction |
-| **KilacraftCommand** | `/kila <message>` | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Server owner/admin queries |
-| **Plugin Command** | `/kila plugins ...` | ❌ Disabled | ✅ Normal retrieval | ✅ Required | Third-party plugin integration |
+| Mode | Trigger | Agent capability | Knowledge retrieval | Callback | Typical scenario |
+|------|---------|----------|-----------|---------|----------|
+| **ChatListener** | `@ai` keyword / continuous chat | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Player-initiated interaction |
+| **KilacraftCommand** | `/kila <message>` | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Owner/admin queries |
+| **Mod panel** (client mod) | Panel input box | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Visual chat for players with the mod |
+| **Plugin command** | `/kila plugins ...` (console only) | ❌ Disabled | ✅ Normal retrieval | ✅ Required | Third-party plugin integration |
+
+The first three modes share the same Agent pipeline (differing only at the entry point); the Mod panel outputs through a dedicated protocol channel while the server-side processing chain is unchanged. The plugin command mode is a pure-text generation interface with a completely different architecture — see the comparison table below.
 
 ---
 
-## 📊 Mode 1 & 2: ChatListener / KilacraftCommand (Agent Enabled)
+## 📊 Core Pipeline
 
-These two modes share the same Agent processing flow, differing only in trigger method.
-
-### Complete Call Chain
+The complete chain of a single AI request (for method-level anchors and the three-layer hook contracts, see the Lifecycle and Hooks Technical Documentation):
 
 ```
-User Input: "@ai What am I holding? How much can this sell for?"
+【0. Lifecycle layer】RequestLifecycleManager (throughout)
+  ├─ tryBegin: per-player generation-number serial mutex (in-flight requests rejected, not queued)
+  ├─ cancel / isCancelled short-circuit (STOP / disconnect / shutdown → whole chain converges)
+  └─ LifecycleHookRegistry three-layer hooks (request / LLM-call / skill-execution level)
   ↓
-【1. Entry Layer】ChatListener / KilacraftCommand
-  ├─ Check permissions and cooldown
-  ├─ Send "Thinking..." message
-  └─ Get conversation history
+【1. Entry layer】ChatListener / KilacraftCommand / Mod USER_INPUT
+  ├─ Permission & cooldown checks (independent cooldowns per entry)
+  └─ Async lazy-load of conversation history
   ↓
-【2. Intent Recognition Layer】SkillIntentRecognizer
-  ├─ Build system prompt (including all available Skill descriptions)
-  ├─ Call LLM for intent analysis
-  ├─ Parse JSON response
-  └─ Determine task type
-       ├─ Single intent → SkillIntent
-       ├─ Multi-step → TaskPlan
-       └─ Invalid intent → Fallback to normal AI
+【1.5 Resume short-circuit】PendingResumeManager has an active slot (pending confirmation)
+  ├─ classifyPendingResponse classifies the reply (keyword hit skips LLM / lightweight LLM classification)
+  ├─ Hit → handlePendingAction (resume / provide value / cancel)
+  └─ Miss → normal two-phase recognition
   ↓
-【3a. Skill Execution Layer】(If valid intent exists)
-  ├─ Single Intent Path:
-  │   ├─ SkillManager.executeSkillByIntent()
-  │   ├─ Execute specific Skill (e.g., get_player_hand_item, command.execute_command)
-  │   └─ Return SkillResult { message, data }
-  │
-  └─ Multi-step path:
-      ├─ TaskExecutor.executeTask()
-      ├─ Execute multiple Skills in dependency order
-      ├─ Data auto-flow ({step_1.xxx} → step_2)
-      │  └─ Supports array index access: {step_1.warps[0].warp_name}
-      └─ Return comprehensive result
+【2. Intent recognition layer】SkillIntentRecognizer (two-phase)
+  ├─ Phase 1 (coarse): one line name+description per skill; LLM judges which skill categories are needed
+  │   └─ Returns null (pure chat) → skip Phase 2, go straight to normal AI chat
+  ├─ Phase 2 (refined): full info (actions + hints + optional dynamic context) only for matched skills
+  └─ Two conclusions (unified TaskPlan format):
+       ├─ Valid TaskPlan (1 step = single-step task / N steps = multi-step task, one execution chain) → execution layer
+       └─ Invalid (goal=null) → fall back to normal AI
   ↓
-【3b. Secondary Analysis Layer】LLMOutputCoordinator ✨ Intermediate Coordination Layer
-  ├─ LLMAnalysisService.analyzeResultWithHandler() analyzes execution results
-  │   ├─ Build analysis prompt:
-  │   │   ├─ [History] (Last N rounds of conversation)
-  │   │   ├─ [Execution Results] (Structured data returned by Skills)
-  │   │   └─ [Knowledge Context]
-  │   │        └─ Retrieve relevant knowledge snippets
-  │   │           (server rules, item descriptions, etc.)
-  │   ├─ Call LLM for comprehensive analysis
-  │   └─ Generate natural language response
-  │
-  └─ LLMOutputCoordinator unified output scheduling ✨ New!
-      ├─ Automatically determine stream/non-stream output based on configuration
-      ├─ Stream mode:
-      │   ├─ Start AIResponsePipeline.startStream()
-      │   ├─ Receive LLM chunks in real-time → updateStream()
-      │   └─ Complete output → completeStream()
-      └─ Non-stream mode:
-          └─ Directly call AIResponsePipeline.send()
+【3. Execution layer】TaskExecutor / BatchReActLoop (unified path for 1 and N steps)
+  ├─ max_rounds ≤ 1: PAE open loop — TaskExecutor executes serially in dependency order
+  ├─ max_rounds ≥ 2: ReAct-Batch verdict loop — VerdictService verdict after each round
+  │     DONE narrate & output / RETRY re-run with fixed params / REPLAN re-run two-phase recognition / FALLBACK to normal AI
+  ├─ Automatic data flow ({step_1.xxx} placeholders + arithmetic evaluation)
+  └─ Operational-step dedup: verdict committed annotation → operation-signature freezing → skip before re-execution
   ↓
-【4. Response Layer】AIResponsePipeline ✨ Unified Output Pipeline
-  ├─ Select output carrier based on scenario (CHAT/ACTION_BAR/BOSS_BAR/TITLE/SIDEBAR)
-  ├─ Scenario configuration: NORMAL_CHAT / SKILL_RESULT / TASK_RESULT / GREETING / ERROR
-  ├─ Public broadcast: Unified CHAT carrier + AI prefix
-  ├─ Thinking message: Uses dynamically configured thinking_channel
-  ├─ Stream output (optional, all scenarios supported):
-  │   ├─ StreamOutputManager manages window period state (state machine: IDLE → GENERATING → COMPLETED)
-  │   ├─ Request initiates → Display "✍️ AI is generating..." placeholder
-  │   ├─ Receive SSE chunks → Real-time update ACTION_BAR/BOSS_BAR/SIDEBAR
-  │   └─ Stream complete → Decide whether to keep final result based on configuration
-  └─ MessageDispatcher intelligently routes to different carriers (encapsulated method, external calls prohibited)
+【4. Secondary analysis layer】LLMOutputCoordinator
+  └─ After verdict DONE, LLMAnalysisService turns execution results into player-facing natural language (closed-loop agnostic)
+  ↓
+【5. Output layer】AIResponsePipeline
+  ├─ 5 carriers (CHAT/ACTION_BAR/BOSS_BAR/TITLE/SIDEBAR) × 7 scenario configs
+  └─ Mod players diverted: raw Markdown over the protocol channel; others via MessageDispatcher
+  ↓
+【6. Completion】
+  └─ RequestTraceCollector writes reasoning / skill / verdict segments to conversation.trace
+     (both normal completion and interrupt fallback), end-to-end duration to elapsed_ms
 ```
-
-### Key Features
-
-1. **Intelligent Intent Recognition**: LLM understands user's true intent, automatically selects Skills
-2. **Multi-Step Orchestration**: Complex tasks decomposed into ordered steps, data auto-flows
-3. **Knowledge Enhancement**: Inject relevant knowledge during secondary analysis, improve accuracy
-4. **Failure Fallback**: Auto-convert to normal AI dialogue when intent recognition fails or Skill execution errors
-5. **Command Execution Fallback**: CommandSkill supports execution-type commands (e.g., /back, /spawn), covering Skill gaps
-6. **LLM Secondary Analysis Coordination Layer**: LLMOutputCoordinator unified scheduling of analysis + output, supports streaming
-7. **AI Response Unified Output Pipeline**: Supports 5 carriers, 5 scenario configurations, MessageDispatcher encapsulates output logic
-8. **Stream Output All-Scenario Coverage**: Normal chat/skill results/task results/AFK callbacks all support streaming, state machine prevents race conditions
-9. **Thinking Message Dynamic Configuration**: `output.thinking_channel` independently configured, not linked with scenario configuration
 
 ### Example Flow
 
 ```
-User: "What am I holding? How much can this sell for?"
+User: "What am I holding? How much can I sell it for?"
   ↓
-【Intent Recognition】→ Multi-step task
-  ├─ step_1: bukkit_api.get_player_hand_item
+【Intent recognition】→ multi-step task
+  ├─ step_1: player_inventory.get_player_hand_item
   └─ step_2: market_query.query_price (depends on step_1)
   ↓
-【Execute Skills】
-  ├─ step_1 → "Diamond Sword"
-  └─ step_2 → Price $500
+【Execution】step_1 → "Diamond Sword"; step_2 → price $500
   ↓
-【Secondary Analysis + Knowledge Enhancement】
-  Retrieved knowledge from base:
-  - Server rule: Rare weapon price limit $1000
-  - Diamond sword is mid-tier value
-  
-  LLM comprehensive analysis:
-  "You are holding a diamond sword, market price $500.
+【Verdict】Results answer the player's question → DONE
+  ↓
+【Secondary analysis + knowledge enhancement】retrieves server economy policy → LLM synthesizes
+  "You are holding a Diamond Sword, market price $500. Per the server's economy policy this price is reasonable; selling is recommended."
+```
 
 ---
 
-## 📦 Mode 3: Plugin Command Mode (Agent Disabled)
+## 🔄 ReAct-Batch Verdict Loop and Its Relation to PAE
 
-This mode is designed for third-party plugin integration, where AI is called via callback command.
+The v3.0.0 verdict loop is **not a replacement for PAE, but an outer loop wrapped around PAE**:
 
-### Complete Call Chain
-
-```
-Console: "/kila plugins default Hello UUID callback_cmd"
-  ↓
-【1. Entry Layer】KilacraftCommand.handlePluginsCommand()
-  ├─ Validate parameters (personality, UUID, callback command)
-  ├─ Check world restrictions and cooldown
-  ├─ Get isolated history records (UUID_personality)
-  └─ Create PluginCommandResponseHandler
-  ↓
-【2. Personality Configuration】
-  ├─ Load personality prompt from personalities.yml (system message stays purely static)
-  │   dynamic info like player identity is injected into the user message by buildUserContent
-  └─ Build complete system prompt
-  ↓
-【3. Knowledge Base Retrieval】
-  ├─ Extract keywords from user input
-  ├─ Query relevant knowledge chunks
-  └─ Build knowledge context
-  ↓
-【4. LLM Call】
-  ├─ Knowledge enhancement prompt injection
-  ├─ Call LLM provider
-  ├─ Receive complete response
-  └─ Parse into callback command string
-  ↓
-【5. Callback Command Execution】
-  ├─ Check if callback_cmd parameter exists
-  ├─ Parse callback arguments
-  ├─ Execute callback command (e.g., /myplugin callback result_data)
-  └─ No LLM analysis layer (single call mode)
-```
-
-### Key Differences
-
-| Feature | ChatListener/KilacraftCommand | Plugin Command |
-|---------|-------------------------------|-----------------|
-| **Agent Capability** | ✅ Enabled | ❌ Disabled |
-| **Knowledge Retrieval** | Smart injection (context-aware) | Normal retrieval (keyword-based) |
-| **Callback Mechanism** | ❌ Not needed | ✅ Required |
-| **Response Mode** | Multi-step tasks supported | Single response only |
-| **History Records** | Player UUID isolation | UUID_personality isolation |
-| **Typical Scenarios** | Player interaction, task execution | Third-party plugin integration |
-| **Prompt Complexity** | Dynamic Skill injection | Fixed personality prompt |
-
-### Core Advantages
-
-- ✅ **Isolation**: Independent history records per UUID, no cross-contamination
-- ✅ **Control**: Plugin can specify exact callback command and arguments
-- ✅ **Performance**: No intent recognition overhead, direct knowledge retrieval
-- ✅ **Flexibility**: Support multiple personalities with different styles
+- **Execution layer untouched**: TaskExecutor's topological sorting, serial progression, and placeholder resolution are all preserved — the loop only decides "after this round, do we go another round".
+- **One config parameter covers the whole ReAct spectrum**: `react_batch.max_rounds` in `llm.yml` (default 3) — `1` = single round, verdict skipped, behavior fully equivalent to the old PAE open loop (zero-risk rollback); `≥2` = the iterative execute→verdict→correct loop.
+- **The four verdict states**: DONE (results good enough, narrate & output) / RETRY (right path, wrong params, re-run the same skill with fixed params) / REPLAN (wrong path, re-run two-phase recognition to pick another skill) / FALLBACK (skill path hopeless, fall back to normal AI and answer from training knowledge). Requests with missing capabilities are never looped through REPLAN (correction-ladder guard).
+- **Operational-step dedup**: the loop re-running risks repeating side effects, guarded by two layers — the verdict LLM annotates committed (irreversible operations) → code freezes by the `skill+action+entities` operation signature → later rounds check the signature and skip.
+- **Resume after interruption**: on interrupt, an execution-progress summary plus trace is written into history; the next request lets the LLM autonomously decide to continue / redo / ask the player (no new tables, no injection — conversation history + the committed cache are the guards).
 
 ---
 
-## 📊 Core Differences Comparison Table
+## 📊 Plugin Command Mode
 
-| Feature | ChatListener/KilacraftCommand | Plugin Command |
-|---------|-------------------------------|-----------------|
-| **Agent Capability** | ✅ Enabled | ❌ Disabled |
-| **Knowledge Retrieval** | Smart injection (context-aware) | Normal retrieval (keyword-based) |
-| **Prompt Complexity** | Dynamic Skill injection | Fixed personality prompt |
-| **Response Mode** | Supports multi-step tasks | Single response only |
-| **History Records** | Player UUID isolation | UUID_personality isolation |
-| **Callback Mechanism** | ❌ Not needed | ✅ Must provide callback_cmd |
-| **Typical Scenarios** | Player interaction, task execution | Third-party plugin integration |
+The plugin command mode is a pure-text generation interface designed for **third-party plugin integration**, bypassing the Agent pipeline:
+
+```
+Console: "/kila plugins <personality> <message> <UUID> [callback]"
+  → personality system prompt (pure static) → normal AI chat (incl. knowledge retrieval)
+  → pure-text reply → callback command execution ({response} placeholder substitution, timeout guard)
+```
+
+**Why no Agent**: ①callbacks require pure text, while the Agent path may return structured data; ②different purpose — here it is "give me a piece of AI text" (content generation), not "do something for me" (task execution); ③avoids intent-recognition overhead under high-frequency calls; ④clear and predictable semantics.
+
+For the full parameter format, callback mechanism, async best practices and MythicMobs placeholder integration, see the Plugin Command Mode Detailed Guide.
 
 ---
 
-## 🎨 Design Philosophy Summary
+## 🔍 Core Differences Comparison Table
 
-### 1. Mode Specialization
-- **Mode 1 & 2**: Optimized for player active interaction, supporting complex multi-step tasks
-- **Mode 3**: Designed for third-party plugin integration, simple and reliable callback mechanism
+| Dimension | Player requests (chat/command/Mod) | Plugin command mode |
+|------|----------------------|-------------|
+| **Trigger** | Player chat / command / Mod panel | Console command (plugins only) |
+| **Agent capability** | ✅ Enabled (intent recognition + Skill execution) | ❌ Disabled (direct normal AI) |
+| **Skill execution** | ✅ Unified TaskPlan path (1/N steps) | ❌ Not supported |
+| **Verdict loop** | ✅ ReAct-Batch (DONE/RETRY/REPLAN/FALLBACK) | ❌ N/A |
+| **Lifecycle governance** | ✅ Generation serial mutex + three-layer hooks | ❌ N/A |
+| **Execution trace** | ✅ conversation.trace / elapsed_ms persisted | ❌ N/A |
+| **Knowledge retrieval** | ✅ Injected at secondary analysis | ✅ Injected at normal chat |
+| **Output pipeline** | ✅ AIResponsePipeline (5 carriers) | ❌ Direct output |
+| **Streaming output** | ✅ All scenarios | ❌ Not supported |
+| **Personality system** | ❌ Not supported (default system prompt only) | ✅ Required (any personality) |
+| **Callback mechanism** | ❌ Not needed | ✅ Required (passed to caller) |
+| **History** | Isolated by player UUID | Isolated by `UUID_personality` combination |
+| **Typical scenarios** | Player interaction, task execution | Content generation, plugin integration |
 
-### 2. Callback Command Standardization
-**Semantic Clarity**: `/kila plugins default Hello UUID callback_cmd`
-- `default`: Use server's default personality
-- `Hello`: Optional greeting message
-- `UUID`: Unique identifier for history isolation
-- `callback_cmd`: Command to execute with AI response as arguments
+---
 
-**Callback Execution**:
-```
-/myplugin callback {
-  "from": "kilacraft",
-  "uuid": "550e8400-e29b-41d4-a716-446655440000",
-  "result": "AI's complete response content"
-}
-```
+## 🗺️ Subsystem Map
 
-### 3. Isolation Mechanism
-**UUID_personality Key**:
-- Format: `{UUID}_{personality_name}`
-- Example: `550e8400-e29b-41d4-a716-446655440000_default`
-- Purpose: Prevent history pollution between different callback commands
+One-line positioning of each subsystem with pointers to details (not expanded here):
+
+| Subsystem | Positioning | Details in |
+|--------|------|--------|
+| Data persistence | H2/MySQL dual DB, Schema v3 auto-migration, write-behind flushing | Database and Persistence Configuration Guide |
+| Player profile & social relations | 8-dimension profile + relation graph + server event collection | Player Profile and Social Relations System Guide |
+| Login greeting | Personalized greeting aggregated from offline events | Server Owner Guide |
+| Server admin | Health monitoring (Spark + AI diagnostics) / player analysis / audit logs | Admin Features Guide |
+| Player watch / online subscription | Condition & 11 event types, friends' online/offline notifications (proactive layer, independent of the request pipeline) | Built-in Skills and Events Capability List |
+| Web access | WebSearch (9 providers) / WebFetch (SSRF triple protection) | Built-in Skills and Events Capability List |
+| Chat suggestions | Clickable follow-up questions after replies (shared core with trigger-command builder) | Server Owner Guide |
+| LLM budget governance | Per-player hourly budget + binary circuit breaker | Server Owner Guide |
+| Mod client bridge | Protocol channel and visual panel of the optional client mod | Lifecycle and Hooks Technical Documentation + server `service/mod` package |
+| Intent recognition prompts | 3 keys / 4 strings configuration, two-conclusion format | Intent Recognition Prompt Configuration Guide |
+| Skill framework (SPI) | 20 built-in Skills + third-party registration | Skill SPI Integration Guide |
+
+---
+
+## 💡 Design Philosophy Summary
+
+### Player Request Pipeline
+
+> "Let players interact with the server in the most natural way — the AI understands intent and executes tasks"
+
+- Player-facing, emphasizing intelligence and automation
+- **Semantic supervision separated from syntactic execution**: the orchestration layer only does deterministic work (topological sorting, placeholders, signature skipping); semantic judgments like "are the results good" are left to the LLM (recognition routes, verdict checks, analysis narrates)
+- **The execution model is in the loop**: the PAE open loop's flaw is "run and output without checking result quality"; the verdict loop adds a "quality check → correction" circuit outside the execution layer, with zero extra cost for simple requests (first-round DONE)
+- **Unified path**: no multiple orchestration branches to maintain — one TaskPlan format covers single/multi-step, one max_rounds parameter covers open/closed loop
+
+### Plugin Command Mode
+
+> "A stable and reliable AI text generation interface for third-party plugins"
+
+- Developer-facing, emphasizing stability and predictability
+- Pure-text output guarantees callback reliability; bypasses the output pipeline
+
+### Why Design It This Way?
+
+1. **Separation of duties**: the two modes serve different audiences
+2. **Performance**: plugin integration does not need intent-recognition overhead
+3. **Reliability**: pure-text output guarantees callback stability
+4. **Complexity is a liability**: new abstraction must buy measurable gains (e.g. the verdict loop buys automatic correction of quality-deviant requests), never architectural aesthetics
 
 ---
 
 ## 🎯 How to Choose Which Mode to Use?
 
-### When to Use Mode 1 & 2 (ChatListener / KilacraftCommand)
+### Use the player request pipeline (chat/command/Mod), if:
 
-✅ **Scenarios**:
-- Player active interaction (e.g., "@ai", "/kilacraft")
-- Task execution requiring multi-step chains
-- Querying player/world/server information
+- ✅ Players need intelligent interaction with the AI
+- ✅ Server operations need to be executed (query, purchase, admin, etc.)
+- ✅ The AI should understand complex multi-step tasks
+- ✅ Output may be diverse (data + advice)
 
-✅ **Advantages**:
-- Smart intent recognition
-- Automatic task decomposition
-- Context-aware responses
-- History continuity
+### Use the plugin command mode, if:
 
-### When to Use Mode 3 (Plugin Command)
-
-✅ **Scenarios**:
-- Third-party plugin integration
-- Need precise callback command
-- Want history isolation
-- Single-response requirement
-
-✅ **Advantages**:
-- Simple and reliable
-- Predictable execution flow
-- History isolation
-- No complex parsing overhead
+- ✅ You are a plugin developer calling the AI from code
+- ✅ You only need AI-generated text content
+- ✅ The AI reply needs to be passed to other systems
+- ✅ A personalized reply style is needed
+- ✅ A callback mechanism is needed to automate flows
 
 ---
 
-## 🆕 v2.0.0 New Subsystem Architecture
+## 🕰️ Evolution Timeline
 
-### 1. Database Persistence Layer
+- **v2.1.1**: two-phase intent recognition (Phase 1 coarse + Phase 2 refined), major token savings
+- **v2.2.0**: database persistence, profiles & social relations, greetings, server admin, watch/subscription, web access, chat suggestions, budget governance
+- **v3.0.0**: unified TaskPlan orchestration (single-intent branch removed) + ReAct-Batch verdict loop (built on the PAE execution layer; max_rounds=1 equals the original open loop) + request lifecycle governance & execution trace persistence + Mod client bridge
 
-```
-DatabaseManager (HikariCP connection pool)
-  ├── H2Provider (embedded, zero-config)
-  ├── MySQLProvider (multi-server sharing)
-  ├── SchemaManager (auto DDL migration)
-  ├── ConversationPersistenceService (30s batch flush)
-  ├── DataCleanupService (configurable retention)
-  └── DAOs (PlayerProfileDAO, SocialRelationDAO, SkillAuditDAO, etc.)
-
-/database.yml → hot-reload via /kila reload
-```
-
-### 2. Player Profile System
-
-```
-LoginEvent / ChatEvent / GoalEvent
-  ↓
-EventCollector → ServerEvent (type + data)
-  ↓
-OfflineEventAggregator (compresses offline events)
-  ↓
-ProfileAnalyzer → PlayerProfileDAO → DB
-  ↓
-AI Context Injection: "This player likes building, often trades..." → injected into the user message (system prompt stays purely static to maximize prefix cache hit rate)
-```
-
-### 3. Social Relationship Graph
-
-```
-recordInteraction(playerA, playerB, weight)
-  ↓
-SocialGraph (ConcurrentHashMap + volatile lastDecayDate)
-  ├── incrementInteraction() (real-time, memory-only)
-  ├── performDailyDecay() (daily, direct SQL on async timer)
-  └── SocialRelationExtractor
-       ├── extractNewRelations() (periodic, direct SQL)
-       └── SocialRelationDAO → DB
-
-Two-layer mutual exclusion:
-  Layer 1: TaskScheduler CAS (within server, prevent duplicate submission)
-  Layer 2: SELECT FOR UPDATE row lock (cross-server, SocialGraph managed)
-```
-
-### 4. Server Event Collection System
-
-```
-Bukkit Events (PlayerDeath/PlayerJoin/AsyncChat/etc.)
-  ↓
-EventCollector.onEvent()
-  ├── Type classification (ServerEventType enum)
-  ├── Data extraction (relevant fields)
-  └── Async write to DB (offline events aggregated on next login)
-```
-
-### 5. Unified Task Scheduler
-
-```
-TaskScheduler (CAS mutual exclusion protection)
-  ├── Conversation flush (30s)
-  ├── Data cleanup (configurable)
-  ├── Social relation decay (daily)
-  ├── Social relation extraction (periodic)
-  └── Profile analysis trigger (on login/logout)
-
-/kila tasks → View all managed task statuses
-```
-
-### 6. AI Login Greeting System
-
-```
-PlayerJoinEvent → LoginGreetingHandler
-  ├── First login → Welcome new player
-  ├── Returning login → Three-category data aggregation
-  │     ├── Category 1: Player's own offline events (death/advancement/level-up/market)
-  │     ├── Category 2: Friend dynamics during offline (JOIN player_profile for names)
-  │     └── Category 3: Summary stats (total playtime/login count/last session highlights)
-  └── Cooldown check (behavior.yml)
-       ↓
-  GreetingPromptBuilder → LLM → AIResponsePipeline
-```
-
-### 7. Embedding Semantic Retrieval
-
-```
-Knowledge Base documents
-  ↓
-EmbeddingService (batch API call)
-  ├── Vector embedding generation (via LLM embedding API)
-  ├── EmbeddingCache (JSON file persistent)
-  └── Query-time: similarity search + TF-IDF hybrid ranking
-       ↓
-  Top-K relevant chunks → injected into LLM context
-```
-
-> - [SPI Integration Guide](./Skill%20SPI%20Integration%20Guide)
-> - [Changelog](./Changelog)
-
----
-
-## 🆕 v2.1.0 Admin Management Subsystem Architecture
-
-v2.1.0 introduces the admin management subsystem for server operations, covering health monitoring, player analysis, and audit logging.
-
-### 1. Admin Skill Registration System
-
-```
-initializeAdminSystem()
-  ├── AdminConfigManager (admin.yml configuration)
-  ├── NotificationService (external notification init)
-  ├── AdminListener (event listener, interrupt sampling on disconnect)
-  │
-  ├── Admin Skill Registration (always registered, no API key / Spark required)
-  │   ├── ServerHealthSkill (3 actions: alert_history / list_reports / read_report)
-  │   ├── PlayerAnalysisSkill (6 actions: online_trend / top_active / new_players /
-  │   │                          profile_coverage / social_insights / player_relations)
-  │   └── AuditLogSkill (3 actions: query_logs / skill_stats / error_logs)
-  │
-  └── Guardian Thread Creation (triple gate)
-      ├── Gate 1: databaseManager != null
-      ├── Gate 2: admin.yml guardian.enabled + thinking model API configured
-      ├── Gate 3: Spark plugin available (2-min delayed retry supported)
-      └── All passed → Register ServerHealthGuardian to TaskScheduler
-```
-
-**Key Design**:
-- 12 Admin Skill actions are always registered; query features work without API key
-- Only the guardian thread (auto monitoring) and AI diagnostics require thinking model API key + Spark
-- Supports 2-minute delayed Spark detection retry (compatible with Leaf and other delayed Spark registration)
-
-### 2. Health Guardian Thread & AI Diagnostics
-
-```
-ServerHealthGuardian (daemon thread, polls every 10s)
-  ├── SparkDataCollector (reads TPS / MSPT / CPU)
-  ├── Metric exceeds threshold → Auto-trigger diagnostics
-  │   ├── Debounce: alert cooldown + sliding window rate limiting
-  │   ├── Spark Profiler sampling (auto mode, full duration)
-  │   ├── DiagnosticReportGenerator (Markdown diagnostic report)
-  │   │   ├── Server status overview (TPS / MSPT / memory / CPU)
-  │   │   ├── Plugin ranking by self time
-  │   │   ├── Hotspot method trigger paths
-  │   │   ├── Player activity metrics (movement distance / distribution)
-  │   │   ├── Self-monitoring text (Kilacraft-AI resource usage)
-  │   │   └── Saved to plugins/Kilacraft-AI/reports/
-  │   ├── Thinking model deep analysis (ThinkingModelConfig)
-  │   └── External notification push (Discord / DingTalk)
-  └── Sampling complete → Report file + notification push + DB alert record
-```
-
-**Manual Sampling** (admin proactive troubleshooting):
-```
-/kila profile start [30-120]   → Start sampling
-/kila profile status           → View status
-/kila profile stop             → Interrupt and discard
-```
-
-### 3. External Notification Push
-
-```
-NotificationService
-  ├── Discord Webhook
-  │   ├── Embed card message
-  │   └── Includes alert reason / real-time snapshot / AI diagnosis summary
-  └── DingTalk Group Robot
-      ├── Markdown text
-      └── Optional HMAC-SHA256 signature security
-
-/kila notify test → Test notification channel
-```
-
-**Push Policy**: Only alert summaries are pushed, no full diagnostic report attachments, to prevent sensitive information leakage.
-
-### 4. AdminSkillUtil Common Formatting Layer
-
-```
-AdminSkillUtil (static utility class)
-  ├── formatTimestamp()     → epoch → yyyy-MM-dd HH:mm
-  ├── resolvePlayerName()   → UUID → Player name (online cache + DB fallback)
-  ├── formatStrengthLevel() → Numeric → Semantic level (Stranger/Acquaintance/Friend/Close Friend/Best Friend)
-  ├── translateEventType()  → Event enum → Readable label
-  ├── parseTimeRange()      → Natural language time range → epoch timestamp
-  └── executeAsync()        → Unified async execution + error isolation
-```
-
-**Design Principle**: All Admin Skill message output must be formatted to ensure AI secondary analysis input readability.
-
----
-
-## 🆕 v2.2.0 New Subsystem Architecture
-
-v2.2.0 is a major version upgrade, introducing **proactive AI layer + web capabilities + player custom watches + chat suggestions + LLM budget governance**. These subsystems are independent of the player request pipeline (modes 1&2) but share LLM calls and the output pipeline.
-
-### 1. Player Custom Watch (WatchSkill)
-
-Players set condition/event watches via natural language ("watch iron ingots reach 64", "BOSS spawn alert").
-
-```
-WatchSkill (AI skill, skill_name=watch)
-  ├── create_watch / cancel_watch / list_watches
-  └── WatchService (memory-only, non-persistent)
-        ├── Polling (POLLING): periodically execute a built-in skill's read-only action and compare values
-        │     └── All polling watches for a player merged into a single timer
-        ├── Event (EVENT): PlayerWatchListener (global singleton Listener)
-        │     ├── Listens to 11 high-value Bukkit events
-        │     └── eventType → Set<WatchRef> reverse index (zero-cost when no subscribers)
-        └── Hit → LLMOutputCoordinator.outputAnalysisResult (notify-only, no callback)
-
-  Per-player limits: polling ≤ 3 / event ≤ 5 / global 200
-  Offline grace window (offlineGraceMinutes, default 5 min)
-  Event ownership: self (O(1)) / killer attribution / coordinate distance (snapshot at creation time)
-  Cooldown: AtomicLong CAS (Watch.casFireTime), only one passes under concurrent events
-```
-
-> v2.2.0 removed the old AFK task system. Its capabilities are replaced by WatchSkill (custom watches) + PlayerWatchSkill (cross-player subscriptions).
-
-### 3. Cross-Player Online/Offline Subscription (PlayerWatchSkill)
-
-```
-PlayerWatchSkill (AI skill, skill_name=player_watch)
-  ├── subscribe / unsubscribe / list / unsubscribe_all
-  └── PlayerWatchService (memory subscription + Bukkit Listener)
-        ├── Subscriber offline auto-clears (hardcoded limit of 5/player)
-        ├── Anti-disorder: offline notification cancels pending online notification
-        └── Online notification delayed 2 sec (wait for full join)
-  Notification routed through unified LLMOutputCoordinator.outputAnalysisResult(... SKILL_RESULT ...) (watch/subscription notifications are the delivery of a player's deferred skill request)
-```
-
-### 4. Web Search & Fetch (WebSearch / WebFetch)
-
-```
-WebSearchSkill (skill_name=web_search, action=search)
-  ├── web.yml config (provider: auto, routed by server language)
-  ├── 9 providers: 5 domestic + 4 international
-  ├── Time range filtering (today/last week/last month)
-  └── Auto multi-step search (up to 5 sub-searches)
-
-WebFetchSkill (skill_name=web_fetch, action=fetch, zero-config)
-  ├── Fetch page body → AI answers questions about the page
-  └── SSRF protection (when ssrf_protection: true)
-        ├── IP check embedded in DNS resolution (anti-DNS-rebinding)
-        ├── Byte-level hard limit on response body (readBodyWithLimit, default 2MB)
-        └── Forced HTTPS + per-hop redirect re-check (max 3 hops)
-```
-
-### 5. Chat Suggestions
-
-```
-AI reply complete → SuggestionService (command mode only, not continuous chat)
-  ├── Generates 1-5 clickable suggestions based on multi-turn history + available skill summary
-  ├── "Better none than wrong" — won't output if unsure
-  ├── /kila suggestion on|off|status (available to all, opt-out)
-  └── Configured in behavior.yml's suggestion section
-```
-
-### 6. LLM Budget Governance (LLMBudgetManager)
-
-```
-LLMOutputCoordinator contains LLMBudgetManager
-  ├── Tracks hourly call count per player
-  ├── Exceeds threshold (budget_per_player_per_hour, default 200) → 1-hour circuit breaker
-  ├── Binary circuit breaker:
-  │     ├── Player-initiated (chat/skill/task) → never broken, responds normally even over budget
-  │     └── Passive calls (greeting/suggestion/third-party callbacks) → uniformly rejected during breaker window
-  └── /kila reload refreshes threshold immediately; set to 0 or negative to fully disable
-```
-
-### 7. Skill Registration Overview
-
-Current 20 built-in Skills registered across three entry points:
-
-```
-registerDefaultSkills() (KilacraftAI.java) — 13 unconditional + 5 conditional
-  ├── Unconditional: BukkitPlayerInfo / BukkitPlayerStatus / BukkitPlayerInventory /
-  │                   BukkitWorld / BukkitServer (5 Bukkit query skills, split from the former GenericBukkitAPI) /
-  │                   BukkitFX / BukkitStats / Utility / Command (always registered, no config switch) /
-  │                   ServerHealth / PlayerAnalysis / AuditLog / VersionInfo
-  └── Conditional: MarketQuery+MarketAction (GMP plugin present) / CMI (CMI plugin present) /
-                   WebSearch (web.yml search.enabled) / WebFetch (web.yml fetch.enabled) / PlayerWatch + Watch
-
-initializePlayerWatchSystem() → PlayerWatchSkill
-initializeWatchSystem()       → WatchSkill
-```
-
-> PlayerWatch and Watch Skills are registered in their own subsystem initializers, not in `registerDefaultSkills`.
-
----
-
-> - [SPI Integration Guide](./Skill%20SPI%20Integration%20Guide)
-> - [Changelog](./Changelog)
+Full per-version changes and migration notes are in the [Changelog](./Changelog).

@@ -33,17 +33,21 @@ public class ConversationDao {
     public void batchInsert(Connection conn, List<String[]> messages, String serverId) throws SQLException {
         if (messages == null || messages.isEmpty()) return;
 
-        String sql = "INSERT INTO " + tablePrefix + "conversation " + "(player_uuid, role, content, personality, source, created_at, server_id) " + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO " + tablePrefix + "conversation " + "(player_uuid, role, content, personality, source, created_at, server_id, trace, elapsed_ms) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             for (String[] msg : messages) {
-                ps.setString(1, msg[0]); // playerUuid
-                ps.setString(2, msg[1]); // role
-                ps.setString(3, msg[2]); // content
-                ps.setString(4, msg[3]); // personality
-                ps.setString(5, msg[4]); // source
-                ps.setLong(6, Long.parseLong(msg[5])); // createdAt
+                ps.setString(1, msg[0]);
+                ps.setString(2, msg[1]);
+                ps.setString(3, msg[2]);
+                ps.setString(4, msg[3]);
+                ps.setString(5, msg[4]);
+                ps.setLong(6, Long.parseLong(msg[5]));
                 ps.setString(7, serverId);
+                // trace（第 8 列，可选）
+                ps.setString(8, msg.length > 6 ? msg[6] : null);
+                // elapsed_ms（第 9 列，可选）
+                ps.setLong(9, msg.length > 7 ? Long.parseLong(msg[7]) : 0);
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -62,7 +66,7 @@ public class ConversationDao {
      */
     public Deque<ConversationManager.Message> loadHistory(Connection conn, String playerUuid, String personality, String sourceFilter, int limit) throws SQLException {
         // 使用 id 作为二级排序，确保相同时间戳的记录按插入顺序排列
-        String sql = "SELECT role, content FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") " + "ORDER BY created_at DESC, id DESC LIMIT ?";
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") " + "ORDER BY created_at DESC, id DESC LIMIT ?";
 
         Deque<ConversationManager.Message> messages = new ArrayDeque<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -72,9 +76,51 @@ public class ConversationDao {
             try (ResultSet rs = ps.executeQuery()) {
                 List<ConversationManager.Message> temp = new ArrayList<>();
                 while (rs.next()) {
-                    temp.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content")));
+                    long ts = rs.getLong("created_at");
+                    String trace = rs.getString("trace");
+                    long elapsed = rs.getLong("elapsed_ms");
+                    temp.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content"), ts, trace, elapsed));
                 }
                 // DESC → 反转为时间正序
+                Collections.reverse(temp);
+                for (ConversationManager.Message msg : temp) {
+                    messages.addLast(msg);
+                }
+            }
+        }
+        return messages;
+    }
+
+    /**
+     * 加载指定时间戳之前的更早消息（历史无限加载用）。
+     *
+     * @param conn            数据库连接
+     * @param playerUuid      玩家 UUID
+     * @param personality     人格标识
+     * @param sourceFilter    来源过滤（IN 子句值）
+     * @param beforeTimestamp 截止时间戳（ms，不含——查 created_at < beforeTimestamp）
+     * @param limit           最大加载条数
+     * @return 消息列表（时间正序）
+     */
+    public Deque<ConversationManager.Message> loadOlder(Connection conn, String playerUuid, String personality,
+                                                        String sourceFilter, long beforeTimestamp, int limit) throws SQLException {
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation "
+                + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") AND created_at < ? "
+                + "ORDER BY created_at DESC, id DESC LIMIT ?";
+        Deque<ConversationManager.Message> messages = new ArrayDeque<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, playerUuid);
+            ps.setString(2, personality);
+            ps.setLong(3, beforeTimestamp);
+            ps.setInt(4, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<ConversationManager.Message> temp = new ArrayList<>();
+                while (rs.next()) {
+                    long ts = rs.getLong("created_at");
+                    String trace = rs.getString("trace");
+                    long elapsed = rs.getLong("elapsed_ms");
+                    temp.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content"), ts, trace, elapsed));
+                }
                 Collections.reverse(temp);
                 for (ConversationManager.Message msg : temp) {
                     messages.addLast(msg);
@@ -105,9 +151,9 @@ public class ConversationDao {
      * <p>用于画像分析触发门控：只数玩家自己发的消息，不计 AI 回复（role='assistant'），
      * 避免阈值被 AI 回复灌水、使触发频率失真。</p>
      *
-     * @param conn          数据库连接
-     * @param playerUuid    玩家 UUID
-     * @param sourceFilter  来源过滤（如 'chat','command'）
+     * @param conn           数据库连接
+     * @param playerUuid     玩家 UUID
+     * @param sourceFilter   来源过滤（如 'chat','command'）
      * @param afterTimestamp 起始时间戳（ms，不含）
      * @return 玩家主动发言条数
      */
@@ -126,14 +172,14 @@ public class ConversationDao {
     }
 
     public List<ConversationManager.Message> loadMessagesForAnalysis(Connection conn, String playerUuid, String sourceFilter, long afterTimestamp) throws SQLException {
-        String sql = "SELECT role, content FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND source IN (" + sourceFilter + ") AND created_at > ? " + "ORDER BY created_at ASC, id ASC";
+        String sql = "SELECT role, content, created_at FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND source IN (" + sourceFilter + ") AND created_at > ? " + "ORDER BY created_at ASC, id ASC";
         List<ConversationManager.Message> messages = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
             ps.setLong(2, afterTimestamp);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    messages.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content")));
+                    messages.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content"), rs.getLong("created_at")));
                 }
             }
         }

@@ -29,15 +29,15 @@ import java.util.*;
  *
  * <p>5 个 {@code Bukkit*Skill} 子技能共享的纯函数集合，承担两类职责：
  * <ul>
- *   <li>格式化（{@code format*}）：把数据转为面向玩家的中文/英文文案，文案与字段名严格沿用原
- *       {@code GenericBukkitAPISkill} 实现，零行为回归。</li>
+ *   <li>格式化（{@code format*}）：把数据转为面向玩家的中文/英文文案，文案与字段名
+ *       与各 {@code Bukkit*Skill} 的 yml 声明逐字对齐。</li>
  *   <li>字段提取（{@code put*}）：把 Bukkit 对象的有用字段填入 {@code dataMap}，
  *       供 {@code TaskExecutor} 的 {@code {step_x.field}} 占位符与 {@code WatchService} 阈值比较使用。
- *       字段名与原 {@code extractDataFromResult}（Spigot 路径）/
+ *       字段名与 {@code extractDataFromResult}（Spigot 路径）/
  *       {@code BukkitAPIExecutor.extractThreadSafeData}（Folia 路径）逐字一致。</li>
  * </ul>
  *
- * <p>两类方法均为无状态纯函数，不持有任何调用上下文型实例字段（§7 执行器无状态原则）。</p>
+ * <p>两类方法均为无状态纯函数，不持有任何调用上下文型实例字段。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-03

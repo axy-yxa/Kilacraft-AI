@@ -2,8 +2,8 @@ package com.zm.kilacraftAI.service.profile;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ServerEventTypeEnum;
-import com.zm.kilacraftAI.service.event.EventCollector;
 import com.zm.kilacraftAI.model.event.ServerEvent;
+import com.zm.kilacraftAI.service.event.EventCollector;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -44,7 +44,6 @@ public class ProfileEventCollector implements Listener {
         // 仅提交普通登录事件
         eventCollector.submitEvent(ServerEvent.of(ServerEventTypeEnum.PLAYER_LOGIN, uuid, name));
 
-        // 登录时检查是否需要画像分析
         if (plugin.getProfileAnalysisService() != null) {
             plugin.getProfileAnalysisService().tryAnalyze(uuid);
         }
@@ -61,10 +60,8 @@ public class ProfileEventCollector implements Listener {
         double y = loc.getY();
         double z = loc.getZ();
 
-        // 记录登出事件
         eventCollector.submitEvent(ServerEvent.of(ServerEventTypeEnum.PLAYER_LOGOUT, uuid, player.getName()));
 
-        // 画像登出处理（含坐标）
         profileManager.onPlayerQuit(uuid, world, x, y, z);
 
         // 触发画像分析（异步，不阻塞登出流程）

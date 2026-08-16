@@ -1,6 +1,6 @@
-# Kilacraft-AI - Database and Persistence Configuration Guide
+# Kilacraft-AI Database and Persistence Configuration Guide
 
-> **Last Updated**: 2026-08-04  
+> **Last Updated**: 2026-08-16  
 > **Description**: This document details Kilacraft-AI's database architecture, persistent content, configuration methods, and data management
 
 ---
@@ -61,12 +61,14 @@ After configuration, run `/kila reload` for hot-switching. Auto-fallback to old 
 |------|------|-------------|
 | `id` | BIGINT | Primary key, auto-increment |
 | `player_uuid` | VARCHAR(36) | Player UUID |
-| `role` | VARCHAR(16) | Role (user/assistant) |
+| `role` | VARCHAR(16) | Role (user/assistant/system) |
 | `content` | TEXT | Message content |
 | `personality` | VARCHAR(32) | Personality ID (empty for default AI) |
 | `source` | VARCHAR(16) | Source identifier (chat/command/plugin/greeting) |
 | `created_at` | BIGINT | Message creation timestamp (ms) |
 | `server_id` | VARCHAR(64) | Server identifier (for group servers, empty for single server) |
+| `trace` | TEXT | Execution trace JSON (stages array: reasoning/skill/verdict segments, written once at terminal state, on both normal completion and interruption) |
+| `elapsed_ms` | BIGINT | End-to-end latency of assistant reply (ms; 0 for user messages) |
 
 **Write Strategy**: Write-Behind async flush  
 **Flush Frequency**: Every 30 seconds, or immediately when message queue ≥ 20  
@@ -169,6 +171,7 @@ After configuration, run `/kila reload` for hot-switching. Auto-fallback to old 
 | `source` | VARCHAR(16) | Trigger source (agent/manual) |
 | `created_at` | BIGINT | Creation timestamp (ms) |
 | `server_id` | VARCHAR(64) | Server identifier (for group servers) |
+| `round` | INT | Loop round (1=first round, 2+=verdict correction rounds) |
 
 ### kca_watermark - Watermark (Distributed Mutual Exclusion)
 
@@ -197,6 +200,15 @@ Used for distributed mutual exclusion of scheduled tasks (`SELECT FOR UPDATE` ro
 - **No independent retention**: Data volume is minimal (at most 1 per player per day, controlled by `analysis_interval_days`), kept permanently, not subject to scheduled cleanup
 - **Traceability granularity**: `window_start + window_end + message_count` precisely traces "which time period and how many messages were analyzed for version N"
 - **Trigger timing**: Written in the same IO task as `player_profile` update after each profile analysis (same Connection, same transaction)
+
+### kca_schema_version - Schema Version Table
+
+| Field | Type | Description |
+|------|------|-------------|
+| `version` | INT | Schema version migrated to so far |
+| `updated_at` | BIGINT | Migration completion timestamp (ms) |
+
+**Migration Mechanism**: On every startup, `SchemaManager` compares the recorded DB version with the expected code version, then runs incremental DDL in version order (`migrateV1` / `migrateV2` / `migrateV3`), recording the new version after each step. All DDL is idempotent (`IF NOT EXISTS` / check `INFORMATION_SCHEMA` before adding columns), H2/MySQL dual-compatible; old databases upgrade automatically on startup with no impact on existing data. The current schema version is **v3**: adds `trace` / `elapsed_ms` columns to conversation and `round` to skill_log.
 
 ---
 

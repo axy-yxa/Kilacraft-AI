@@ -21,6 +21,9 @@ import com.zm.kilacraftAI.llm.cache.SSEParseResult;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.player.PlayerMetaCollector;
 import com.zm.kilacraftAI.service.profile.ProfileManager;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
 import okhttp3.*;
 import okhttp3.internal.http2.ConnectionShutdownException;
 import org.bukkit.entity.Player;
@@ -78,6 +81,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     private final Map<UUID, Set<Call>> inFlightCalls = new ConcurrentHashMap<>();
 
     /**
+     * 静默取消标记——玩家主动 STOP_GENERATION 时设，SSE catch 检测到则不发 handleError
+     * （玩家已知停止，不需要错误提示）。与下线取消（非静默，但离线 sendError 自然无害）区分。
+     */
+    private final Set<UUID> silentCancelRequested = ConcurrentHashMap.newKeySet();
+
+    /**
+     * per-player 最近一次 LLM 调用的 totalTokens（prompt+completion）。
+     * 供 Mod 端 STREAM_END 的 token 标注读取。per-player 在途互斥保证无并发覆盖。
+     * -1 表示该玩家无可用数据（请求失败/无 usage/未发起过请求）。
+     */
+    private final Map<UUID, Integer> lastTotalTokens = new ConcurrentHashMap<>();
+
+    /**
      * 注册在途 Call（请求发出前调用）。playerId 为 null 时（无玩家上下文）不注册。
      */
     private void registerInFlight(UUID playerId, Call call) {
@@ -103,24 +119,88 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      */
     @Override
     public void cancelInFlight(UUID playerId) {
-        if (playerId == null) return;
+        // 玩家下线/主动停止时一并清理 per-player token 缓存（避免 Map 无界增长）
+        if (playerId != null) {
+            lastTotalTokens.remove(playerId);
+        }
+        cancelInFlightAndGetCount(playerId);
+    }
+
+    /**
+     * 取消在途调用并返回实际取消的 Call 数（供 cancelInFlightSilent 判断是否需要设静默标记）。
+     */
+    private int cancelInFlightAndGetCount(UUID playerId) {
+        if (playerId == null) return 0;
         Set<Call> calls = inFlightCalls.remove(playerId);
-        if (calls != null) {
-            int count = 0;
-            for (Call call : calls) {
-                if (!call.isCanceled()) {
-                    try {
-                        call.cancel();
-                        count++;
-                    } catch (Exception ignored) {
-                        // 取消失败忽略，连接池回收时自然清理
-                    }
+        if (calls == null) return 0;
+        int count = 0;
+        for (Call call : calls) {
+            if (!call.isCanceled()) {
+                try {
+                    call.cancel();
+                    count++;
+                } catch (Exception ignored) {
+                    // 取消失败忽略，连接池回收时自然清理
                 }
             }
-            if (count > 0) {
-                PluginLoggerUtil.debug("LLM请求", "已取消玩家 {} 的 {} 个在途 LLM 调用", playerId, count);
-            }
         }
+        if (count > 0) {
+            PluginLoggerUtil.debug("LLM请求", "已取消玩家 {} 的 {} 个在途 LLM 调用", playerId, count);
+        }
+        return count;
+    }
+
+    /**
+     * 静默取消（玩家主动 STOP_GENERATION 用）——仅当确实有在途 Call 被取消时才设静默标记，
+     * SSE catch 检测到标记则不发 handleError（玩家已知停止，不弹错误提示）。
+     * 若请求已自然完成（无在途 Call），不设标记，避免残留标记误静默后续无关错误。
+     */
+    public void cancelInFlightSilent(UUID playerId) {
+        if (playerId == null) return;
+        // 先设标记再 cancel：cancel 触发的 IOException 在 SSE catch 检测标记，
+        // 若 cancel 未实际取消任何 Call（请求已完成），立即 remove 标记避免残留。
+        silentCancelRequested.add(playerId);
+        int cancelled = cancelInFlightAndGetCount(playerId);
+        if (cancelled == 0) {
+            silentCancelRequested.remove(playerId);
+        }
+    }
+
+    /**
+     * 缓存最近一次 LLM 调用的 totalTokens，供 Mod 端 STREAM_END 的 token 标注读取。
+     */
+    private void cacheTotalTokens(UUID playerId, JsonObject usage) {
+        if (playerId == null) return;
+        int total = extractTotalTokens(usage);
+        if (total > 0) {
+            lastTotalTokens.put(playerId, total);
+        }
+    }
+
+    /**
+     * 提取 usage 的总 token 数：优先 total_tokens，缺失时回退 prompt+completion 求和
+     * （部分中转平台不返回 total_tokens），均无返回 0。
+     */
+    private static int extractTotalTokens(JsonObject usage) {
+        if (usage == null) return 0;
+        if (usage.has("total_tokens") && !usage.get("total_tokens").isJsonNull()) {
+            return usage.get("total_tokens").getAsInt();
+        }
+        if (usage.has("prompt_tokens") && !usage.get("prompt_tokens").isJsonNull()
+                && usage.has("completion_tokens") && !usage.get("completion_tokens").isJsonNull()) {
+            return usage.get("prompt_tokens").getAsInt() + usage.get("completion_tokens").getAsInt();
+        }
+        return 0;
+    }
+
+    /**
+     * 读取玩家最近一次 LLM 调用的 totalTokens（-1 表示无数据）。
+     * 读取后清除（一次性消费，避免下次请求读到旧值）。
+     */
+    public int consumeLastTotalTokens(UUID playerId) {
+        if (playerId == null) return -1;
+        Integer tokens = lastTotalTokens.remove(playerId);
+        return tokens != null ? tokens : -1;
     }
 
     public GenericLLMProvider() {
@@ -131,14 +211,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         // keepAlive 5分钟：LLM 请求间隔通常较短，复用连接减少 TCP 握手开销
         int ioPoolMaxThreads = Math.min(Runtime.getRuntime().availableProcessors() * 4, 128);
         ConnectionPool connectionPool = new ConnectionPool(ioPoolMaxThreads, 5, TimeUnit.MINUTES);
-        // 自动重试失败的连接
         this.httpClient = new OkHttpClient.Builder().connectionPool(connectionPool).connectTimeout(30, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).retryOnConnectionFailure(true).build();
         this.gson = new Gson();
 
-        // 初始化配置缓存
         refreshConfigCache();
 
-        // 输出 HTTP 连接池配置日志
         PluginLoggerUtil.info("I/O线程池", "初始化HTTP连接池");
     }
 
@@ -173,7 +250,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
         String contentForExtraction = userMessage;
 
-        // ========== 意图识别场景：提取用户原始输入 ==========
+        // 意图识别场景：提取用户原始输入
         // 标记可能被翻译（"用户说：" / "User says: "）
         String userSaysMarker = I18nService.tr("用户说：");
         int userInputIndex = contentForExtraction.indexOf(userSaysMarker);
@@ -307,6 +384,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     @Override
     public CompletableFuture<String> processRequestWithCustomSystemPrompt(String userMessage, @Nullable Player player, Deque<ConversationManager.Message> history, AIResponseHandler responseHandler, String staticSystemPrompt, boolean enableKnowledgeRetrieval, boolean enableDebugLog, boolean enableJsonOutput, @Nullable CacheCallTypeEnum cacheCallTypeEnum) {
         return CompletableFuture.supplyAsync(() -> {
+            // 提升到 try 外：外层 catch 需要消费 silentCancelRequested 标记（STOP cancel 落在 execute() 阶段时）
+            UUID inFlightPlayerId = null;
+            // LLM 调用完成钩子数据（finally 里 fire——成功/失败/取消都配对）
+            boolean llmSucceeded = false;
+            String llmResult = null;
+            String llmReasoning = null;
+            int llmTokens = 0;
             try {
                 // 调试日志（player 为 null 时取 handler 玩家名，如触发指令构造等无玩家上下文调用）
                 if (enableDebugLog && cachedDebugMode) {
@@ -314,48 +398,47 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                     printDebugLog(logName, userMessage, history, cacheCallTypeEnum);
                 }
 
-                // ========== 知识检索增强 ==========
+                // 知识检索增强
                 // 命中的知识上下文拼到 user 消息、紧贴查询之前；与动态上下文一样置于 user 端（不污染 system 前缀缓存）
                 String knowledgeContext = null;
                 if (enableKnowledgeRetrieval && cachedKnowledgeEnabled) {
                     var knowledgeRetriever = plugin.getKnowledgeRetriever();
 
                     if (knowledgeRetriever != null) {
-                        // 提取搜索查询关键词
                         String searchQuery = extractSearchQuery(userMessage);
 
-                        // 检索相关知识
                         var relevantKnowledge = knowledgeRetriever.retrieveKnowledge(searchQuery);
 
-                        // 如果有相关知识，添加到上下文中
                         if (!relevantKnowledge.isEmpty()) {
                             knowledgeContext = knowledgeRetriever.formatAsContext(relevantKnowledge);
                             PluginLoggerUtil.debug("LLM请求", "已添加 {} 个知识片段到上下文中", relevantKnowledge.size());
                         }
                     }
                 }
-                // ===================================
 
                 // 构建 SSE 流式请求体（system 纯静态、动态上下文+KB+查询统一组装到 user 消息）
                 JsonObject requestBody = buildRequestBody(userMessage, player, history, staticSystemPrompt, knowledgeContext, enableJsonOutput, cacheCallTypeEnum);
 
-                // 构建 HTTP 请求
                 Request request = buildRequest(requestBody);
 
-                // ========== 使用流式读取 ==========
                 okhttp3.Call httpCall = httpClient.newCall(request);
-                UUID inFlightPlayerId = responseHandler != null ? responseHandler.getPlayerId() : null;
+                inFlightPlayerId = responseHandler != null ? responseHandler.getPlayerId() : null;
                 registerInFlight(inFlightPlayerId, httpCall);
-                // 全局预算记账（所有 LLM 入口的唯一咽喉）：无论调用方是谁，每次实际调 LLM 都记一次，
-                // 使预算层的 per-player 计数覆盖画像/问候/玩家主动等全部路径。
-                // 意图识别 handler 的 getPlayerId 返回 null，不计入——玩家感知的是"问一次答一次"，
-                // 内部步骤不应消耗其预算。
-                if (inFlightPlayerId != null) {
+                // 全局预算记账（所有 LLM 入口的唯一咽喉）：每次实际调 LLM 都记一次。
+                // 预算口径：意图识别（Phase1/Phase2/重跑/续体分类）注册 inFlightCalls（可被取消）但
+                // countsToBudget()=false 不计入——识别属物理隔离内部步骤；面向玩家的轮次开销
+                // （裁决/转述/普通对话/问候/推荐）计入。熔断只降级 PASSIVE 输出（问候/推荐），
+                // 玩家主动请求（PLAYER_ACTIVE）永不熔断。
+                if (inFlightPlayerId != null && (responseHandler == null || responseHandler.countsToBudget())) {
                     var budget = plugin.getLlmOutputCoordinator();
                     if (budget != null) {
                         budget.getBudgetManager().recordCall(inFlightPlayerId);
                     }
                 }
+                // 生命周期钩子：LLM 调用开始
+                LifecycleHookRegistry.getInstance().fireLlmCallStart(new LlmCallEvent(
+                        inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum),
+                        null, null, 0));
                 try {
                     try (Response response = httpCall.execute()) {
                         if (!response.isSuccessful()) {
@@ -386,15 +469,24 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             return errorMsg;
                         }
 
-                        SSEParseResult parseResult = parseSSEStream(response, responseHandler);
-                        // 缓存命中率统计
+                        SSEParseResult parseResult = parseSSEStream(response, responseHandler, inFlightPlayerId, cacheCallTypeEnum);
                         if (cacheCallTypeEnum != null) {
                             recordCacheMetrics(cacheCallTypeEnum, parseResult);
                         }
+                        // 生命周期钩子：LLM 调用完成（success 标志——异常/取消路径在 finally 也 fire，
+                        // 保证 begin/complete 配对，消费者可据此清 reasoning 状态）
+                        llmSucceeded = true;
+                        llmResult = parseResult.content();
+                        llmReasoning = parseResult.reasoning();
+                        llmTokens = extractTotalTokens(parseResult.usage());
                         return parseResult.content();
                     }
                 } finally {
                     unregisterInFlight(inFlightPlayerId, httpCall);
+                    // 生命周期钩子：LLM 调用完成（无论成功/失败/取消都 fire——begin/complete 严格配对）
+                    LifecycleHookRegistry.getInstance().fireLlmCallComplete(new LlmCallEvent(
+                            inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum),
+                            llmSucceeded ? llmResult : null, llmReasoning, llmTokens));
                 }
 
             } catch (EmptyResponseException e) {
@@ -407,6 +499,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 }
                 return errorMsg;
             } catch (Exception e) {
+                // 消费静默取消标记：STOP_GENERATION 的 cancel 可能落在 execute() 阶段（连接建立期），
+                // 异常走外层 catch 而非 parseSSEStream——不消费会导致标记残留，下一次真实读流错误被误判静默
+                if (inFlightPlayerId != null) {
+                    silentCancelRequested.remove(inFlightPlayerId);
+                }
                 PluginLoggerUtil.error("LLM请求", "LLM 请求失败", e);
                 if (cachedDebugMode) {
                     PluginLoggerUtil.debug("LLM请求", "错误详情：{}", e.getMessage());
@@ -485,7 +582,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         streamOptions.addProperty("include_usage", true);
         requestBody.add("stream_options", streamOptions);
 
-        // 启用 JSON 输出格式（仅意图识别阶段使用）
         if (enableJsonOutput) {
             JsonObject responseFormat = new JsonObject();
             responseFormat.addProperty("type", "json_object");
@@ -495,17 +591,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         // 思考模式治理：对默认开启思考的模型，显式关闭思考模式
         // 思考 token 与输出 token 共享 max_tokens 预算（默认 600），
         // 若不关闭，思考过程会耗尽配额导致实际输出为空
-        disableThinkingIfNeeded(requestBody);
+        // 门控逻辑见 isThinkingEnabled——所有 LLM 调用阶段统一受控（配置开启即同步开启）
+        boolean thinkingEnabled = isThinkingEnabled(player, cacheCallTypeEnum);
+        disableThinkingIfNeeded(requestBody, thinkingEnabled);
 
         JsonArray messages = new JsonArray();
 
         // system 消息保持纯静态：玩家身份/实时状态等动态信息由 assembleUserContent 注入 user 消息，
         // 以最大化供应商侧前缀缓存命中率（system 跨玩家、跨请求字节一致）
-        String systemPrompt = staticSystemPrompt;
-        String langDirective = plugin.getConfigManager().getLanguageDirective();
-        if (langDirective != null) {
-            systemPrompt += "\n" + langDirective;
-        }
+        // 语言与思考要求指令**前置**注入（system 第 0 字节起）：意图识别 Phase1/2 的权限过滤技能列表、
+        // 对话推荐的技能摘要是半静态内容（跨玩家可变）且位于静态模板之后——指令若追加在末尾会落在
+        // 半静态内容之后，权限不同的玩家前缀在技能列表处断裂，指令随尾段一起不进缓存；
+        // 前置注入使指令成为所有玩家共享的缓存前缀起点（指令按服务器语言静态选择，全调用通用）
+        String systemPrompt = plugin.getConfigManager().getLanguageDirective() + "\n" + staticSystemPrompt;
         JsonObject systemMessage = new JsonObject();
         systemMessage.addProperty("role", MessageRoleEnum.SYSTEM.value());
         systemMessage.addProperty("content", systemPrompt);
@@ -560,19 +658,23 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     /**
      * 采集玩家画像、实时元数据与当前时间，拼接为 user 消息的背景信息块。
      * <p>画像受 {@code isProfileInjectionEnabled} 开关控制；player 为 null 时返回空串。
-     * 意图识别三入口（Phase 1 / Phase 2 / 续体分类）**不注入**动态上下文：识别输入只含
-     * 当前话语+对话历史+技能描述，画像/实时状态/时间会诱导模型做倾向性选择且状态值在识别期到执行期之间可能已过期
+     * 意图识别三入口（Phase 1 / Phase 2 / 续体分类）与裁决（VERDICT）**不注入**动态上下文：
+     * 识别输入只含当前话语+对话历史+技能描述，画像/实时状态会诱导模型做倾向性选择且状态值在识别期到执行期之间可能已过期；
+     * 裁决同理——判定需求满足度应只看执行结果与玩家原始问题，画像/实时状态会诱导倾向性裁决。
+     * 日历日期不在此隔离之列（非画像/状态，仅作相对日期换算锚点）——Phase 2 与裁决的 user 内容
+     * 由调用方注入一行当前时间（SkillIntentRecognizer.buildUserPromptWithDate / VerdictService）。
+     * 物理隔离靠本方法 callType 短路实现（player 仍传真实值，保留思考门控能力）
      */
     private String buildDynamicContext(@Nullable Player player, @Nullable CacheCallTypeEnum callType) {
         if (player == null) {
             return "";
         }
-        if (callType == CacheCallTypeEnum.INTENT_PHASE1 || callType == CacheCallTypeEnum.INTENT_PHASE2 || callType == CacheCallTypeEnum.PENDING_RESUME) {
+        if (callType == CacheCallTypeEnum.INTENT_PHASE1 || callType == CacheCallTypeEnum.INTENT_PHASE2
+                || callType == CacheCallTypeEnum.PENDING_RESUME || callType == CacheCallTypeEnum.VERDICT) {
             return "";
         }
         StringBuilder sb = new StringBuilder();
 
-        // 画像摘要
         if (plugin.getConfigManager().isProfileInjectionEnabled()) {
             ProfileManager profileManager = plugin.getProfileManager();
             if (profileManager != null) {
@@ -583,15 +685,31 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             }
         }
 
-        // 玩家实时元数据
         String meta = PlayerMetaCollector.collect(player);
         if (!meta.isEmpty()) {
             sb.append(meta).append("\n\n");
         }
 
-        // 当前时间
         sb.append(I18nService.tr("【当前时间】")).append(I18nService.getCurrentTimeString());
         return sb.toString();
+    }
+
+    /**
+     * 深度思考门控：服主总开关 AND Mod 就绪 AND per-player 开关。
+     * 所有 LLM 调用阶段（含意图识别、裁决）统一受控——配置开启即同步开启。
+     * 例外：SUGGESTION（对话推荐）始终不开启——被动预测调用，玩家无等待感知，
+     * 开启思考会拖慢推荐返回且思考段无展示价值。
+     */
+    private boolean isThinkingEnabled(@Nullable Player player, @Nullable CacheCallTypeEnum cacheCallTypeEnum) {
+        if (cacheCallTypeEnum == CacheCallTypeEnum.SUGGESTION) {
+            return false;
+        }
+        return player != null
+                && plugin.getConfigManager().isDeepThinkingEnabled()
+                && plugin.getModConnectionManager() != null
+                && plugin.getModConnectionManager().isModReady(player.getUniqueId())
+                && plugin.getPlayerOptionManager() != null
+                && plugin.getPlayerOptionManager().isDeepThinkingEnabled(player.getUniqueId());
     }
 
     /**
@@ -618,11 +736,28 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *   <li>默认关闭或不支持: deepseek-chat (V3), qwen-turbo/plus, doubao-lite, glm-4-flash,
      *       gpt-4o, llama, grok-3, moonshot-v1, step-3.x, yi-lightning 等</li>
      * </ul>
+     *
+     * @param thinkingEnabled 玩家开启深度思考时 true——不注入关闭参数；对支持
+     *                        reasoning_effort 的模型（Group 3）注入中等强度
      */
-    private void disableThinkingIfNeeded(JsonObject requestBody) {
+    private void disableThinkingIfNeeded(JsonObject requestBody, boolean thinkingEnabled) {
         String model = cachedModel.toLowerCase(Locale.ROOT);
 
-        // ── Group 1: thinking: {type: "disabled"} (object format) ──
+        // Group 3: reasoning_effort —— 唯一支持强度映射的组
+        // xAI Grok 4.x 默认 low 推理；Mistral medium-3-5 / small 支持 reasoning_effort
+        if (model.contains("grok-4") || model.startsWith("grok-3-mini")
+                || model.contains("mistral-medium-3-5") || model.contains("mistral-small")) {
+            // 深度思考开启 → 中等强度；关闭 → none
+            requestBody.addProperty("reasoning_effort", thinkingEnabled ? "medium" : "none");
+            return;
+        }
+
+        if (thinkingEnabled) {
+            // 深度思考开启：不注入关闭参数（默认思考即中等语义——二元开关，无强度档）
+            return;
+        }
+
+        // Group 1: thinking: {type: "disabled"} (object format)
         // MiMo、DeepSeek V4+、GLM 4.5+、Kimi K2+ 均使用此格式
         if (isThinkingObjectModel(model)) {
             JsonObject thinking = new JsonObject();
@@ -631,21 +766,14 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             return;
         }
 
-        // ── Group 2: enable_thinking: false ──
+        // Group 2: enable_thinking: false
         // Qwen3 开源系列、Qwen3.5/3.6/3.7 商业版默认开启思考
         if (model.contains("qwen3") || model.contains("qwen-3")) {
             requestBody.addProperty("enable_thinking", false);
             return;
         }
 
-        // ── Group 3: reasoning_effort: "none" ──
-        // xAI Grok 4.x 默认 low 推理；Mistral medium-3-5 / small 支持 reasoning_effort
-        if (model.contains("grok-4") || model.startsWith("grok-3-mini")) {
-            requestBody.addProperty("reasoning_effort", "none");
-            return;
-        }
-
-        // ── Group 4: thinking: "disabled" (string format) ──
+        // Group 4: thinking: "disabled" (string format)
         // Doubao thinking/seed 系列使用字符串格式；MiniMax-M3 支持 adaptive/disabled
         if ((model.contains("doubao") && (model.contains("thinking") || model.contains("seed"))) || model.contains("minimax-m3")) {
             requestBody.addProperty("thinking", "disabled");
@@ -685,7 +813,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     private void enableThinkingForModel(String modelName, JsonObject requestBody) {
         String model = modelName.toLowerCase(Locale.ROOT);
 
-        // ── thinking: {type: "enabled"} (object format) ──
+        // thinking: {type: "enabled"} (object format)
         if (model.contains("deepseek") || model.contains("mimo") || model.contains("kimi") || model.contains("glm-4.5") || model.contains("glm-4.6") || model.contains("glm-4.7") || model.contains("glm-5")) {
             JsonObject thinking = new JsonObject();
             thinking.addProperty("type", "enabled");
@@ -693,19 +821,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             return;
         }
 
-        // ── enable_thinking: true ──
+        // enable_thinking: true
         if (model.contains("qwen3") || model.contains("qwen-3")) {
             requestBody.addProperty("enable_thinking", true);
             return;
         }
 
-        // ── reasoning_effort: "high" ──
+        // reasoning_effort: "high"
         if (model.contains("grok-4") || model.startsWith("grok-3-mini") || model.contains("mistral-medium") || model.contains("mistral-small")) {
             requestBody.addProperty("reasoning_effort", "high");
             return;
         }
 
-        // ── thinking: "enabled" (string format) ──
+        // thinking: "enabled" (string format)
         if (model.contains("doubao") && (model.contains("thinking") || model.contains("seed"))) {
             requestBody.addProperty("thinking", "enabled");
         }
@@ -730,9 +858,10 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *
      * @param response        HTTP 响应
      * @param responseHandler 响应处理器（流式回调）
+     * @param playerId        发起请求的玩家 UUID（用于 STOP_GENERATION 静默取消检测；可为 null）
      * @return 解析结果（含完整文本和最后一个 chunk 的 usage 对象）
      */
-    private SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler) {
+    private SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler, UUID playerId, CacheCallTypeEnum cacheCallTypeEnum) {
         ResponseBody body = response.body();
         if (body == null) {
             // 响应体为空：走 handleError 清占位符 + 提示玩家，避免卡在"正在思考中"
@@ -740,12 +869,15 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             if (responseHandler != null) {
                 responseHandler.handleError(errorMsg);
             }
-            return new SSEParseResult(errorMsg, null);
+            return new SSEParseResult(errorMsg, null, null);
         }
 
         // 预分配容量，减少扩容开销
         StringBuilder fullResponse = new StringBuilder(INITIAL_RESPONSE_CAPACITY);
         StringBuilder currentStreamMessage = new StringBuilder(INITIAL_STREAM_CAPACITY);
+        // 思考内容累积（reasoning_content 流式解析）；reasoningEnded 标记正文是否已开始（触发 showReasoningEnd）
+        StringBuilder currentReasoning = new StringBuilder();
+        boolean reasoningEnded = false;
 
         // 收集原始 SSE 数据行（用于空响应时诊断）
         int chunkCount = 0;
@@ -756,7 +888,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         try (BufferedReader reader = new BufferedReader(body.charStream(), BUFFER_SIZE)) {
             String line;
             while ((line = reader.readLine()) != null) {
-                // 跳过空行
                 if (line.isEmpty()) {
                     continue;
                 }
@@ -764,7 +895,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 if (line.startsWith("data: ")) {
                     String data = line.substring(6);
 
-                    // 检查结束标志
                     if ("[DONE]".equals(data.trim())) {
                         break;
                     }
@@ -793,6 +923,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             }
 
                             JsonObject delta = choice.getAsJsonObject("delta");
+                            // 思考内容增量（delta.reasoning_content）——深度思考模型在正文前输出。
+                            // handler 仅流式时转发；生命周期钩子始终 fire（意图识别等静默阶段也能被捕获）
+                            if (delta != null && delta.has("reasoning_content") && !delta.get("reasoning_content").isJsonNull()) {
+                                String reasoningDelta = delta.get("reasoning_content").getAsString();
+                                if (!reasoningDelta.isEmpty()) {
+                                    currentReasoning.append(reasoningDelta);
+                                    if (responseHandler != null && responseHandler.isStreamOutputEnabled()) {
+                                        responseHandler.showReasoningChunk(reasoningDelta, currentReasoning.toString());
+                                    }
+                                    LifecycleHookRegistry.getInstance().fireReasoningChunk(new ReasoningEvent(
+                                            playerId, cacheCallTypeEnum, reasoningDelta, currentReasoning.toString()));
+                                }
+                            }
                             if (delta != null && delta.has("content")) {
                                 JsonElement contentElement = delta.get("content");
                                 if (contentElement == null || contentElement.isJsonNull()) {
@@ -802,10 +945,14 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                 if (content.isEmpty()) {
                                     continue;
                                 }
+                                // 正文首次输出：如果有思考内容，通知 handler 思考结束（触发客户端折叠）
+                                if (!reasoningEnded && currentReasoning.length() > 0 && responseHandler != null) {
+                                    responseHandler.showReasoningEnd();
+                                    reasoningEnded = true;
+                                }
 
                                 fullResponse.append(content);
 
-                                // 如果 handler 开启流式输出，实时回调
                                 if (responseHandler != null && responseHandler.isStreamOutputEnabled()) {
                                     currentStreamMessage.append(content);
                                     responseHandler.showStreamChunk(content, currentStreamMessage.toString());
@@ -822,6 +969,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 }
             }
         } catch (IOException e) {
+            // 玩家主动 STOP_GENERATION 的静默取消——不发 handleError（玩家已知停止），
+            // 返回 §c 错误串让上层 isErrorResponse 拦截（跳过 saveToHistory/推荐/广播）
+            boolean silent = playerId != null && silentCancelRequested.remove(playerId);
+            if (silent) {
+                PluginLoggerUtil.debug("LLM请求", "玩家 {} 主动停止生成，静默取消", playerId);
+                return new SSEParseResult(LLMResponseUtil.errorResponse("stopped"), null, null);
+            }
             if (e instanceof ConnectionShutdownException) {
                 PluginLoggerUtil.debug("LLM请求", "连接被对端关闭");
             } else {
@@ -832,7 +986,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             if (responseHandler != null) {
                 responseHandler.handleError(errorMsg);
             }
-            return new SSEParseResult(errorMsg, null);
+            return new SSEParseResult(errorMsg, null, null);
         }
 
         // 空响应检测：抛出异常走错误处理路径（handleError），避免玩家收到空消息，
@@ -843,12 +997,16 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             throw new EmptyResponseException(I18nService.tr("AI 暂时无法回复，请稍后再试"));
         }
 
+        // 先缓存 totalTokens 再 showResponse——showResponse 的 STREAM_END 发送链会同步 consume，
+        // 顺序颠倒会导致首次恒 -1、之后永久偏移一轮。
+        cacheTotalTokens(playerId, lastUsage);
+
         // 流式输出完成后，调用 showResponse() 触发 completeGeneration()
         if (responseHandler != null) {
             responseHandler.showResponse(result);
         }
 
-        return new SSEParseResult(result, lastUsage);
+        return new SSEParseResult(result, lastUsage, currentReasoning.toString());
     }
 
     /**
@@ -953,18 +1111,16 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      */
     @Override
     public LLMResponse processRequestWithThinkingModel(String systemPrompt, String userMessage, ThinkingModelConfig config, OkHttpClient client, @Nullable CacheCallTypeEnum cacheCallTypeEnum) throws LLMException {
-        // 构建请求体
         JsonObject requestBody = new JsonObject();
         requestBody.addProperty("model", config.model());
-        requestBody.addProperty("stream", false); // 非流式
+        requestBody.addProperty("stream", false);
 
-        // ── 思考模式参数：按模型族注入启用思考的参数 ──
+        // 思考模式参数：按模型族注入启用思考的参数
         enableThinkingForModel(config.model(), requestBody);
 
-        // 构建消息数组
         JsonArray messages = new JsonArray();
 
-        // ── 消息格式与 max_tokens 参数：按模型族适配 ──
+        // 消息格式与 max_tokens 参数：按模型族适配
         // OpenAI o1/o3/o4 系列不支持 system 消息，需合并到 user 消息
         boolean isOpenAIOModel = config.model().startsWith("o1") || config.model().startsWith("o3") || config.model().startsWith("o4");
         // Doubao thinking/seed 系列使用 max_completion_tokens（不能与 max_tokens 同时设置）
@@ -984,16 +1140,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             messages.add(userMsg);
         } else if (isDoubaoThinkingModel) {
             requestBody.addProperty("max_completion_tokens", config.maxTokens());
-            // Doubao：正常 system + user 分开
             addSystemAndUserMessages(messages, systemPrompt, userMessage);
         } else {
             requestBody.addProperty("max_tokens", config.maxTokens());
-            // 其他模型：正常 system + user 分开
             addSystemAndUserMessages(messages, systemPrompt, userMessage);
         }
         requestBody.add("messages", messages);
 
-        // 发送 HTTP 请求
         Request request = new Request.Builder().url(config.apiUrl()).addHeader("Authorization", "Bearer " + config.apiKey()).addHeader("Content-Type", "application/json").post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json"))).build();
 
         try (Response response = client.newCall(request).execute()) {
@@ -1009,7 +1162,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
             String responseBody = body.string();
             LLMResponse llmResponse = parseThinkingModelResponse(responseBody);
-            // 缓存命中率统计
             if (cacheCallTypeEnum != null) {
                 recordThinkingModelCacheMetrics(cacheCallTypeEnum, config.model(), llmResponse, responseBody);
             }
@@ -1040,7 +1192,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 throw new LLMException(I18nService.tr("响应中无 message"));
             }
 
-            // 提取 content
             String content = message.has("content") && !message.get("content").isJsonNull() ? message.get("content").getAsString() : "";
 
             // 提取推理过程：
@@ -1053,7 +1204,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 reasoningContent = extractOpenAIReasoningSummary(message.getAsJsonObject("reasoning"));
             }
 
-            // 提取 usage
             int promptTokens = -1;
             int completionTokens = -1;
             if (json.has("usage") && !json.get("usage").isJsonNull()) {
@@ -1098,19 +1248,15 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     @Override
     public void shutdown() {
         try {
-            // 取消所有正在执行的请求
             httpClient.dispatcher().cancelAll();
 
-            // 关闭 ExecutorService
             httpClient.dispatcher().executorService().shutdown();
 
-            // 等待任务终止(最多5秒)
             if (!httpClient.dispatcher().executorService().awaitTermination(5, TimeUnit.SECONDS)) {
                 PluginLoggerUtil.warn("I/O线程池", "HTTP客户端未能在5秒内完全关闭,强制关闭");
                 httpClient.dispatcher().executorService().shutdownNow();
             }
 
-            // 清空连接池
             httpClient.connectionPool().evictAll();
 
             PluginLoggerUtil.info("I/O线程池", "HTTP连接池已关闭");

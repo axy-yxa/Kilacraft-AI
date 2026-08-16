@@ -16,9 +16,10 @@
                 <include>com/zm/kilacraftAI/skills/framework/SkillContext.class</include>
                 <include>com/zm/kilacraftAI/skills/framework/SkillResult.class</include>
                 <include>com/zm/kilacraftAI/skills/framework/SkillStatus.class</include>
-                <include>com/zm/kilacraftAI/skills/framework/SkillIntent.class</include>
                 <include>com/zm/kilacraftAI/skills/framework/SkillProvider.class</include>
                 <include>com/zm/kilacraftAI/skills/framework/SkillEntityHelper.class</include>
+                <include>com/zm/kilacraftAI/skills/framework/lifecycle/CancelCause.class</include>
+                <include>com/zm/kilacraftAI/skills/framework/lifecycle/publish/**</include>
             </includes>
         </fileSet>
     </fileSets>

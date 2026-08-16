@@ -1,6 +1,6 @@
-# Kilacraft-AI - Player Profile and Social Relations System Guide
+# Kilacraft-AI Player Profile and Social Relations System Guide
 
-> **Last Updated**: 2026-08-04  
+> **Last Updated**: 2026-08-16  
 > **Description**: This document details the Player Profile System, Social Relationship Graph, and Server Event Collection System introduced in Kilacraft-AI v2.0.0
 
 ---
@@ -15,7 +15,7 @@ v2.0.0 introduces three data-driven subsystems that let AI remember each player'
 
 ### Core Design
 
-Player profiles are AI's “long-term memory” of players. The system ATTEMPTS to trigger LLM analysis on login and as conversation accumulates (gated by the three gates; skipped if conditions aren't met), generates a structured eight-dimension profile, and dynamically injects profile summaries into the **user message** (system prompt stays purely static to maximize context cache hit rate) during subsequent conversations, making AI's service more personalized.
+Player profiles are AI's “long-term memory” of players. The system ATTEMPTS to trigger LLM analysis on player login/logout (the accumulated conversation volume is checked by the three gates; skipped if conditions aren't met), generates a structured eight-dimension profile, and dynamically injects profile summaries into the **user message** (system prompt stays purely static to maximize context cache hit rate) during subsequent conversations, making AI's service more personalized.
 
 ### Profile Dimensions (8 Dimensions)
 
@@ -83,7 +83,7 @@ Profile knowledge is cumulative and never lost. A player who built for six month
 To prevent unnecessary LLM overhead, profile analysis requires **all three conditions simultaneously**:
 
 1. **Time Interval**: Time since last analysis ≥ `analysis_interval_days` days (default 1 day)
-2. **Message Count**: Player-initiated messages (chat/command, counting only the player's own messages, excluding AI replies) since last analysis ≥ `min_messages_to_trigger` (default 20)
+2. **Message Count**: Player-initiated messages (chat/command/mod — Mod panel input also counts; counting only the player's own messages, excluding AI replies) since last analysis ≥ `min_messages_to_trigger` (default 20)
 3. **Message Window**: Loads **all** new messages since the last analysis timestamp (no upper limit); there is no fixed-count sliding window
 
 ### Version Stamp Anti-Race-Condition
@@ -151,9 +151,10 @@ Two-layer mutual exclusion ensures no conflicts in multi-server environments. So
 
 `SocialRelationExtractor` periodically scans the `kca_skill_log` table for whitelisted Skill records involving "player-to-player" interactions (e.g., teleport, trade), automatically strengthening social relations between the involved players.
 
-**Whitelisted Skill Examples**:
-- `cmi.send_tp_request` (TPA teleport request)
-- `/tpa`-type commands in `command.execute_command`
+**The whitelist is skill-level** (`social.skill_whitelist` in `config.yml`, using each Skill's `getName()` value). Defaults:
+- `market_action` (market operations, e.g. transactions involving other players such as transfers)
+- `cmi` (CMI operations, e.g. TPA teleport requests)
+- `player_watch` (cross-player join/quit subscription; target_player is the watched player)
 
 ### Social Awareness in Conversations
 

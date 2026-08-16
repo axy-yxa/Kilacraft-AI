@@ -46,7 +46,6 @@ public class AIRequestValidatorUtil {
         String worldName = player.getWorld().getName();
         ConfigManager config = plugin.getConfigManager();
 
-        // 获取配置
         var allowedWorlds = config.getAllowedWorlds();
         var bannedWorlds = config.getBannedWorlds();
 
@@ -79,10 +78,10 @@ public class AIRequestValidatorUtil {
             Long lastUsed = cooldowns.get(playerId);
             long timeLeft = (lastUsed + (cooldownSeconds * 1000L)) - currentTime;
 
-            return timeLeft <= 0; // 仍在冷却中
+            return timeLeft <= 0;
         }
 
-        return true; // 冷却已完成
+        return true;
     }
 
     /**
@@ -132,10 +131,10 @@ public class AIRequestValidatorUtil {
             Long lastUsed = cooldowns.get(playerId);
             long timeLeft = (lastUsed + (pluginsCooldownSeconds * 1000L)) - currentTime;
 
-            return timeLeft <= 0; // 仍在冷却中
+            return timeLeft <= 0;
         }
 
-        return true; // 冷却已完成
+        return true;
     }
 
     /**
@@ -196,25 +195,34 @@ public class AIRequestValidatorUtil {
      * @param source      来源标识（null 则不持久化）
      */
     public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source) {
+        saveToHistory(history, userMessage, aiResponse, playerId, personality, source, null);
+    }
+
+    /**
+     * 保存对话历史（带执行轨迹——各阶段 reasoning + 技能执行 + 裁决，终态一次性写入）。
+     * 一次性原子写入 user+assistant 配对，避免单边写入产生孤儿消息破坏历史配对。
+     */
+    public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source, String trace) {
+        saveToHistory(history, userMessage, aiResponse, playerId, personality, source, trace, 0);
+    }
+
+    /**
+     * 保存对话历史（带执行轨迹 + 端到端耗时）。elapsedMs 为 assistant 回复的请求级耗时（user 为 0），
+     * 持久化到 elapsed_ms 列供历史回看耗时标注。
+     */
+    public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source, String trace, long elapsedMs) {
         int maxHistory = plugin.getConfigManager().getMaxHistory();
 
         if (maxHistory <= 0 || history == null) {
             return;
         }
 
-        // 添加用户消息
         history.add(new ConversationManager.Message("user", userMessage));
-        // 添加 AI 回复
-        history.add(new ConversationManager.Message("assistant", aiResponse));
+        // 添加 AI 回复（绑定执行轨迹 + 耗时）
+        history.add(new ConversationManager.Message("assistant", aiResponse, System.currentTimeMillis(), trace, elapsedMs));
 
-        // 保持历史记录不超过限制（每轮对话算 2 条）
-        while (history.size() > maxHistory * 2) {
-            ConversationManager.Message removed = history.removeFirst();
+        trimHistory(history, maxHistory, playerId);
 
-            PluginLoggerUtil.debug("历史管理", "移除最早的历史记录：{}", removed.getContent().substring(0, Math.min(20, removed.getContent().length())) + "...");
-        }
-
-        // 如果提供了 playerId 和 personality，保存到最新回复缓存
         if (playerId != null && personality != null) {
             plugin.getConversationManager().saveLatestAIResponse(playerId, personality, aiResponse);
             PluginLoggerUtil.debug("历史管理", "已保存 AI 回复到最新回复缓存：{}_{}", playerId, personality);
@@ -225,10 +233,31 @@ public class AIRequestValidatorUtil {
         if (persistence != null && playerId != null && source != null) {
             String personalityValue = (personality != null && !personality.isEmpty()) ? personality : "";
             persistence.submit(playerId, "user", userMessage, personalityValue, source.getValue());
-            persistence.submit(playerId, "assistant", aiResponse, personalityValue, source.getValue());
+            persistence.submit(playerId, "assistant", aiResponse, personalityValue, source.getValue(), trace, elapsedMs);
         }
 
         PluginLoggerUtil.debug("历史管理", "已保存新对话，当前历史记录数量：{}", history.size());
+    }
+
+    /**
+     * 历史上限裁剪（保持不超过 maxHistory*2 条）+ 内存裁剪同步通知 Mod（HISTORY_TRIM）。
+     * saveToHistory 共用。
+     */
+    private void trimHistory(Deque<ConversationManager.Message> history, int maxHistory, UUID playerId) {
+        int trimmedCount = 0;
+        while (history.size() > maxHistory * 2) {
+            ConversationManager.Message removed = history.removeFirst();
+            trimmedCount++;
+            PluginLoggerUtil.debug("历史管理", "移除最早的历史记录：{}", removed.getContent().substring(0, Math.min(20, removed.getContent().length())) + "...");
+        }
+        if (trimmedCount > 0 && playerId != null && plugin.getModChannelHandler() != null
+                && plugin.getModConnectionManager() != null
+                && plugin.getModConnectionManager().isModReady(playerId)) {
+            org.bukkit.entity.Player modPlayer = plugin.getServer().getPlayer(playerId);
+            if (modPlayer != null && modPlayer.isOnline()) {
+                plugin.getModChannelHandler().sendHistoryTrim(modPlayer, trimmedCount);
+            }
+        }
     }
 
     /**

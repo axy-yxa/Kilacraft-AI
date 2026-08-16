@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.LanguageManager;
@@ -22,7 +23,8 @@ public final class ClearCommand {
 
     public static void handle(KilacraftAI plugin, CommandSender sender, String[] args) {
         LanguageManager lm = plugin.getLanguageManager();
-        String senderName = sender instanceof Player p ? p.getName() : "Console";
+        Player opPlayer = ModCommandSender.playerOf(sender);
+        String senderName = opPlayer != null ? opPlayer.getName() : "Console";
 
         if (args.length >= 2) {
             if (!PluginPermissionEnum.CLEAR_OTHER.hasPermission(sender)) {
@@ -52,13 +54,14 @@ public final class ClearCommand {
             return;
         }
 
-        if (!(sender instanceof Player player)) {
+        // Player 门禁：Mod 面板（ModCommandSender）解包为真实玩家，与游戏内执行等价
+        if (opPlayer == null) {
             sender.sendMessage(lm.getCommandClearConsoleHint());
             return;
         }
 
-        plugin.getConversationManager().clearAllHistory(player.getUniqueId());
-        player.sendMessage(lm.getCommandClearSelfSuccess());
-        PluginLoggerUtil.info("命令", lm.replacePlaceholders(lm.getLogClearSelfLogged(), "player", player.getName()));
+        plugin.getConversationManager().clearAllHistory(opPlayer.getUniqueId());
+        opPlayer.sendMessage(lm.getCommandClearSelfSuccess());
+        PluginLoggerUtil.info("命令", lm.replacePlaceholders(lm.getLogClearSelfLogged(), "player", opPlayer.getName()));
     }
 }

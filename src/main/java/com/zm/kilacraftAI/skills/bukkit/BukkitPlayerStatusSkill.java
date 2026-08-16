@@ -3,8 +3,8 @@ package com.zm.kilacraftAI.skills.bukkit;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
 import com.zm.kilacraftAI.service.bukkit.BukkitAPIResultFormatter;
+import com.zm.kilacraftAI.skills.framework.SkillResult;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
 
@@ -15,9 +15,8 @@ import java.util.Set;
 /**
  * 玩家实时状态查询 Skill（player.status 域，18 个 action）
  *
- * <p>承载原 {@code GenericBukkitAPISkill} 中权限 {@code kilacraft.api.player.status} 下的全部 API：
- * 生命/饥饿/氧气/经验/睡眠/攻击冷却/着火/冰冻/药水/吸收/箭矢/无敌帧/下落/上次受伤/潜行/冲刺/总经验。
- * 入参/反参/字段名/线程模型/Folia 兼容逐项沿用原实现，零行为回归。</p>
+ * <p>提供权限 {@code kilacraft.api.player.status} 下的全部 API：
+ * 生命/饥饿/氧气/经验/睡眠/攻击冷却/着火/冰冻/药水/吸收/箭矢/无敌帧/下落/上次受伤/潜行/冲刺/总经验。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-03
@@ -106,7 +105,6 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
         dataMap.put("api_id", "get_player_food");
         dataMap.put("food_level", foodLevel);
         dataMap.put("saturation", saturation);
-        // 原模板 "饱食度：{food_level}/20, 饱和度：{saturation}"：food_level 是 Integer（toString），saturation 是 Float（%.2f）
         String message = I18nService.tr("饱食度：{}/20, 饱和度：{}", foodLevel, String.format("%.2f", saturation));
         return SkillResult.success(message, dataMap);
     }
@@ -167,7 +165,6 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
         dataMap.put("api_id", "get_player_sleep_status");
         dataMap.put("is_sleeping", isSleeping);
         dataMap.put("sleep_ticks", sleepTicks);
-        // 布尔经 formatMapValue：zh→是/否，en→Yes/No
         String message = I18nService.tr("正在睡觉：{}, 睡眠时间：{} tick", BukkitAPIResultFormatter.formatBoolean(isSleeping), sleepTicks);
         return SkillResult.success(message, dataMap);
     }
@@ -211,7 +208,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     /**
      * 冰冻状态（additional_methods: isFrozen/getFreezeTicks/getMaxFreezeTicks，模板）
      *
-     * <p>这三个方法是 1.17+ API，编译期 spigot-api 1.16.5 不含，通过反射调用（与原 executor 一致）。</p>
+     * <p>这三个方法是 1.17+ API，编译期 spigot-api 1.16.5 不含，通过反射调用。</p>
      */
     private SkillResult getFreezeStatus(Player player) {
         boolean isFrozen = invokeBoolean(player, "isFrozen");
@@ -230,9 +227,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     /**
      * 药水效果（method_chain: getActivePotionEffects，返回 Collection<PotionEffect>）
      *
-     * <p>Folia 路径：extractThreadSafeData 对 PotionEffect 单个对象提取为 Map，但对 Collection 不做转换
-     * （Collection 分支只处理 Player 集合），故 Collection<PotionEffect> 原样返回；extractDataFromResult
-     * 对 get_player_potion_effects 提取 effects/effect_count。双路一致。</p>
+     * <p>Collection&lt;PotionEffect&gt; 原样存入 raw_result，另提取 effects/effect_count 字段。</p>
      */
     private SkillResult getPotionEffects(Player player) {
         var effects = player.getActivePotionEffects();
@@ -294,7 +289,6 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", fallDistance);
         dataMap.put("api_id", "get_player_fall_distance");
         dataMap.put("fall_distance", fallDistance);
-        // 原 formatResult：Float 且非 speed/attack_cooldown/absorption → 走默认 toString
         String message = String.valueOf(fallDistance);
         return SkillResult.success(message, dataMap);
     }
@@ -302,7 +296,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     /**
      * 上次受伤原因（method_chain: getLastDamageCause，getLastDamageCause 需主线程，callSyncOnEntity）
      *
-     * <p>复现原 {@code invokeOnMainThread} 的线程内提取：Folia 下在区域线程 lambda 内立即把
+     * <p>Folia 下在区域线程 lambda 内立即把
      * {@code EntityDamageEvent} 提取为线程安全 Map（避免 IO 线程跨区域访问字段）；Spigot 下返回原始事件。
      * 字段差异：Folia 路径含 {@code final_damage}、{@code damage_cause} 存枚举 name()；
      * Spigot 路径无 {@code final_damage}、{@code damage_cause} 存本地化文案。</p>
@@ -381,14 +375,13 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", totalExp);
         dataMap.put("api_id", "get_player_total_exp");
         dataMap.put("total_exp", totalExp);
-        // 原 formatResult：Integer 非 ping/exp_to_level/arrows → 走默认 toString
         String message = String.valueOf(totalExp);
         return SkillResult.success(message, dataMap);
     }
 
     /**
      * 反射调用无参 boolean 方法（用于 1.17+ API，编译期 spigot-api 1.16.5 不含）。
-     * 方法不存在或调用失败时返回 false（与原 executor 在低版本服务器的退化行为一致）。
+     * 方法不存在或调用失败时返回 false。
      */
     private static boolean invokeBoolean(Object target, String methodName) {
         try {
@@ -414,7 +407,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     }
 
     /**
-     * 构建 additional_methods 模式的 raw_result Map（键值对，复现 executeAdditionalMethods 的返回结构）。
+     * 构建 additional_methods 模式的 raw_result Map（键值对）。
      */
     private static Map<String, Object> buildRawMap(Object... kv) {
         Map<String, Object> map = new HashMap<>();

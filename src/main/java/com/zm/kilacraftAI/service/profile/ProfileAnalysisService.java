@@ -51,16 +51,16 @@ public class ProfileAnalysisService {
     }.getType();
 
     /**
-     * 触发分析的消息来源（计数门控用）：仅玩家主动发起的对话。
+     * 触发分析的消息来源（计数门控用）：仅玩家主动发起的对话（含 Mod 面板输入）。
      */
-    private static final String TRIGGER_SOURCE_FILTER = "'chat','command'";
+    private static final String TRIGGER_SOURCE_FILTER = "'chat','command','mod'";
 
     /**
      * 加载给 LLM 分析的消息来源。
      *
      * <p>排除 greeting（单向模板广播，无玩家交互信号）与 plugin（人格隔离场景）。</p>
      */
-    private static final String ANALYSIS_SOURCE_FILTER = "'chat','command'";
+    private static final String ANALYSIS_SOURCE_FILTER = "'chat','command','mod'";
 
     /**
      * LLM system prompt：要求输出固定 JSON 结构（8 维度扁平结构）
@@ -317,8 +317,7 @@ public class ProfileAnalysisService {
     /**
      * 组装 LLM 用户侧消息（历史画像注入 + 对话历史拼接）
      *
-     * <p>如果存在历史画像数据，在对话记录前注入旧画像 JSON，使 LLM 在增量模式下能对比融合。
-     * 首次分析（无旧画像）时行为与改造前一致。</p>
+     * <p>如果存在历史画像数据，在对话记录前注入旧画像 JSON，使 LLM 在增量模式下能对比融合。</p>
      */
     private String buildAnalysisMessage(PlayerProfile profile, List<ConversationManager.Message> messages) {
         StringBuilder sb = new StringBuilder();
@@ -363,14 +362,12 @@ public class ProfileAnalysisService {
         try {
             profileData = GSON.fromJson(jsonStr, MAP_TYPE);
         } catch (JsonSyntaxException e) {
-            // 尝试自动修复不完整的 JSON
             String repaired = JsonSafeGetUtil.repairJsonBraces(jsonStr);
             if (!repaired.equals(jsonStr)) {
                 try {
                     profileData = GSON.fromJson(repaired, MAP_TYPE);
                     PluginLoggerUtil.debug("画像分析", I18nService.tr("JSON 自动修复成功"));
                 } catch (Exception ignored) {
-                    // 修复后仍然失败
                     PluginLoggerUtil.warn("画像分析", I18nService.tr("解析 LLM 响应 JSON 失败: {}。原始响应: {}", e.getMessage(), LogSnippetUtil.truncateForLog(response, 300)));
                     return;
                 }

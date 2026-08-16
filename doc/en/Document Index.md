@@ -1,6 +1,6 @@
 # Kilacraft-AI Document Index
 
-> **Last Updated**: 2026-08-04
+> **Last Updated**: 2026-08-16
 > **Description**: Quick index of all Kilacraft-AI documentation to help you find what you need
 
 ---
@@ -21,20 +21,19 @@
 |----------|-------------|----------|
 | [Skill SPI Integration Guide](./Skill%20SPI%20Integration%20Guide) | Custom skill development guide (architecture, interfaces, example code, incl. SkillEntityHelper utility) | Plugin Developers |
 | [Plugin Command Mode Detailed Guide](./Plugin%20Command%20Mode%20Detailed%20Guide) | Third-party plugin integration (callback mechanism, async optimization, MythicMobs) | Plugin Developers |
+| [Lifecycle and Hooks Technical Documentation](./Lifecycle%20and%20Hooks%20Technical%20Documentation) | Full lifecycle of a single AI request, three-layer hook interfaces and event data, third-party integration guide | Plugin Developers, Maintainers |
 
 ## Technical Reference Documents
 
 | Document | Description | Audience |
 |----------|-------------|----------|
-| [Built-in Skills and Events Capability List](./Built-in%20Skills%20and%20Events%20Capability%20List) | All 20 built-in Skills and WatchSkill's 11 event-listening types | Server Owners, Developers |
-| [Bukkit API Reference](./Bukkit%20API%20Reference) | 71 read-only APIs — configuration examples, permission management | Server Owners, Developers |
+| [Built-in Skills and Events Capability List](./Built-in%20Skills%20and%20Events%20Capability%20List) | All 20 built-in Skills, WatchSkill's 11 event-listening types, 71 read-only API field references (appendix) | Server Owners, Developers |
 | [Personality System Guide](./Personality%20System%20Guide) | Multi-personality management, prompt writing, style configuration | Server Owners, Advanced Users |
 | [Knowledge Base Guide](./Knowledge%20Base%20Guide) | RAG principles, document writing standards, retrieval optimization (incl. BM25+Embedding fusion) | Server Owners, Content Creators |
 | [Knowledge Base File Template](./Knowledge%20Base%20File%20Template) | General knowledge-base template, 7 writing rules, a copy-ready working sample | Server Owners, Content Creators |
 | [CommandSkill Knowledge Base Example](./CommandSkill%20Knowledge%20Base%20Example) | Writing knowledge-base entries so the AI executes custom commands, with a full example and checklist | Server Owners, Content Creators |
 | [Intent Recognition Prompt Configuration Guide](./Intent%20Recognition%20Prompt%20Configuration%20Guide) | Intent recognition system config, decision rules, constraint rules | Server Owners, Developers |
-| [System Architecture Details](./System%20Architecture%20Details) | Call chains of three interaction modes, design philosophy, per-version subsystem architecture | Developers, Technical Personnel |
-| [Known Bugs](./Known%20Bugs) | Known issues, impact scope, temporary solutions | Everyone |
+| [System Architecture Details](./System%20Architecture%20Details) | Overview of interaction modes, core pipeline, verdict loop & its relation to PAE, subsystem map, design philosophy | Developers, Technical Personnel |
 
 ## Archived Documents
 

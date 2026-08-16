@@ -4,7 +4,7 @@ import lombok.Getter;
 
 /**
  * 大模型调用类型分类，按 prompt 结构聚合同类大模型请求，用于统计缓存命中率。
- * 每种类型的 prompt 模板前缀不同，缓存行为独立。
+ * <p>每种类型的 prompt 模板前缀不同，缓存行为独立。
  *
  * @author Zm_Mmm
  * @since 2026-07-30
@@ -25,8 +25,8 @@ public enum CacheCallTypeEnum {
     INTENT_PHASE2("意图识别-Phase2"),
 
     /**
-     * 续体分类 — 确认/取消/回答/无效。分类契约是 system 静态主体（含一笔每请求不同的待处理操作，
-     * 故可缓存前缀仅契约模板部分）；动态上下文与玩家本轮回复在 user 端
+     * 续体分类 — 确认/取消/回答/无效。system 纯静态分类契约（可全量缓存）；
+     * 每请求不同的待处理操作描述拼入 user 消息（玩家本轮回复的前置上下文），动态上下文不注入
      */
     PENDING_RESUME("续体分类"),
 
@@ -75,7 +75,13 @@ public enum CacheCallTypeEnum {
     /**
      * 触发指令构造 — 把玩家后续动作意图（note/intent）转换为可执行动作请求（传 null 统计类型，不参与统计）
      */
-    TRIGGER_ACTION("触发指令");
+    TRIGGER_ACTION("触发指令"),
+
+    /**
+     * 裁决调用 — ReAct-Batch 闭环组件，判断一轮任务执行结果的需求满足度。
+     * system 纯静态（裁决模板），玩家原始问题、各步骤结果与轮次在 user 端
+     */
+    VERDICT("裁决");
 
     private final String displayName;
 

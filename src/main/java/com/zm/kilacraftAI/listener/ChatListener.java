@@ -1,14 +1,17 @@
 package com.zm.kilacraftAI.listener;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.common.util.AIRequestValidatorUtil;
-import com.zm.kilacraftAI.config.LanguageManager;
-import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
 import com.zm.kilacraftAI.common.enums.ConversationSourceEnum;
-import com.zm.kilacraftAI.handler.AIRequestHandler;
-import com.zm.kilacraftAI.service.conversation.ConversationManager;
+import com.zm.kilacraftAI.common.util.AIRequestValidatorUtil;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.config.LanguageManager;
+import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
+import com.zm.kilacraftAI.handler.AIRequestHandler;
+import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.service.conversation.ConversationManager;
+import com.zm.kilacraftAI.service.lifecycle.CommittedActionCache;
+import com.zm.kilacraftAI.service.lifecycle.RequestLifecycleManager;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -46,18 +49,15 @@ public class ChatListener implements Listener {
         ConversationManager convManager = plugin.getConversationManager();
         UUID playerId = player.getUniqueId();
 
-        // 检查是否处于连续对话模式
         if (convManager.isInChatMode(playerId)) {
             event.setCancelled(true);
 
-            // 检查是否启用了连续对话模式
             if (!plugin.getConfigManager().isEnableChatCommand()) {
                 player.sendMessage(languageManager.getFeatureChatModeDisabled());
                 convManager.setChatMode(playerId, false);
                 return;
             }
 
-            // 检查世界限制
             if (!validator.canUseAIInWorld(player)) {
                 player.sendMessage(languageManager.replacePlaceholders(languageManager.getWorldBannedHint(), "ai_name", MessageUtil.getAIName()));
                 return;
@@ -67,12 +67,10 @@ public class ChatListener implements Listener {
             return;
         }
 
-        // 检查关键词触发（普通聊天模式）
         if (plugin.getConfigManager().isEnableTrigger()) {
             String message = event.getMessage();
             for (String keyword : plugin.getConfigManager().getTriggerKeywords()) {
                 if (message.contains(keyword)) {
-                    // 移除关键词，获取实际消息内容
                     String actualMessage = removeKeyword(message, keyword).trim();
                     if (!actualMessage.isEmpty()) {
                         // 检查世界限制
@@ -80,7 +78,6 @@ public class ChatListener implements Listener {
                             player.sendMessage(languageManager.replacePlaceholders(languageManager.getWorldBannedHint(), "ai_name", MessageUtil.getAIName()));
                             return;
                         }
-                        // 公屏回复：仅关键词触发时根据配置决定是否广播
                         handleAIRequest(player, playerId, actualMessage, plugin.getConfigManager().isPublicReply());
                     }
                     break;
@@ -95,7 +92,6 @@ public class ChatListener implements Listener {
      * @param publicReply 是否将AI回复广播给所有在线玩家
      */
     private void handleAIRequest(Player player, UUID playerId, String message, boolean publicReply) {
-        // 检查冷却时间
         if (!validator.isCooldownReady(playerId)) {
             long remainingSeconds = validator.getRemainingCooldownSeconds(playerId);
             if (remainingSeconds > 0) {
@@ -104,10 +100,15 @@ public class ChatListener implements Listener {
             return;
         }
 
-        // 发送"正在思考"消息
+        // 串行互斥（统一生命周期）：在途拒绝不排队
+        var gen = RequestLifecycleManager.getInstance().tryBegin(playerId);
+        if (gen.isEmpty()) {
+            player.sendMessage(I18nService.tr("你有一个请求正在处理中，请稍候。"));
+            return;
+        }
+
         MessageUtil.sendThinkingMessage(player);
 
-        // 立即更新冷却时间
         validator.startCooldown(playerId);
 
         Deque<ConversationManager.Message> h = plugin.getConversationManager().getHistory(playerId);
@@ -126,13 +127,13 @@ public class ChatListener implements Listener {
             persistenceService.loadHistoryIfNeeded(playerId, "", loadedHistory -> {
                 // 合并 DB 历史到内存：DB 历史在前，内存中的问候（如有）在后
                 ConversationPersistenceService.mergeLoadedHistory(loadedHistory, playerHistory);
-                aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT);
-            }, ConversationSourceEnum.CHAT, ConversationSourceEnum.COMMAND);
+                aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT, gen.getAsLong());
+            }, ConversationSourceEnum.CHAT, ConversationSourceEnum.COMMAND, ConversationSourceEnum.MOD);
         } else {
             // 无持久化服务，使用原有同步逻辑
             ConversationManager convManager = plugin.getConversationManager();
             Deque<ConversationManager.Message> playerHistory = convManager.getOrCreateHistory(playerId);
-            aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT);
+            aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT, gen.getAsLong());
         }
     }
 
@@ -150,6 +151,11 @@ public class ChatListener implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         plugin.getConversationManager().onPlayerQuit(player);
+
+        // 统一生命周期清理：取消在途请求（置位取消世代 + 中断 LLM 调用）+ 释放互斥 + 清理状态
+        RequestLifecycleManager.getInstance().onPlayerQuit(player.getUniqueId());
+        // 清理跨请求 committed 签名缓存（内存态，下线即清防泄漏）
+        CommittedActionCache.getInstance().onPlayerQuit(player.getUniqueId());
 
         // 取消该玩家所有在途 LLM 调用，避免下线后请求继续消耗 token/IO 线程与离线后的错乱回调
         try {

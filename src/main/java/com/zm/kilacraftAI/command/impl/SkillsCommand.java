@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.config.LanguageManager;
 import com.zm.kilacraftAI.skills.framework.Skill;
 import com.zm.kilacraftAI.skills.framework.SkillManager;
@@ -11,7 +12,7 @@ import java.util.List;
 
 /**
  * /kila skills：列出调用者有权使用的技能（与意图识别权限预过滤同源）。
- * 技能集合来自 SkillManager.getAvailableSkills(Player)，玩家只看到自己能触发的技能。分页展示。
+ * <p>技能集合来自 SkillManager.getAvailableSkills(Player)，玩家只看到自己能触发的技能，分页展示。
  *
  * @author Zm_Mmm
  * @since 2026-06-25
@@ -31,7 +32,9 @@ public final class SkillsCommand {
             return;
         }
 
-        if (!(sender instanceof Player caller)) {
+        // Player 门禁：Mod 面板（ModCommandSender）解包为真实玩家，与游戏内执行等价
+        Player caller = ModCommandSender.playerOf(sender);
+        if (caller == null) {
             sender.sendMessage(lm.getCommandRunPlayerOnly());
             return;
         }

@@ -15,6 +15,7 @@ action_descriptions:
     功能：检查当前版本是否有更新，并返回最新版本的完整信息。
     参数：无。
     返回 data 字段：current_version（当前版本）、latest_version（最新版本号）、has_update（布尔，是否有更新）、release_url（下载地址）、published_at（发布日期）、changelog（完整更新日志）。
+    若返回的 current_version 高于 latest_version，说明当前为抢先体验版（未正式发布，部分用户经特殊渠道获得试用资格），仍属最新版范畴，如实说明即可，不算数据矛盾。
 
   read_changelog: |
     功能：读取指定历史版本的完整更新日志。

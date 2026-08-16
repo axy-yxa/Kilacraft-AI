@@ -2,9 +2,9 @@ package com.zm.kilacraftAI.service.output;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
+import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.OutputConfigManager;
-import com.zm.kilacraftAI.common.util.MessageUtil;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
@@ -89,7 +89,6 @@ public class StreamOutputManager {
             return;
         }
 
-        // 线程安全：切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
             startGenerationSync(player, channel, silent);
         } else {
@@ -103,10 +102,8 @@ public class StreamOutputManager {
     private void startGenerationSync(Player player, OutputChannelEnum channel, boolean silent) {
         UUID playerId = player.getUniqueId();
 
-        // 设置状态为 GENERATING
         playerStates.put(playerId, GenerationState.GENERATING);
 
-        // 如果不是静默模式，立即显示占位符
         if (!silent) {
             String placeholder = getPlaceholderMessage();
             dispatchToChannel(player, placeholder, channel);
@@ -139,12 +136,9 @@ public class StreamOutputManager {
             return;
         }
 
-        // 线程安全：LLM 回调在异步线程，必须切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
             updateStreamChunkSync(player, chunk, fullMessage, channel);
         } else {
-            // Folia: 使用 GlobalRegionScheduler
-            // Spigot: 使用 Bukkit.getScheduler().runTask()
             FoliaCompat.runTask(plugin, () -> updateStreamChunkSync(player, chunk, fullMessage, channel));
         }
     }
@@ -182,7 +176,6 @@ public class StreamOutputManager {
             return;
         }
 
-        // 线程安全：切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
             completeGenerationSync(player, formattedMessage, channel);
         } else {
@@ -206,7 +199,7 @@ public class StreamOutputManager {
         dispatchToChannel(player, formattedMessage, channel);
 
         // 延迟清理状态（避免立即清理导致闪烁）
-        FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(playerId), 20L); // 1秒后清理
+        FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(playerId), 20L);
     }
 
     /**
@@ -221,7 +214,6 @@ public class StreamOutputManager {
             return;
         }
 
-        // 线程安全：切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
             cancelGenerationSync(player);
         } else {
@@ -243,7 +235,6 @@ public class StreamOutputManager {
     private void dispatchToChannel(Player player, String message, OutputChannelEnum channel) {
         // SIDEBAR 载体需要特殊处理：title 使用 ai_prefix，content 不带 prefix
         if (channel == OutputChannelEnum.SIDEBAR) {
-            // 直接调用 ScoreboardManager，让它自动处理 prefix
             getDispatcher().getScoreboardManager().sendSidebar(player, message);
             return;
         }

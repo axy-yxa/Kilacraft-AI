@@ -1,6 +1,6 @@
 # Kilacraft-AI Admin Features Guide
 
-> **Last Updated**: 2026-08-04
+> **Last Updated**: 2026-08-16
 > **Description**: Complete usage guide for Kilacraft-AI's admin features — server health monitoring, player behavior analysis, and audit log querying — including configuration reference and scenario examples
 
 ## Overview
@@ -304,7 +304,7 @@ health_guardian:
 thinking_model:
   api_url: "https://api.deepseek.com/v1/chat/completions"
   api_key: "your-api-key"
-  model: "deepseek-reasoner"
+  model: "deepseek-v4-pro"
   max_tokens: 4096
   timeout_seconds: 120
 ```
@@ -313,7 +313,7 @@ thinking_model:
 
 | Provider | Recommended Models |
 |----------|-------------------|
-| DeepSeek | `deepseek-reasoner` |
+| DeepSeek | `deepseek-v4-pro` |
 | OpenAI | `o3`, `o4-mini`, `o1` |
 | SiliconFlow | `deepseek-ai/DeepSeek-R1` |
 | OpenRouter | `deepseek/deepseek-r1`, `openai/o3-mini` |
@@ -375,89 +375,35 @@ When players report lag or you notice it yourself, immediately start manual prof
 
 After sampling completes, the system auto-generates a diagnostic report. Jump to §2 (plugin timing + hotspot method trigger paths) to identify the lag cause, then follow §3 AI suggestions to take action.
 
-#### Scenario 2: Intermittent / Time-Specific Performance Degradation
-
-For performance issues that aren't constant but occur under specific conditions, there are two strategies:
-
-**Strategy A: Passive Capture (Daemon Auto-Monitoring)**
-
-Ensure `health_guardian.enabled: true`. You can lower alert thresholds to increase sensitivity. When the issue recurs, the daemon automatically triggers diagnostics and generates a report.
-
-**Strategy B: Proactive Profiling (Manual Sampling During Problem Period)**
-
-Start manual profiling during the performance degradation window: `/kila profile start 120`, then compare peak vs. off-peak reports to locate the bottleneck.
-
 ### 6.2 Change Impact Assessment
 
 > Leveraging AI's report reading capability (`list_reports` + `read_report`), AI can read historical diagnostic reports and intelligently compare them — turning "it feels faster" into precise quantitative assessment.
 
-#### Scenario 3: Before & After Plugin Install / Upgrade
+#### Scenario 2: Before & After Plugin / Server Changes
 
-**Steps:** Start sampling before the change to generate a baseline report → Apply the change → Sample again after → Ask AI to quantify the comparison
+**Steps:** Start sampling before the change to generate a baseline report → Apply the change → Sample again after → Ask AI to quantify the comparison. Applies to plugin installs/upgrades, server core upgrades, JVM parameter tuning, GC configuration optimization, or any other change
 
 **Example dialogue:**
 - "I upgraded MythicMobs yesterday, check if performance improved"
 - AI automatically reads both pre- and post-upgrade reports, comparing §2 plugin timing percentages and §1 MSPT changes
 - AI output: "Before upgrade, MythicMobs occupied 12.3%; after upgrade, dropped to 3.1%. MSPT P95 decreased from 45ms to 15ms — significant improvement"
 
-#### Scenario 4: Server / Config Change Validation
-
-**Steps:** Same as Scenario 3. Applies to server core upgrades, JVM parameter tuning, GC configuration optimization, or any other change.
-
-**Example dialogue:**
-- "I adjusted GC parameters yesterday, check the results"
-- AI reads reports from before and after the configuration change, comparing §1 GC details
-- AI output: "Before config change: G1 Young GC 4 times/min at 35ms avg; after: 2 times/min at 18ms avg. Total GC time reduced by ~60%"
-
 ### 6.3 Historical Data Deep Analysis
 
 > The following scenarios leverage AI's report reading capability to deliver insights previously impossible.
 
-#### Scenario 5: Periodic Lag Pattern Mining
+#### Scenario 3: Periodic Lag Pattern Mining
 
 **Example dialogue:**
 - "The server has been lagging every day for the past three days, help me find the pattern"
 - AI automatically: `health_report` to get alert distribution → discovers concentration between 20:00-22:00 → `list_reports` to list reports from that period → reads each via `read_report`
 - AI output: "4 alerts over 3 days, all between 20:00-22:00. Common pattern: entity accumulation in a specific chunk (200+ dropped items), suspected mob farm output not being auto-cleaned"
 
-#### Scenario 6: Long-Term Plugin Impact Tracking
-
-**Example dialogue:**
-- "Has MythicMobs been causing performance issues for the past month?"
-- AI automatically: `health_report` filtered by plugin=MythicMobs → `read_report` for all related reports
-- AI output: "8 MythicMobs-related alerts in the past 30 days, concentrated on May 10-15 (5-12% share). After upgrade, dropped to 1-3%. No related alerts in the last two weeks — issue resolved"
-
-#### Scenario 7: Cross-Period Performance Trend Analysis
-
-**Example dialogue:**
-- "Compare last week's and this week's server performance trends"
-- AI reads multiple reports in chronological order, extracting TPS/MSPT/CPU/memory/GC data
-- AI output: "Last week's MSPT P95 average was 35ms, this week dropped to 22ms. GC frequency decreased from once every 2 minutes to once every 5 minutes — overall improving trend"
-
 ### 6.4 Player Management & Operations
 
-#### Scenario 8: Player Activity Analysis
-
-- "What's the player online trend over the past week?" — Understand overall activity
-- "Show the most active players leaderboard" — Identify core players
-- "How's the new player join trend?" — Evaluate new player influx
-
-#### Scenario 9: Social Network Insights
-
-- "Show player social network analysis" — Understand social network density and strength
-- "Who are the isolated players?" — Identify players who may need attention
-
-#### Scenario 10: Event Impact Assessment
+#### Scenario 4: Event Impact Assessment
 
 Query baseline data before an event ("What's the player online trend over the past week"), then query the same time range after the event. Compare online trends and activity changes to evaluate event effectiveness.
-
-### 6.5 Routine Operations
-
-#### Scenario 11: Periodic Health Check
-
-1. Query historical alerts: "Any recent performance alerts?"
-2. Check active player status: "What's the recent player online trend?"
-3. Monitor external notifications (if configured) to receive anomaly alerts even when offline
 
 ## 7. FAQ
 
@@ -465,7 +411,7 @@ Query baseline data before an event ("What's the player online trend over the pa
 
 Check the following conditions (all must be met):
 1. Is Spark available? (Paper 1.21+/Folia/Purpur etc. have it built-in; other cores need the Spark plugin installed manually)
-2. Is the reasoning model API key configured in `admin.yml`? (cannot be the placeholder `your-api-key`)
+2. Is at least one API key valid — either the reasoning model in `admin.yml` or the base conversation model in `llm.yml`? (cannot be the placeholder `your-api-key`; when no reasoning model is configured, it automatically falls back to the base conversation model in `llm.yml`)
 3. Can the server access the internet?
 4. Is `health_guardian.enabled` set to `true`?
 
@@ -481,11 +427,7 @@ Reports are saved in `plugins/Kilacraft-AI/reports/`. You can manually delete th
 
 The daemon is designed to be lightweight: during normal operation it only does in-memory polling with zero storage overhead. It only triggers Profiler analysis when anomalies are detected, with cooldown and rate limiting in place.
 
-### Q5: How to adjust monitoring sensitivity?
-
-Adjust alert thresholds in `admin.yml`: lower thresholds for higher sensitivity, higher thresholds for more tolerance. See §4.1 for recommendations by server size.
-
-### Q6: Not receiving external notifications?
+### Q5: Not receiving external notifications?
 
 1. Confirm `notification.enabled` is `true`
 2. Check that each channel's `webhook_url` is complete
@@ -494,17 +436,7 @@ Adjust alert thresholds in `admin.yml`: lower thresholds for higher sensitivity,
 5. Check console logs for error messages with the `[Notification]` prefix
 6. Note: External notifications are only sent when **automatic diagnosis succeeds** — manual diagnostics don't trigger them
 
-### Q7: Daemon not triggering alerts?
-
-1. Check if alert thresholds in `admin.yml` are set too high
-2. Confirm the reasoning model API key is configured
-3. Verify Spark plugin is running normally
-4. Note the cooldown mechanism: no re-trigger within 30 minutes after the last analysis
-5. MSPT alerts require max(10s) > 50ms **AND** median(10s) > 60ms over 3 consecutive polls — single-tick spikes won't trigger
-6. CPU alerts require > 90% over 3 consecutive polls (~30 seconds) — daily fluctuations won't trigger
-7. Defaults target the "obvious sustained lag" tier; transient micro-lag is intentionally filtered out — use `/kila profile` for manual sampling of instant issues
-
-### Q8: How to check system logs for troubleshooting?
+### Q6: How to check system logs for troubleshooting?
 
 Key log identifiers:
 - `[Health Monitor]`: Daemon thread, manual profiling, diagnostic analysis logs
@@ -528,7 +460,7 @@ Example check categories: database connectivity, LLM connectivity, Spark availab
 
 ### `/kila cache` — LLM Cache Hit-Rate Statistics
 
-Real-time view of LLM prompt cache hit rates and savings, helping determine whether LLM call costs are optimized. Displays per-type breakdowns for multiple AI call categories (intent recognition both phases, pending-resume classification, secondary analysis, normal chat, greeting, profile, suggestions, tool notifications, server diagnostics, etc.), showing request count, input token consumption, cache hit rate, and token savings for each.
+Real-time view of LLM prompt cache hit rates and savings, helping determine whether LLM call costs are optimized. Displays per-type breakdowns for multiple AI call categories (intent recognition both phases, pending-resume classification, secondary analysis, normal chat, greeting, profile, suggestions, utility, server diagnostics, trigger commands, verdict, etc.), showing request count, input token consumption, cache hit rate, and token savings for each.
 
 - Auto-detects caching fields from three major providers: DeepSeek (`prompt_cache_hit_tokens`), OpenAI (`cached_tokens`), Anthropic (`cache_read_input_tokens`) — no extra configuration needed.
 - Data accumulates in the current server session's memory only, reset on restart.

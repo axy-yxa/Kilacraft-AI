@@ -43,7 +43,7 @@ public class UtilitySkill implements Skill {
 
     private static final int MIN_DELAY_SECONDS = 1;
     private static final int MAX_DELAY_SECONDS = 60;
-    private static final long LLM_TIMEOUT_SECONDS = 120;
+    private static final long LLM_TIMEOUT_SECONDS = 180;
 
     private static final String DEFAULT_NOTIFY_SYSTEM_PROMPT = """
             你是 Minecraft 游戏助手，正在多步骤任务执行过程中向玩家发送阶段性通知。
@@ -258,9 +258,9 @@ public class UtilitySkill implements Skill {
         PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("阶段性通知摘要 - 玩家: {}, systemPrompt: [{}]", playerName, systemPrompt));
         PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("阶段性通知摘要 - 玩家: {}, userPrompt: [{}]", playerName, userPrompt));
 
-        // 动态流式输出配置
+        // 动态流式输出配置（Mod 玩家恒流式，非 Mod 看配置）
         AIResponsePipeline pipeline = plugin.getResponsePipeline();
-        boolean streamEnabled = plugin.getConfigManager().getOutputConfigManager().isStreamEnabled();
+        boolean streamEnabled = pipeline.streamActiveFor(player);
         AIResponseHandler handler = createPlayerOutputHandler(player, pipeline, OutputScenarioEnum.TASK_RESULT, streamEnabled);
 
         Deque<ConversationManager.Message> emptyHistory = new ArrayDeque<>();

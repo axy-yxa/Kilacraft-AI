@@ -8,7 +8,6 @@ test/
 .qoderignore
 .trae
 .zcode
-AGENTS.md
 .shelf
 lib/
 apis

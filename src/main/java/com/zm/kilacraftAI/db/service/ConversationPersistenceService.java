@@ -3,12 +3,12 @@ package com.zm.kilacraftAI.db.service;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ConversationSourceEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.db.DatabaseManager;
 import com.zm.kilacraftAI.db.dao.ConversationDao;
 import com.zm.kilacraftAI.db.dao.WatermarkDao;
 import com.zm.kilacraftAI.db.model.DatabaseConfig;
+import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import lombok.Getter;
 
@@ -118,11 +118,24 @@ public class ConversationPersistenceService {
      * @param source      来源标识（"chat" / "command" / "plugin" / "greeting"）
      */
     public void submit(UUID playerUuid, String role, String content, String personality, String source) {
+        submit(playerUuid, role, content, personality, source, null);
+    }
+
+    /**
+     * 提交待写入消息（带执行轨迹）。
+     */
+    public void submit(UUID playerUuid, String role, String content, String personality, String source, String trace) {
+        submit(playerUuid, role, content, personality, source, trace, 0);
+    }
+
+    /**
+     * 提交待写入消息（带执行轨迹 + 端到端耗时）。
+     */
+    public void submit(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs) {
         if (playerUuid == null || content == null) return;
 
-        writeQueue.add(new PendingMessage(playerUuid, role, content, personality, source));
+        writeQueue.add(new PendingMessage(playerUuid, role, content, personality, source, trace, elapsedMs));
 
-        // 队列达到阈值，异步触发刷盘
         if (writeQueue.size() >= FLUSH_THRESHOLD) {
             FoliaCompat.getIOPool().submit(this::doFlush);
         }
@@ -151,7 +164,6 @@ public class ConversationPersistenceService {
             }
         }
 
-        // 将非该玩家的消息放回队列
         if (!others.isEmpty()) {
             writeQueue.addAll(others);
         }
@@ -208,7 +220,6 @@ public class ConversationPersistenceService {
 
         if (batch.isEmpty()) return 0;
 
-        // 失败重试 1 次
         try {
             writeBatch(batch);
         } catch (Exception e) {
@@ -228,7 +239,7 @@ public class ConversationPersistenceService {
     private void writeBatch(List<PendingMessage> messages) {
         List<String[]> rows = new ArrayList<>(messages.size());
         for (PendingMessage msg : messages) {
-            rows.add(new String[]{msg.playerUuid.toString(), msg.role, msg.content, msg.personality != null ? msg.personality : "", msg.source, String.valueOf(msg.createdAt)});
+            rows.add(new String[]{msg.playerUuid.toString(), msg.role, msg.content, msg.personality != null ? msg.personality : "", msg.source, String.valueOf(msg.createdAt), msg.trace, String.valueOf(msg.elapsedMs)});
         }
 
         try (Connection conn = databaseManager.getConnection()) {
@@ -251,7 +262,6 @@ public class ConversationPersistenceService {
      */
     public void loadHistoryIfNeeded(UUID playerUuid, String personality, Consumer<Deque<ConversationManager.Message>> callback, ConversationSourceEnum... sources) {
         if (!loadHistoryEnabled) {
-            // 未启用历史加载，直接使用内存历史
             Deque<ConversationManager.Message> existing = getExistingHistory(playerUuid, personality);
             callback.accept(existing != null ? existing : new ArrayDeque<>());
             return;
@@ -264,16 +274,15 @@ public class ConversationPersistenceService {
             return;
         }
 
-        // 检查 cleared 标记：玩家执行过 /kila clear，跳过 DB 加载，从空白上下文开始
-        if (conversationManager.consumeCleared(playerUuid)) {
+        // 新会话粘性标记：玩家执行过 /kila clear 或 Mod 新会话后，在线期间跳过 DB 加载
+        //（标记由 onPlayerQuit 重置——重新上线恢复加载）
+        if (conversationManager.isCleared(playerUuid)) {
             callback.accept(new ArrayDeque<>());
             return;
         }
 
-        // 从枚举构建 SQL IN 子句
         String sourceFilter = buildSourceFilter(sources);
 
-        // 异步从 DB 加载
         FoliaCompat.getIOPool().submit(() -> {
             try {
                 Deque<ConversationManager.Message> loaded = loadFromDB(playerUuid, personality, sourceFilter);
@@ -360,7 +369,6 @@ public class ConversationPersistenceService {
                 String lastCleanupStr = watermarkDao.getForUpdate(conn, CLEANUP_WATERMARK_NAME);
                 long now = System.currentTimeMillis();
 
-                // 检查是否在当前周期内已清理
                 if (lastCleanupStr != null) {
                     try {
                         long lastTime = Long.parseLong(lastCleanupStr);
@@ -373,7 +381,6 @@ public class ConversationPersistenceService {
                     }
                 }
 
-                // 执行清理
                 int totalDeleted = 0;
                 int deleted;
                 do {
@@ -431,7 +438,6 @@ public class ConversationPersistenceService {
      * <p>定时任务的取消由 TaskScheduler.shutdownAll() 统一处理。</p>
      */
     public void shutdown() {
-        // 同步刷盘所有剩余消息
         flushAll();
         PluginLoggerUtil.info("数据库", "对话持久化服务已关闭");
     }
@@ -445,14 +451,26 @@ public class ConversationPersistenceService {
         private final String content;
         private final String personality;
         private final String source;
+        private final String trace;
         private final long createdAt;
+        private final long elapsedMs;
 
         public PendingMessage(UUID playerUuid, String role, String content, String personality, String source) {
+            this(playerUuid, role, content, personality, source, null, 0);
+        }
+
+        public PendingMessage(UUID playerUuid, String role, String content, String personality, String source, String trace) {
+            this(playerUuid, role, content, personality, source, trace, 0);
+        }
+
+        public PendingMessage(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs) {
             this.playerUuid = playerUuid;
             this.role = role;
             this.content = content;
             this.personality = personality;
             this.source = source;
+            this.trace = trace;
+            this.elapsedMs = elapsedMs;
             this.createdAt = System.currentTimeMillis();
         }
     }

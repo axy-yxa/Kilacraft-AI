@@ -39,9 +39,10 @@ public class SkillLogDao {
      * @param triggerMessage 触发消息
      * @param executionMs    执行耗时（ms）
      * @param source         触发来源
+     * @param round          循环执行的轮数（1 起算：1=单轮，2+=裁决循环修正轮）
      */
-    public void insert(Connection conn, String playerUuid, String skillName, String action, String entitiesJson, boolean success, String resultMessage, String triggerMessage, long executionMs, String source, String serverId) throws SQLException {
-        String sql = "INSERT INTO " + tableName + " (player_uuid, skill_name, action, entities, success, result_message, " + "trigger_message, execution_ms, source, created_at, server_id) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    public void insert(Connection conn, String playerUuid, String skillName, String action, String entitiesJson, boolean success, String resultMessage, String triggerMessage, long executionMs, String source, int round, String serverId) throws SQLException {
+        String sql = "INSERT INTO " + tableName + " (player_uuid, skill_name, action, entities, success, result_message, " + "trigger_message, execution_ms, source, round, created_at, server_id) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
@@ -53,8 +54,9 @@ public class SkillLogDao {
             ps.setString(7, truncate(triggerMessage, 500));
             ps.setLong(8, executionMs);
             ps.setString(9, source);
-            ps.setLong(10, System.currentTimeMillis());
-            ps.setString(11, serverId);
+            ps.setInt(10, round);
+            ps.setLong(11, System.currentTimeMillis());
+            ps.setString(12, serverId);
             ps.executeUpdate();
         }
     }
@@ -257,7 +259,7 @@ public class SkillLogDao {
     }
 
     private SkillLogEntry mapLogEntry(ResultSet rs) throws SQLException {
-        return new SkillLogEntry(rs.getString("player_uuid"), rs.getString("skill_name"), rs.getString("action"), rs.getString("entities"), rs.getBoolean("success"), rs.getString("result_message"), rs.getString("trigger_message"), rs.getLong("execution_ms"), rs.getString("source"), rs.getLong("created_at"));
+        return new SkillLogEntry(rs.getString("player_uuid"), rs.getString("skill_name"), rs.getString("action"), rs.getString("entities"), rs.getBoolean("success"), rs.getString("result_message"), rs.getString("trigger_message"), rs.getLong("execution_ms"), rs.getString("source"), rs.getInt("round"), rs.getLong("created_at"));
     }
 
     /**
@@ -265,7 +267,7 @@ public class SkillLogDao {
      */
     public record SkillLogEntry(String playerUuid, String skillName, String action, String entities, boolean success,
                                 String resultMessage, String triggerMessage, long executionMs, String source,
-                                long createdAt) {
+                                int round, long createdAt) {
     }
 
     /**

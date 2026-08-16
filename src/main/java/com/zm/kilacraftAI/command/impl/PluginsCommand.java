@@ -149,52 +149,54 @@ public final class PluginsCommand {
             }
         }
 
-        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(message, targetPlayer, pluginHistory, handler, personalityPrompt, true, true, false, CacheCallTypeEnum.NORMAL_CHAT).thenAccept(fullResponse -> {
-            if (LLMResponseUtil.isErrorResponse(fullResponse)) return;
+        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(message, targetPlayer, pluginHistory, handler, personalityPrompt, true, true, false, CacheCallTypeEnum.NORMAL_CHAT)
+                .orTimeout(180, TimeUnit.SECONDS)
+                .thenAccept(fullResponse -> {
+                    if (LLMResponseUtil.isErrorResponse(fullResponse)) return;
 
-            validator.saveToHistory(pluginHistory, message, fullResponse, targetPlayerId, finalPersonality);
+                    validator.saveToHistory(pluginHistory, message, fullResponse, targetPlayerId, finalPersonality);
 
-            if (finalCallbackCommand != null && !finalCallbackCommand.isEmpty()) {
-                int timeoutSeconds = plugin.getConfigManager().getCallbackTimeoutSeconds();
-                long startTime = System.currentTimeMillis();
-                FutureTask<Void> task = new FutureTask<>(() -> {
-                    executeCallback(finalCallbackCommand, fullResponse);
+                    if (finalCallbackCommand != null && !finalCallbackCommand.isEmpty()) {
+                        int timeoutSeconds = plugin.getConfigManager().getCallbackTimeoutSeconds();
+                        long startTime = System.currentTimeMillis();
+                        FutureTask<Void> task = new FutureTask<>(() -> {
+                            executeCallback(finalCallbackCommand, fullResponse);
+                            return null;
+                        });
+                        FoliaCompat.runTask(plugin, task);
+                        try {
+                            task.get(timeoutSeconds, TimeUnit.SECONDS);
+                            long elapsed = System.currentTimeMillis() - startTime;
+                            PluginLoggerUtil.debug("命令", String.format("回调执行耗时: %dms", elapsed));
+                            if (elapsed > timeoutSeconds * 800L) {
+                                PluginLoggerUtil.warn("命令", String.format("回调命令执行较慢 (%dms)，接近超时阈值 (%ds)", elapsed, timeoutSeconds));
+                            }
+                        } catch (TimeoutException e) {
+                            task.cancel(true);
+                            PluginLoggerUtil.warn("命令", String.format("回调命令执行超时 (%ds)，已强制中断。命令: %s", timeoutSeconds, finalCallbackCommand.length() > 100 ? finalCallbackCommand.substring(0, 100) + "..." : finalCallbackCommand));
+                        } catch (CancellationException e) {
+                            // cancelled by timeout, already logged
+                        } catch (ExecutionException e) {
+                            PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行失败: {}", e.getCause().getMessage()));
+                            PluginLoggerUtil.debug("命令", "原始命令: {}", finalCallbackCommand);
+                        } catch (InterruptedException e) {
+                            PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行被中断: {}", e.getMessage()), e);
+                            Thread.currentThread().interrupt();
+                        } catch (Exception e) {
+                            PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行异常: {}", e.getMessage()), e);
+                        } finally {
+                            plugin.getConversationManager().pollLatestAIResponse(targetPlayerId, finalPersonality);
+                            PluginLoggerUtil.debug("命令", "回调命令执行完毕，缓存已删除");
+                        }
+                    } else {
+                        PluginLoggerUtil.debug("命令", "保留缓存供轮询获取");
+                    }
+                    PluginLoggerUtil.debug("命令", "插件命令响应完成，响应长度：{}", fullResponse.length());
+                }).exceptionally(throwable -> {
+                    sender.sendMessage(lm.getPluginCommandError() + throwable.getMessage());
+                    PluginLoggerUtil.error("命令", lm.getLogPluginCommandAiError() + throwable.getMessage(), throwable);
                     return null;
                 });
-                FoliaCompat.runTask(plugin, task);
-                try {
-                    task.get(timeoutSeconds, TimeUnit.SECONDS);
-                    long elapsed = System.currentTimeMillis() - startTime;
-                    PluginLoggerUtil.debug("命令", String.format("回调执行耗时: %dms", elapsed));
-                    if (elapsed > timeoutSeconds * 800L) {
-                        PluginLoggerUtil.warn("命令", String.format("回调命令执行较慢 (%dms)，接近超时阈值 (%ds)", elapsed, timeoutSeconds));
-                    }
-                } catch (TimeoutException e) {
-                    task.cancel(true);
-                    PluginLoggerUtil.warn("命令", String.format("回调命令执行超时 (%ds)，已强制中断。命令: %s", timeoutSeconds, finalCallbackCommand.length() > 100 ? finalCallbackCommand.substring(0, 100) + "..." : finalCallbackCommand));
-                } catch (CancellationException e) {
-                    // cancelled by timeout, already logged
-                } catch (ExecutionException e) {
-                    PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行失败: {}", e.getCause().getMessage()));
-                    PluginLoggerUtil.debug("命令", "原始命令: {}", finalCallbackCommand);
-                } catch (InterruptedException e) {
-                    PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行被中断: {}", e.getMessage()), e);
-                    Thread.currentThread().interrupt();
-                } catch (Exception e) {
-                    PluginLoggerUtil.warn("命令", I18nService.tr("回调命令执行异常: {}", e.getMessage()), e);
-                } finally {
-                    plugin.getConversationManager().pollLatestAIResponse(targetPlayerId, finalPersonality);
-                    PluginLoggerUtil.debug("命令", "回调命令执行完毕，缓存已删除");
-                }
-            } else {
-                PluginLoggerUtil.debug("命令", "保留缓存供轮询获取");
-            }
-            PluginLoggerUtil.debug("命令", "插件命令响应完成，响应长度：{}", fullResponse.length());
-        }).exceptionally(throwable -> {
-            sender.sendMessage(lm.getPluginCommandError() + throwable.getMessage());
-            PluginLoggerUtil.error("命令", lm.getLogPluginCommandAiError() + throwable.getMessage(), throwable);
-            return null;
-        });
     }
 
     private static void executeCallback(String callbackCommand, String response) {

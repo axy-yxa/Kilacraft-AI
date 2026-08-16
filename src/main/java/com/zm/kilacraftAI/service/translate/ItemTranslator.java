@@ -1,8 +1,8 @@
 package com.zm.kilacraftAI.service.translate;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 物品名称翻译管理器
  *
  * <p>负责加载和管理 MC 原版物品的中英文对照表</p>
- * <p>从 resources/translate/items_CN.yml 加载，无需生成到插件数据目录</p>
+ * <p>从 internal/translate/items_CN.yml 加载，无需生成到插件数据目录</p>
  *
  * @author Zm_Mmm
  * @since 2026-03-30
@@ -54,7 +54,6 @@ public class ItemTranslator {
         }
 
         try {
-            // 从 resources/translate/items_CN.yml 加载
             InputStream inputStream = KilacraftAI.getInstance().getResource("internal/translate/items_CN.yml");
 
             if (inputStream == null) {
@@ -65,12 +64,10 @@ public class ItemTranslator {
             FileConfiguration config = YamlConfiguration.loadConfiguration(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
 
             int count = 0;
-            // 遍历配置中的所有键值对
             for (String key : config.getKeys(false)) {
                 String chineseName = config.getString(key);
 
                 if (chineseName != null && !chineseName.isEmpty()) {
-                    // 双向映射
                     englishToChinese.put(key, chineseName);
                     chineseToEnglish.put(chineseName, key);
                     count++;
@@ -96,7 +93,6 @@ public class ItemTranslator {
             return chineseName;
         }
 
-        // 直接查找
         String english = chineseToEnglish.get(chineseName);
         if (english != null) {
             return english;
@@ -109,7 +105,6 @@ public class ItemTranslator {
             }
         }
 
-        // 找不到翻译，返回原值（可能是英文或其他语言）
         return chineseName;
     }
 
@@ -126,18 +121,15 @@ public class ItemTranslator {
             return englishName;
         }
 
-        // 英文模式下不需要翻译为中文，直接返回英文原名
         if (!I18nService.isZh()) {
             return englishName;
         }
 
-        // 直接查找
         String chinese = englishToChinese.get(englishName);
         if (chinese != null) {
             return chinese;
         }
 
-        // 找不到翻译，返回原值
         return englishName;
     }
 

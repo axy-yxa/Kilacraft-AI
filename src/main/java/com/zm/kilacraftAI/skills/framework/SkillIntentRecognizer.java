@@ -16,6 +16,8 @@ import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RecognitionEvent;
 import com.zm.kilacraftAI.skills.framework.resume.PendingAction;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResume;
 import com.zm.kilacraftAI.skills.framework.task.TaskPlan;
@@ -28,6 +30,8 @@ import java.util.regex.Pattern;
 
 /**
  * 技能意图识别器 - 使用 LLM 识别用户意图
+ * <p>
+ * 两阶段识别：Phase 1 选 Skill，Phase 2 选 action 并提取参数；另含关键词短路分类与 REPLAN 重跑。
  *
  * @author Zm_Mmm
  * @since 2026-03-31
@@ -36,9 +40,9 @@ public class SkillIntentRecognizer {
 
     private final KilacraftAI plugin = KilacraftAI.getInstance();
     private final ConfigManager configManager;
-    private final IntentPromptConfigManager promptConfigManager; // 提示词配置管理器
+    private final IntentPromptConfigManager promptConfigManager;
     private final Gson gson;
-    private final SkillManager skillManager; // 用于获取所有技能的描述
+    private final SkillManager skillManager;
 
     /**
      * Phase 1：构建精简 Skill 描述（仅 name + description，无 action/hints）
@@ -112,7 +116,6 @@ public class SkillIntentRecognizer {
             return Collections.emptySet();
         }
         try {
-            // 从响应中提取 JSON
             String jsonStr = extractJson(response);
             if (jsonStr == null) return Collections.emptySet();
 
@@ -176,9 +179,9 @@ public class SkillIntentRecognizer {
      * @param history   对话历史（用于上下文理解，可选）
      * @param caller    调用者（Player），用于权限预检过滤 Skill 描述；
      *                  null 表示控制台。意图识别不注入玩家画像/实时状态（见 GenericLLMProvider.buildDynamicContext）
-     * @return 识别结果（可能是 SkillIntent 或 TaskPlan，异步）
+     * @return 识别结果（TaskPlan，异步）
      */
-    public CompletableFuture<Object> recognizeIntent(String userInput, Deque<ConversationManager.Message> history, Player caller) {
+    public CompletableFuture<TaskPlan> recognizeIntent(String userInput, Deque<ConversationManager.Message> history, Player caller) {
         if (configManager == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -189,15 +192,21 @@ public class SkillIntentRecognizer {
             return CompletableFuture.completedFuture(null);
         }
 
+        // 生命周期钩子：意图识别开始
+        if (caller != null) {
+            LifecycleHookRegistry.getInstance().fireRecognitionStart(new RecognitionEvent(
+                    caller.getUniqueId(), userInput, null, false));
+        }
+
         // 构建用户提示词（对话历史走 messages 数组，不拼进文本）
         String userPrompt = buildUserPrompt(userInput);
         // 历史快照（截断到配置轮数），作为 messages 数组注入 Phase1/Phase2
         Deque<ConversationManager.Message> recentHistory = snapshotRecentHistory(history);
 
         // 静默 Handler：意图识别不向玩家输出
-        AIResponseHandler handler = buildSilentHandler("意图识别");
+        AIResponseHandler handler = buildSilentHandler("意图识别", caller != null ? caller.getUniqueId() : null);
 
-        // === Phase 1：Skill 分类（关闭知识检索） ===
+        // Phase 1：Skill 分类（关闭知识检索）
         String phase1Skills = buildPhase1SkillDescription(caller);
         // system 保持纯静态（角色定义+技能列表末尾）；意图识别不注入画像/实时状态（buildDynamicContext 按场景短路）
         PluginLoggerUtil.debug("意图识别", "Phase 1 Skill 分类开始");
@@ -208,17 +217,54 @@ public class SkillIntentRecognizer {
             // 快速路径：无效意图，不调 Phase 2
             if (selectedSkills.isEmpty()) {
                 PluginLoggerUtil.debug("意图识别", "Phase 1 判定为非技能请求");
-                return CompletableFuture.completedFuture(createInvalidIntent(I18nService.tr("非技能请求"), false));
+                return CompletableFuture.completedFuture(TaskPlan.createInvalid(I18nService.tr("非技能请求"), false, null));
             }
 
-            // === Phase 2：Action 选择 + 参数提取（开启知识检索） ===
+            // Phase 2：Action 选择 + 参数提取（开启知识检索；注入当前时间供相对日期换算绝对日期）
             String phase2Skills = buildPhase2SkillDescription(caller, selectedSkills);
 
             PluginLoggerUtil.debug("意图识别", "Phase 2 开始，选中技能: {}", selectedSkills);
 
-            return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, handler, promptConfigManager.buildSystemPrompt(phase2Skills, selectedSkills), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(phase2Response -> {
+            return llmProvider.processRequestWithCustomSystemPrompt(buildUserPromptWithDate(userInput, null), caller, recentHistory, handler, promptConfigManager.buildSystemPrompt(phase2Skills, selectedSkills), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(phase2Response -> {
                 PluginLoggerUtil.debug("意图识别", "Phase 2 完成");
-                // 解析 LLM 响应
+                return parseIntentFromResponse(phase2Response);
+            });
+        });
+    }
+
+    /**
+     * REPLAN 重跑意图识别：与 {@link #recognizeIntent} 同构，额外在 user 端注入前轮尝试记录
+     * （前轮步骤 skill/action/结果摘要 + 裁决失败原因），让 LLM 知道哪些路径已试过、避免重选。
+     * 附加上下文注入在"请分析"截断标记之后，不污染知识库检索词。
+     *
+     * @param attemptRecord 前轮尝试记录（BatchReActLoop.buildAttemptRecord 构建）
+     */
+    public CompletableFuture<TaskPlan> recognizeIntentWithRetry(String userInput, Deque<ConversationManager.Message> history, Player caller, String attemptRecord) {
+        if (configManager == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        LLMProvider llmProvider = plugin.getLlmManager().getCurrentProvider();
+        if (llmProvider == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        String userPrompt = buildUserPrompt(userInput, attemptRecord);
+        Deque<ConversationManager.Message> recentHistory = snapshotRecentHistory(history);
+        AIResponseHandler handler = buildSilentHandler("意图识别重跑", caller != null ? caller.getUniqueId() : null);
+
+        String phase1Skills = buildPhase1SkillDescription(caller);
+
+        return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, handler, promptConfigManager.buildPhase1SystemPrompt(phase1Skills), false, true, true, CacheCallTypeEnum.INTENT_PHASE1).thenCompose(phase1Response -> {
+            Set<String> selectedSkills = parsePhase1Response(phase1Response);
+            if (selectedSkills.isEmpty()) {
+                PluginLoggerUtil.debug("意图识别", "重跑 Phase 1 判定为非技能请求");
+                return CompletableFuture.completedFuture(TaskPlan.createInvalid(I18nService.tr("非技能请求"), false, null));
+            }
+
+            String phase2Skills = buildPhase2SkillDescription(caller, selectedSkills);
+            return llmProvider.processRequestWithCustomSystemPrompt(buildUserPromptWithDate(userInput, attemptRecord), caller, recentHistory, handler, promptConfigManager.buildSystemPrompt(phase2Skills, selectedSkills), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(phase2Response -> {
+                PluginLoggerUtil.debug("意图识别", "重跑 Phase 2 完成");
                 return parseIntentFromResponse(phase2Response);
             });
         });
@@ -227,12 +273,14 @@ public class SkillIntentRecognizer {
     /**
      * 构建静默响应处理器：后台 LLM 调用（意图识别等）专用，不向玩家输出，仅 debug 日志。
      * logLabel 日志标识（同时作为 getPlayerName 返回值），返回静默处理器。
+     * <p>playerId 传入真实 UUID（注册 inFlightCalls 可被取消），但 countsToBudget()=false
+     * 不计入玩家预算（意图识别属物理隔离内部步骤）。</p>
      */
-    private AIResponseHandler buildSilentHandler(String logLabel) {
+    private AIResponseHandler buildSilentHandler(String logLabel, UUID playerId) {
         return new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
-                return null;
+                return playerId;
             }
 
             @Override
@@ -258,6 +306,11 @@ public class SkillIntentRecognizer {
             public boolean isStreamOutputEnabled() {
                 return false;
             }
+
+            @Override
+            public boolean countsToBudget() {
+                return false;
+            }
         };
     }
 
@@ -265,15 +318,15 @@ public class SkillIntentRecognizer {
      * 强制技能意图识别：跳过 Phase1 分类，对指定技能跑 Phase2（动作选择 + 参数提取）。
      * 用于 /kila run 命令——玩家显式指定技能，绕过 Phase1 的不确定性。
      * 仅当目标技能在调用者的可用集合内时执行，与 /kila skills 列举、聊天触发同源。
-     * 返回 SkillIntent（单意图，置信度置 1.0）或 TaskPlan（多步骤）。Phase2 提示词只暴露
-     * 强制技能，产生的步骤必属该技能，由调用方交 TaskExecutor 执行。
+     * 返回 TaskPlan（1 步或多步）。Phase2 提示词只暴露强制技能，产生的步骤必属该技能，
+     * 由调用方交 TaskExecutor 执行。
      * userInput       玩家输入（参数提取来源）
      * history         对话历史（可选，用于上下文理解）
      * caller          调用者（玩家名经 Provider 注入）
      * forcedSkillName 强制的技能名
-     * 返回 SkillIntent / TaskPlan；技能不存在/无权限/LLM 不可用/解析失败返回 null。
+     * 返回 TaskPlan；技能不存在/无权限/LLM 不可用/解析失败返回 null。
      */
-    public CompletableFuture<Object> recognizeForcedSkill(String userInput, Deque<ConversationManager.Message> history, Player caller, String forcedSkillName) {
+    public CompletableFuture<TaskPlan> recognizeForcedSkill(String userInput, Deque<ConversationManager.Message> history, Player caller, String forcedSkillName) {
         if (configManager == null || forcedSkillName == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -301,15 +354,10 @@ public class SkillIntentRecognizer {
 
         PluginLoggerUtil.debug("意图识别", "强制技能 Phase 2 开始：{}", forcedSkillName);
 
-        return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, buildSilentHandler("强制技能识别"), promptConfigManager.buildSystemPrompt(phase2Skills, selected), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(response -> {
-            Object parsed = parseIntentFromResponse(response);
-            if (parsed instanceof SkillIntent intent && forcedSkillName.equals(intent.getSkillName())) {
-                // 玩家显式指定技能：置信度置 1.0 通过 isValid 校验，绕过 Phase1 不确定性
-                return new SkillIntent(intent.getSkillName(), intent.getAction(), intent.getEntities(), 1.0, userInput);
-            }
-            if (parsed instanceof TaskPlan taskPlan) {
-                // 多步骤任务：Phase2 提示词仅暴露强制技能，产生的步骤必属该技能，直接交调用方走 TaskExecutor
-                return taskPlan;
+        return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, buildSilentHandler("强制技能识别", caller != null ? caller.getUniqueId() : null), promptConfigManager.buildSystemPrompt(phase2Skills, selected), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(response -> {
+            TaskPlan parsed = parseIntentFromResponse(response);
+            if (parsed.isValid()) {
+                return parsed;
             }
             PluginLoggerUtil.debug("意图识别", "强制技能 {} Phase 2 未返回有效意图", forcedSkillName);
             return null;
@@ -344,7 +392,7 @@ public class SkillIntentRecognizer {
         String systemPrompt = promptConfigManager.getPendingClassifyPrompt();
         String pendingOpContext = promptConfigManager.buildPendingOpContext(slot.getSkillName(), slot.getAction(), slot.getMessage());
         String userContent = pendingOpContext + "\n" + I18nService.tr("玩家本轮回复：") + userInput;
-        AIResponseHandler handler = buildSilentHandler("待确认续体分类");
+        AIResponseHandler handler = buildSilentHandler("待确认续体分类", caller != null ? caller.getUniqueId() : null);
 
         PluginLoggerUtil.debug("意图识别", "待确认续体分类开始：{}.{}", slot.getSkillName(), slot.getAction());
 
@@ -383,7 +431,7 @@ public class SkillIntentRecognizer {
 
     /**
      * 关键词短路分类：明显的确认/取消词直接判定，免 LLM。按 zh 选词集，整句精确匹配（避免"不确认"误判）。
-     * 补值类回复（如"转300"）返回 null，由调用方走 LLM。zh 由调用方从 configManager 传入以便测试。
+     * 补值类回复（如"转300"）返回 null，由调用方走 LLM。zh 由调用方从 configManager 传入。
      *
      * @param userInput 玩家原始输入
      * @param zh        是否中文词集
@@ -428,8 +476,6 @@ public class SkillIntentRecognizer {
 
     /**
      * 解析待确认续体分类响应。
-     *
-     * <p>包级可见，便于测试直接覆盖 JSON 解析分支。</p>
      *
      * @param response LLM 响应文本
      * @return 恢复动作，或 null（none / 解析失败）
@@ -477,7 +523,43 @@ public class SkillIntentRecognizer {
      * 构建用户提示词（当前输入 + 指令）。
      */
     public static String buildUserPrompt(String userInput) {
-        return I18nService.tr("[当前输入]\n") + I18nService.tr("用户说：") + userInput + "\n\n" + I18nService.tr("请根据系统提示词中的规则分析用户意图，输出对应的 JSON 识别结果。");
+        return buildUserPrompt(userInput, null);
+    }
+
+    /**
+     * 构建用户提示词（当前输入 + 指令 + 可选附加上下文）。
+     *
+     * <p>extraContext（如 REPLAN 的前轮尝试记录）注入在"请分析"指令<strong>之后</strong>——
+     * 知识库检索词提取（extractSearchQuery）以"请分析"/空行为截断标记，附加上下文落在标记后
+     * 不会污染检索词（检索词只来自玩家原始输入）。</p>
+     */
+    public static String buildUserPrompt(String userInput, String extraContext) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(I18nService.tr("[当前输入]\n")).append(I18nService.tr("用户说：")).append(userInput).append("\n\n");
+        sb.append(I18nService.tr("请根据系统提示词中的规则分析用户意图，输出对应的 JSON 识别结果。"));
+        if (extraContext != null && !extraContext.isEmpty()) {
+            sb.append("\n\n").append(I18nService.tr("[附加上下文 - 前轮执行情况，供你参考，不影响你的识别职责]")).append("\n").append(extraContext);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 构建 Phase 2 用户提示词（在 {@link #buildUserPrompt(String, String)} 基础上注入当前时间）。
+     *
+     * <p>时间注入在 user 层——system 保持纯静态，上下文缓存前缀不受影响（时间一天一变，
+     * 同一天所有玩家共享同一时间行）。日历日期非画像/实时状态，不诱导倾向性选择，
+     * 仅作为相对日期（"昨天""这个月1号"）换算绝对日期的锚点——时间敏感技能
+     * （如 web_search）描述要求 query 拼绝对日期，Phase 1 只选技能无需此锚点。</p>
+     */
+    public static String buildUserPromptWithDate(String userInput, String extraContext) {
+        return buildUserPromptWithDate(userInput, extraContext, I18nService.getCurrentTimeString());
+    }
+
+    /**
+     * 同上，时间字符串由调用方注入。
+     */
+    public static String buildUserPromptWithDate(String userInput, String extraContext, String currentTime) {
+        return I18nService.tr("【当前时间】") + currentTime + "\n\n" + buildUserPrompt(userInput, extraContext);
     }
 
     /**
@@ -497,35 +579,29 @@ public class SkillIntentRecognizer {
     }
 
     /**
-     * 解析 LLM 响应（支持单意图和多步骤任务）
+     * 解析 LLM 响应为 TaskPlan（统一输出格式，不再区分单意图/多步骤）。
      */
-    private Object parseIntentFromResponse(String response) {
-        // Provider 错误响应以 §c 开头，具体原因已由 GenericLLMProvider 的 error 日志（含堆栈）覆盖，
-        // 此处附响应片段便于意图识别层独立定位。
+    private TaskPlan parseIntentFromResponse(String response) {
         if (LLMResponseUtil.isErrorResponse(response)) {
             PluginLoggerUtil.debug("意图识别", "Phase 2 收到 Provider 错误响应: {}", LogSnippetUtil.truncateForLog(response, 150));
-            return createInvalidIntent(I18nService.tr("模型调用失败"), true);
+            return TaskPlan.createInvalid(I18nService.tr("模型调用失败"), true, null);
         }
         try {
-            // 提取 JSON 部分
             String jsonStr = extractJson(response);
             if (jsonStr == null) {
-                return createInvalidIntent(I18nService.tr("无法解析响应为 JSON"), true);
+                return TaskPlan.createInvalid(I18nService.tr("无法解析响应为 JSON"), true, null);
             }
 
             JsonObject json;
             try {
                 json = gson.fromJson(jsonStr, JsonObject.class);
             } catch (Exception parseError) {
-                // LLM 生成嵌套 JSON 时常见错误：缺少闭合 }
-                // 尝试自动修复：补全缺失的 }
                 String repaired = JsonSafeGetUtil.repairJsonBraces(jsonStr);
                 if (!repaired.equals(jsonStr)) {
                     try {
                         json = gson.fromJson(repaired, JsonObject.class);
                         PluginLoggerUtil.debug("意图识别", "JSON 自动修复成功");
                     } catch (Exception ignored) {
-                        // 修复后仍然失败，用原始错误
                         throw parseError;
                     }
                 } else {
@@ -533,45 +609,28 @@ public class SkillIntentRecognizer {
                 }
             }
 
-            // 检查是否是多步骤任务（包含 goal 和 steps 字段）
+            // 统一解析为 TaskPlan（1 步或多步）
             if (json.has("goal") && json.has("steps")) {
-                // 防护：LLM可能错误地把单意图包装成只有1个step的TaskPlan
-                // 当只有一个step且skill_name不是多步骤场景时，降级为单意图处理
-                if (json.getAsJsonArray("steps").size() == 1) {
-                    try {
-                        var stepObj = json.getAsJsonArray("steps").get(0).getAsJsonObject();
-                        if (stepObj.has("skill_name") && stepObj.get("skill_name").isJsonPrimitive()) {
-                            // 单步骤TaskPlan → 降级为单意图，避免isMultiStep()=false导致回退普通AI
-                            String skillName = stepObj.get("skill_name").getAsString();
-                            String action = stepObj.has("action") && stepObj.get("action").isJsonPrimitive() ? stepObj.get("action").getAsString() : null;
-                            Map<String, String> entities = new HashMap<>();
-                            if (stepObj.has("entities") && stepObj.get("entities").isJsonObject()) {
-                                JsonObject entitiesObj = stepObj.getAsJsonObject("entities");
-                                for (String key : entitiesObj.keySet()) {
-                                    var value = entitiesObj.get(key);
-                                    if (!value.isJsonNull()) {
-                                        entities.put(key, valueToString(value));
-                                    }
-                                }
-                            }
-                            return new SkillIntent(skillName, action, entities, 0.95, "", readReasoning(json));
-                        }
-                    } catch (Exception ignored) {
-                        // 降级失败，继续走正常TaskPlan解析
-                    }
+                int rawStepCount = json.getAsJsonArray("steps").size();
+                TaskPlan plan = parseTaskPlanFromResponse(json);
+                if (plan != null && plan.getStepCount() > 0) {
+                    return plan;
                 }
-                return parseTaskPlanFromResponse(json);
+                // steps 解析为空：原始有步骤但 skill_name 全无效 → 技能失败；原始无步骤 → 闲聊无效
+                boolean skillFailed = rawStepCount > 0;
+                return TaskPlan.createInvalid(
+                        skillFailed ? I18nService.tr("技能名称无效") : I18nService.tr("非技能请求"),
+                        skillFailed, plan != null ? plan.getReasoning() : readReasoning(json));
             }
 
-            // 否则按单意图处理
-            return parseSingleIntentFromResponse(json);
+            PluginLoggerUtil.warn("意图识别", "响应非 TaskPlan 格式: {}", LogSnippetUtil.truncateForLog(response, 150));
+            return TaskPlan.createInvalid(I18nService.tr("无法解析响应为任务计划"), true, readReasoning(json));
         } catch (JsonSyntaxException | JsonIOException e) {
-            // 真实解析失败（自动修复后仍失败）→ 升级 WARN，附原始响应片段方便定位
             PluginLoggerUtil.warn("意图识别", "意图识别 JSON 解析失败：{}。原始响应: {}", e.getMessage(), LogSnippetUtil.truncateForLog(response, 150));
-            return createInvalidIntent(I18nService.tr("解析失败：{}", e.getMessage()), true);
+            return TaskPlan.createInvalid(I18nService.tr("解析失败：{}", e.getMessage()), true, null);
         } catch (RuntimeException e) {
             PluginLoggerUtil.error("意图识别", "意图识别意外异常", e);
-            return createInvalidIntent(I18nService.tr("解析失败：{}", e.getMessage()), true);
+            return TaskPlan.createInvalid(I18nService.tr("解析失败：{}", e.getMessage()), true, null);
         }
     }
 
@@ -581,52 +640,6 @@ public class SkillIntentRecognizer {
     private boolean isValidSkillName(String skillName) {
         if (skillName == null) return false;
         return skillManager.getSkill(skillName) != null;
-    }
-
-    /**
-     * 解析单意图
-     */
-    private SkillIntent parseSingleIntentFromResponse(JsonObject json) {
-        // 解析字段（需要检查是否为 JsonNull）
-        String skillName = null;
-        if (json.has("skill_name") && !json.get("skill_name").isJsonNull()) {
-            skillName = json.get("skill_name").getAsString();
-        }
-
-        // 校验技能名称。skill_name 为 null 是无效意图格式
-        // skill_name 非 null 但未注册才是技能路径尝试过但失败，标记 [FAILURE]。
-        if (skillName == null) {
-            PluginLoggerUtil.debug("意图识别", "Phase 2 未返回 skill_name");
-            // 无效意图也携带 reasoning：无技能覆盖类 invalid 由下游注入普通 AI 的 [识别说明]，避免幻觉声称执行
-            return createInvalidIntent(I18nService.tr("技能名称无效"), false, readReasoning(json));
-        }
-        if (!isValidSkillName(skillName)) {
-            PluginLoggerUtil.warn("意图识别", "Phase 2 返回了不存在的技能名称: {}，已拒绝执行", skillName);
-            return createInvalidIntent(I18nService.tr("技能名称无效"), true);
-        }
-
-        String action = null;
-        if (json.has("action") && !json.get("action").isJsonNull()) {
-            action = json.get("action").getAsString();
-        }
-
-        double confidence = 0.0;
-        if (json.has("confidence") && !json.get("confidence").isJsonNull()) {
-            confidence = json.get("confidence").getAsDouble();
-        }
-
-        // 解析实体（支持嵌套 JSON 对象/数组，自动序列化为字符串）
-        Map<String, String> entities = new HashMap<>();
-        if (json.has("entities") && json.get("entities").isJsonObject()) {
-            JsonObject entitiesObj = json.getAsJsonObject("entities");
-            for (String key : entitiesObj.keySet()) {
-                var value = entitiesObj.get(key);
-                if (!value.isJsonNull()) {
-                    entities.put(key, valueToString(value));
-                }
-            }
-        }
-        return new SkillIntent(skillName, action, entities, confidence, "", readReasoning(json));
     }
 
     /**
@@ -645,16 +658,20 @@ public class SkillIntentRecognizer {
      */
     private TaskPlan parseTaskPlanFromResponse(JsonObject json) {
         try {
+            // LLM 判定无效意图时可能输出 goal:null（显式 JsonNull）——与 goal 缺失同语义：
+            // 显式返回 null 走调用方的闲聊无效回退（普通 AI），不经 JsonNull 异常 + ERROR 日志
+            if (!json.has("goal") || json.get("goal").isJsonNull()) {
+                return null;
+            }
             String goal = json.get("goal").getAsString();
             TaskPlan plan = new TaskPlan(goal, readReasoning(json));
 
-            // 解析步骤列表
             if (json.has("steps") && json.get("steps").isJsonArray()) {
                 var stepsArray = json.getAsJsonArray("steps");
                 for (var stepElement : stepsArray) {
                     JsonObject stepObj = stepElement.getAsJsonObject();
 
-                    String id = stepObj.has("id") ? stepObj.get("id").getAsString() : "step_" + (plan.getStepCount() + 1);
+                    String id = stepObj.has("id") ? stepObj.get("id").getAsString() : "step_" + plan.getStepCount();
 
                     String skillName = null;
                     if (stepObj.has("skill_name") && !stepObj.get("skill_name").isJsonNull()) {
@@ -678,7 +695,6 @@ public class SkillIntentRecognizer {
                         }
                     }
 
-                    // 解析依赖
                     List<String> dependsOn = new ArrayList<>();
                     if (stepObj.has("depends_on") && stepObj.get("depends_on").isJsonArray()) {
                         var dependsArray = stepObj.getAsJsonArray("depends_on");
@@ -711,7 +727,6 @@ public class SkillIntentRecognizer {
     private String extractJson(String response) {
         if (response == null) return null;
 
-        // 尝试查找 JSON 块
         int start = response.indexOf('{');
         int end = response.lastIndexOf('}');
 
@@ -722,26 +737,6 @@ public class SkillIntentRecognizer {
         return response.trim();
     }
 
-    /**
-     * 创建无效的意图。
-     *
-     * @param reason      无效原因（写入 rawInput 字段）
-     * @param skillFailed 是否为「技能路径尝试过但失败」（解析失败/技能名无效等）。
-     *                    true 时 rawInput 以 §c 前缀标记（复用 {@link LLMResponseUtil} 错误信号协议），
-     *                    供下游 {@code dispatchIntentResult} 用 {@code isErrorResponse} 判定是否注入 [FAILURE]；
-     *                    false 表示非技能请求（闲聊/现实话题/Provider 错误），静默回退普通对话。
-     * @param reasoning  LLM reasoning 原文（可为 null）。非空时由下游注入普通 AI 的 [识别说明] 区域，
-     *                    让普通 AI 知晓意图识别判定与原因（如"无技能覆盖"），避免在确认语境下幻觉声称已执行。
-     */
-    private SkillIntent createInvalidIntent(String reason, boolean skillFailed, String reasoning) {
-        PluginLoggerUtil.debug("意图识别", "创建无效意图：{}", reason);
-        String rawInput = skillFailed ? LLMResponseUtil.errorResponse(reason) : reason;
-        return new SkillIntent(null, null, new HashMap<>(), 0.0, rawInput, reasoning);
-    }
-
-    private SkillIntent createInvalidIntent(String reason, boolean skillFailed) {
-        return createInvalidIntent(reason, skillFailed, null);
-    }
 
     /**
      * 从 JSON 提取 entities（支持嵌套 JSON 对象/数组，自动序列化为字符串）。

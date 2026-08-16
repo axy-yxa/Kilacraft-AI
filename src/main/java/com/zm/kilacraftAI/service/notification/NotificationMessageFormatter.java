@@ -20,9 +20,13 @@ public final class NotificationMessageFormatter {
 
     private static final int MAX_AI_DIAGNOSIS_LENGTH = 1500;
 
-    /** 推理过程折叠块正则（中文） */
+    /**
+     * 推理过程折叠块正则（中文）
+     */
     private static final String REASONING_PATTERN_ZH = "(?s)<details><summary>AI 推理过程</summary>.*?</details>\\s*";
-    /** 推理过程折叠块正则（英文） */
+    /**
+     * 推理过程折叠块正则（英文）
+     */
     private static final String REASONING_PATTERN_EN = "(?s)<details><summary>AI Reasoning Process</summary>.*?</details>\\s*";
 
     private NotificationMessageFormatter() {
@@ -41,7 +45,6 @@ public final class NotificationMessageFormatter {
 
         StringBuilder content = new StringBuilder();
 
-        // 1. 触发告警
         content.append(I18nService.tr("触发告警:")).append("\n");
         if (alerts != null) {
             for (String alert : alerts) {
@@ -50,7 +53,6 @@ public final class NotificationMessageFormatter {
         }
         content.append("\n");
 
-        // 2. 实时快照值
         if (snapshot != null) {
             content.append(I18nService.tr("实时指标:")).append("\n");
             content.append("TPS: ").append(formatDouble(snapshot.tps1m())).append(" | ");
@@ -59,7 +61,6 @@ public final class NotificationMessageFormatter {
             content.append("CPU: ").append(String.format("%.1f%%", snapshot.cpuProcess())).append("\n\n");
         }
 
-        // 3. AI 诊断结论（剥离推理过程后截断）
         if (aiDiagnosis != null && !aiDiagnosis.isEmpty()) {
             // 剥离 <details> 推理过程折叠块（中英文），外部通知渠道不支持 HTML 折叠
             String stripped = aiDiagnosis.replaceAll(REASONING_PATTERN_ZH, "").replaceAll(REASONING_PATTERN_EN, "").trim();

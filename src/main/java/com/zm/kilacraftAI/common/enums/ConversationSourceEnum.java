@@ -16,6 +16,7 @@ import lombok.Getter;
  *     <li>{@link #COMMAND} — /kila 命令触发</li>
  *     <li>{@link #PLUGIN} — 插件命令 /kila plugins（带人格隔离）</li>
  *     <li>{@link #GREETING} — 登录问候（写入 DB source 列；DB 加载历史时不回读，仅作写入隔离）</li>
+ *     <li>{@link #MOD} — 客户端 Mod UI 输入（历史与 CHAT/COMMAND 共享同一对话池）</li>
  * </ul>
  *
  * @author Zm_Mmm
@@ -42,11 +43,17 @@ public enum ConversationSourceEnum {
     /**
      * 登录问候（写入 DB source 列；DB 加载历史时不回读）
      */
-    GREETING("greeting");
+    GREETING("greeting"),
 
     /**
-     * 字段值
+     * 客户端 Mod UI 输入
+     *
+     * <p>Mod 来源是游戏聊天框的虚拟延伸——玩家在 Mod 界面输入等价于聊天/命令输入，
+     * 共享同一 per-player 冷却与对话历史池（CHAT + COMMAND），受同一权限与安全消毒约束。</p>
+     * <p>门控差异：启用对话推荐（不抑制）、不触发登录问候、不主动弹窗。</p>
      */
+    MOD("mod");
+
     private final String value;
 
     ConversationSourceEnum(String value) {

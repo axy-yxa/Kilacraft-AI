@@ -6,6 +6,7 @@ import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 二次分析结果摘要 - 统一单意图和多步骤任务的结构化格式
@@ -36,8 +37,10 @@ public class AnalysisSummary {
     public static final String MARKER_STATS = "[统计]";
     public static final String MARKER_TASK_GOAL = "[任务目标]";
 
+    @Getter
     private String userMessage;
     private String taskGoal;
+    @Getter
     private String reasoning;
     @Getter
     private final List<StepResult> results = new ArrayList<>();
@@ -58,7 +61,7 @@ public class AnalysisSummary {
 
     /**
      * 注入意图识别理由（LLM reasoning 原文，可说明任务某部分因无对应能力而未达成）。
-     * <p>仅当非空时在提示词中输出 [识别说明] 区域；为空时输出与注入前完全一致，普通场景零漂移。</p>
+     * <p>仅非空时输出 [识别说明] 区域。</p>
      */
     public AnalysisSummary reasoning(String reasoning) {
         this.reasoning = reasoning;
@@ -69,7 +72,17 @@ public class AnalysisSummary {
      * 添加步骤结果（多步骤任务场景）
      */
     public AnalysisSummary addResult(String stepId, String status, String message) {
-        this.results.add(new StepResult(stepId, status, message));
+        this.results.add(new StepResult(stepId, null, null, null, null, status, message));
+        return this;
+    }
+
+    /**
+     * 添加带步骤元数据的步骤结果（skill/action/实参/轮次）——供裁决输入展示实参与轮次。
+     * <p>skill/action/entities 是步骤的<strong>输入实参</strong>（区别于 SkillResult.data 执行结果），
+     * 裁决构造 entityOverrides 修正参数时以它们为唯一合法参数名来源，杜绝参数名自造。</p>
+     */
+    public AnalysisSummary addResult(String stepId, String skill, String action, Map<String, String> entities, Integer round, String status, String message) {
+        this.results.add(new StepResult(stepId, skill, action, entities, round, status, message));
         return this;
     }
 
@@ -84,8 +97,7 @@ public class AnalysisSummary {
      * 设置统计计数（含"需确认"单列）。
      *
      * <p>NEED_INFO 单独计数为"需确认"，不再混入"失败"——避免多步骤中某步暂停等待玩家输入时，
-     * 统计行误导 LLM 二次分析为"任务失败"。{@link #buildPrompt()} 仅在 {@code needInfo > 0} 时追加"需确认"，
-     * 保持普通场景（无 NEED_INFO）统计行输出完全不变。</p>
+     * 统计行误导 LLM 二次分析为"任务失败"。{@link #buildPrompt()} 仅 {@code needInfo > 0} 时追加"需确认"列。</p>
      *
      * @param success  成功数
      * @param failure  失败数
@@ -112,7 +124,7 @@ public class AnalysisSummary {
      */
     public AnalysisSummary injectEventTrigger(String eventDescription) {
         if (eventDescription != null && !eventDescription.isEmpty()) {
-            this.results.add(0, new StepResult(null, "SUCCESS", eventDescription));
+            this.results.add(0, new StepResult(null, null, null, null, null, "SUCCESS", eventDescription));
             this.successCount++;
         }
         return this;
@@ -159,8 +171,9 @@ public class AnalysisSummary {
     }
 
     /**
-     * 步骤结果
+     * 步骤结果（skill/action/entities/round 供裁决输入展示，转述提示词不使用）
      */
-    public record StepResult(String stepId, String status, String message) {
+    public record StepResult(String stepId, String skill, String action, Map<String, String> entities, Integer round,
+                             String status, String message) {
     }
 }

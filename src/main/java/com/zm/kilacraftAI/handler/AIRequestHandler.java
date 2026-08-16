@@ -13,23 +13,29 @@ import com.zm.kilacraftAI.handler.impl.PlayerResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
+import com.zm.kilacraftAI.service.lifecycle.CommittedActionCache;
+import com.zm.kilacraftAI.service.lifecycle.LifecycleEventDispatcher;
+import com.zm.kilacraftAI.service.lifecycle.LifecycleEventPublisher;
+import com.zm.kilacraftAI.service.lifecycle.RequestLifecycleManager;
+import com.zm.kilacraftAI.service.lifecycle.RequestTraceCollector;
+import com.zm.kilacraftAI.service.mod.ModChannelHandler;
 import com.zm.kilacraftAI.service.output.AIResponsePipeline;
 import com.zm.kilacraftAI.service.suggestion.SuggestionService;
-import com.zm.kilacraftAI.skills.framework.*;
+import com.zm.kilacraftAI.skills.framework.SkillContext;
+import com.zm.kilacraftAI.skills.framework.SkillResultFormatter;
+import com.zm.kilacraftAI.skills.framework.SkillStatus;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.ExecutionEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RecognitionEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RequestEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.ResponseEvent;
 import com.zm.kilacraftAI.skills.framework.resume.PendingAction;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResume;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
-import com.zm.kilacraftAI.skills.framework.task.AnalysisSummary;
-import com.zm.kilacraftAI.skills.framework.task.TaskExecutor;
-import com.zm.kilacraftAI.skills.framework.task.TaskPlan;
+import com.zm.kilacraftAI.skills.framework.task.*;
 import org.bukkit.entity.Player;
 
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -52,6 +58,22 @@ public class AIRequestHandler {
         this.plugin = plugin;
         this.validator = new AIRequestValidatorUtil(plugin);
         this.languageManager = plugin.getLanguageManager();
+        // 注册执行轨迹收集器（addIfAbsent 幂等——多实例构造只注册一次）：
+        // 收集所有阶段 reasoning + 技能执行 + 裁决，终态序列化为 trace 随对话持久化
+        LifecycleHookRegistry reg = LifecycleHookRegistry.getInstance();
+        RequestTraceCollector traceCollector = RequestTraceCollector.getInstance();
+        reg.registerLlmHook(traceCollector);
+        reg.registerSkillHook(traceCollector);
+        reg.registerRequestHook(traceCollector);
+        // 注册生命周期事件发布器：内部钩子 → 公开 Bukkit 事件（异步分发，第三方订阅）。
+        // Server/PluginManager 缺失时跳过（无 Bukkit 运行时）
+        if (plugin.getServer() != null && plugin.getServer().getPluginManager() != null) {
+            LifecycleEventDispatcher dispatcher = LifecycleEventDispatcher.init(plugin.getServer().getPluginManager()::callEvent);
+            LifecycleEventPublisher publisher = new LifecycleEventPublisher(dispatcher);
+            reg.registerLlmHook(publisher);
+            reg.registerSkillHook(publisher);
+            reg.registerRequestHook(publisher);
+        }
     }
 
     /**
@@ -60,24 +82,47 @@ public class AIRequestHandler {
      * @param publicReply 是否将 AI 回复广播给所有在线玩家（公屏回复）
      * @param source      来源标识
      */
-    public void handleAIRequest(Player player, String message, Deque<ConversationManager.Message> playerHistory, boolean enableAgent, boolean publicReply, ConversationSourceEnum source) {
-        RequestContext ctx = buildPlayerContext(player, playerHistory, publicReply, source, null);
+    public void handleAIRequest(Player player, String message, Deque<ConversationManager.Message> playerHistory, boolean enableAgent, boolean publicReply, ConversationSourceEnum source, long generation) {
+        RequestContext ctx = buildPlayerContext(player, message, playerHistory, publicReply, source, null, generation);
+        LifecycleHookRegistry.getInstance().fireRequestBegin(new RequestEvent(player.getUniqueId(), message, source, generation, 0));
         handleAIRequestInternal(message, ctx, enableAgent);
+    }
+
+    /**
+     * 玩家冷却是否就绪（Mod 输入入口复用聊天/命令同一冷却器）。
+     */
+    public boolean isCooldownReady(UUID playerId) {
+        return validator.isCooldownReady(playerId);
+    }
+
+    /**
+     * 启动玩家冷却计时。
+     */
+    public void startCooldown(UUID playerId) {
+        validator.startCooldown(playerId);
+    }
+
+    /**
+     * 获取冷却剩余秒数。
+     */
+    public long getRemainingCooldownSeconds(UUID playerId) {
+        return validator.getRemainingCooldownSeconds(playerId);
     }
 
     /**
      * 构建玩家请求上下文（sendResponse/sendError 回调 + RequestContext），
      * 供 {@link #handleAIRequest} 与 {@link #handleForcedSkillResult} 复用。
      */
-    private RequestContext buildPlayerContext(Player player, Deque<ConversationManager.Message> history, boolean publicReply, ConversationSourceEnum source, String executionSource) {
+    private RequestContext buildPlayerContext(Player player, String message, Deque<ConversationManager.Message> history, boolean publicReply, ConversationSourceEnum source, String executionSource, long generation) {
         // 使用统一的响应管线
         AIResponsePipeline pipeline = plugin.getResponsePipeline();
 
         // 触发者输出统一经此回调：流式开启时走 completeStream 终结状态机，否则走 send。
-        // 公屏广播不内嵌于此——由 handleNormalAIRequest/handleTaskPlan/outputSingleSkillResult
+        // 公屏广播不内嵌于此——由 handleNormalAIRequest/handleTaskPlan
         // 在 LLM 完成后按 ctx.isBroadcast() 显式补，保证触发者的流式状态机被正确终结。
         Consumer<String> sendResponse = response -> {
-            if (plugin.getConfigManager().getOutputConfigManager().isStreamEnabled()) {
+            // 流式开启（Mod 玩家恒流式）时走 completeStream 终结状态机，否则走 send
+            if (pipeline.streamActiveFor(player)) {
                 pipeline.completeStream(player, response, OutputScenarioEnum.NORMAL_CHAT);
             } else {
                 pipeline.send(player, response, OutputScenarioEnum.NORMAL_CHAT);
@@ -88,27 +133,74 @@ public class AIRequestHandler {
             pipeline.cancelStream(player);
             pipeline.sendError(player, languageManager.getPluginCommandError() + error);
         };
-        return new RequestContext(player.getName(), player, history, sendResponse, sendError, OutputScenarioEnum.NORMAL_CHAT, publicReply, source, executionSource);
+        return new RequestContext(player.getName(), player, message, history, sendResponse, sendError, OutputScenarioEnum.NORMAL_CHAT, publicReply, source, executionSource, generation, System.currentTimeMillis());
     }
 
     /**
      * /kila run 强制技能入口：复用正常流程的"执行 + AI 二次总结 / 失败回退"，仅省略 Phase 1 意图识别。
-     * recognized 为 recognizeForcedSkill 的结果（TaskPlan / SkillIntent），由 {@link #dispatchIntentResult} 统一分发。
+     * recognized 为 recognizeForcedSkill 的结果（TaskPlan），由 {@link #dispatchIntentResult} 统一分发。
      */
-    public void handleForcedSkillResult(Player player, Object recognized, String message, Deque<ConversationManager.Message> history, ConversationSourceEnum source) {
-        RequestContext ctx = buildPlayerContext(player, history, false, source, "manual_run");
+    public void handleForcedSkillResult(Player player, TaskPlan recognized, String message, Deque<ConversationManager.Message> history, ConversationSourceEnum source, long generation) {
+        RequestContext ctx = buildPlayerContext(player, message, history, false, source, "manual_run", generation);
+        LifecycleHookRegistry.getInstance().fireRequestBegin(new RequestEvent(player.getUniqueId(), message, source, generation, 0));
         dispatchIntentResult(recognized, message, ctx);
     }
 
     /**
-     * 处理 AI 请求（内部统一逻辑）
+     * 本请求是否已被取消（生命周期：Mod STOP / 玩家下线 / 新请求取代）。
+     */
+    private boolean isCancelled(RequestContext ctx) {
+        return ctx.player() != null && RequestLifecycleManager.getInstance().isCancelled(ctx.player().getUniqueId(), ctx.generation());
+    }
+
+    /**
+     * 请求终态：中断兜底写历史（收集器有内容时）+ 释放互斥。
+     */
+    private void endRequest(RequestContext ctx) {
+        if (ctx.player() != null) {
+            UUID pid = ctx.player().getUniqueId();
+            // 中断兜底：请求未正常完成（未走 saveToHistory 消费收集器），但收集器有执行进度/思考——
+            // 写入中断记录（user + 执行进度摘要 + trace），供下次 LLM 从历史续读断点续传。
+            // 正常完成路径 saveToHistory 已消费收集器（hasContent=false），不会重复写。
+            RequestTraceCollector collector = RequestTraceCollector.getInstance();
+            if (collector.hasContent(pid)) {
+                String summary = collector.buildInterruptSummary(pid);
+                String trace = collector.getAndSerialize(pid);
+                if (summary != null) {
+                    validator.saveToHistory(ctx.history(), ctx.message(), summary, pid, null, ctx.source(), trace, System.currentTimeMillis() - ctx.requestStartedAt());
+                }
+            }
+        }
+        finishRequest(ctx);
+    }
+
+    /**
+     * 释放互斥并通知请求结束。控制流短路（如续体取消/槽位失效）只走此处——
+     * 分类 LLM 残留的思考内容不构成可续传的执行进度，不写中断历史。
+     */
+    private void finishRequest(RequestContext ctx) {
+        if (ctx.player() == null) return;
+        UUID pid = ctx.player().getUniqueId();
+        RequestLifecycleManager.getInstance().end(pid, ctx.generation());
+        LifecycleHookRegistry.getInstance().fireRequestEnd(new RequestEvent(pid, ctx.message(), ctx.source(), ctx.generation(), System.currentTimeMillis() - ctx.requestStartedAt()));
+    }
+
+    /**
+     * 处理 AI 请求（内部统一逻辑）。
      */
     private void handleAIRequestInternal(String message, RequestContext ctx, boolean enableAgent) {
+        // 生命周期取消检查：STOP/下线/新请求取代后，整链短路不再发起任何 LLM 调用或技能执行
+        if (isCancelled(ctx)) {
+            endRequest(ctx);
+            return;
+        }
         // 校验 API Key 是否已配置
         if (!plugin.getConfigManager().isApiKeyConfigured()) {
             String hint = I18nService.tr("§c[AI请求] API Key 未配置！请编辑 plugins/Kilacraft-AI/llm.yml 中的 llm.api_key 后重启服务器或执行 /kila reload");
             ctx.sendError.accept(hint);
             PluginLoggerUtil.warn("AI请求", "拒绝请求：API Key 未配置");
+            // 短路路径必须释放互斥（否则该玩家后续请求被永久拒绝）
+            endRequest(ctx);
             return;
         }
 
@@ -145,6 +237,8 @@ public class AIRequestHandler {
                 }).exceptionally(throwable -> {
                     PluginLoggerUtil.warn("AI请求", "待确认续体分类失败: {}", throwable.getMessage());
                     ctx.sendError.accept(I18nService.tr("待确认续体分类失败: {}", formatAsyncError(throwable)));
+                    // 异步链中断：释放互斥
+                    endRequest(ctx);
                     return null;
                 });
                 return;
@@ -164,42 +258,37 @@ public class AIRequestHandler {
             handleNormalAIRequest(message, ctx, null);
             return;
         }
-        intentRecognizer.recognizeIntent(message, ctx.history(), ctx.player()).orTimeout(120, TimeUnit.SECONDS).thenAccept(result -> {
+        intentRecognizer.recognizeIntent(message, ctx.history(), ctx.player()).orTimeout(180, TimeUnit.SECONDS).thenAccept(result -> {
             dispatchIntentResult(result, message, ctx);
         }).exceptionally(throwable -> {
             PluginLoggerUtil.warn("AI请求", "意图识别失败: {}", throwable.getMessage());
             ctx.sendError.accept(I18nService.tr("意图识别失败: {}", formatAsyncError(throwable)));
+            // 异步链中断：释放互斥
+            endRequest(ctx);
             return null;
         });
     }
 
     /**
-     * 分发意图识别结果：多步骤任务 → {@link #handleTaskPlan}；单意图 → {@link #handleSkillIntent}；
-     * 其它/无效 → 回退普通 AI。正常两阶段识别（recognizeIntent）与强制技能（recognizeForcedSkill）
-     * 共用此分发，确保"执行 + AI 二次总结 / 失败回退"行为一致。
+     * 分发意图识别结果：有效 TaskPlan → {@link #handleTaskPlan}；无效 → 回退普通 AI。
      */
-    private void dispatchIntentResult(Object result, String message, RequestContext ctx) {
-        if (result instanceof TaskPlan taskPlan && taskPlan.isMultiStep()) {
+    private void dispatchIntentResult(TaskPlan taskPlan, String message, RequestContext ctx) {
+        if (taskPlan == null) {
+            taskPlan = TaskPlan.createInvalid(I18nService.tr("识别器不可用"), false, null);
+        }
+        // 生命周期钩子：意图识别完成
+        LifecycleHookRegistry.getInstance().fireRecognitionComplete(new RecognitionEvent(ctx.player() != null ? ctx.player().getUniqueId() : null, message, taskPlan, taskPlan.isValid()));
+        if (taskPlan.isValid()) {
             MetricsCollector.getInstance().recordRequestType("skill_execution");
-            handleTaskPlan(taskPlan, message, ctx);
-        } else if (result instanceof SkillIntent intent && intent.isValid()) {
-            MetricsCollector.getInstance().recordRequestType("skill_execution");
-            handleSkillIntent(intent, message, ctx);
+            handleTaskPlan(taskPlan, message, ctx, false, false);
         } else {
             PluginLoggerUtil.debug("AI请求", "意图识别结束，回退到普通 AI 处理");
             MetricsCollector.getInstance().recordRequestType("normal_chat");
-            // 技能路径尝试过但失败（技能名无效/解析失败，识别器已用 §c 前缀标记 rawInput）时，
-            // 注入 [FAILURE] 标记，让普通对话 system prompt 的【技能系统回退】规则引导 LLM 如实告知
-            // 而非凭知识编造。非技能请求（闲聊/现实话题/Provider 错误）的 rawInput 无 §c 前缀，裸回退普通对话。
-            if (result instanceof SkillIntent intent && LLMResponseUtil.isErrorResponse(intent.getRawInput())) {
+            if (taskPlan.isSkillFailed()) {
                 String enrichedMessage = message + "\n[系统提示：" + SkillResultFormatter.toLlmText(SkillStatus.FAILURE.name(), I18nService.tr("技能系统未能处理此请求")) + "]";
                 handleNormalAIRequest(enrichedMessage, ctx, message);
-            } else if (result instanceof SkillIntent intent && intent.getReasoning() != null && !intent.getReasoning().isEmpty()) {
-                // 无效意图（非技能失败）携带 reasoning 时，注入 [识别说明] 区域（与二次分析同构），
-                // 让普通 AI 看到意图识别判定与原因（如"无技能覆盖/无法执行"），
-                // 避免在确认语境下幻觉声称已执行（如"现在为你传送到该位置"）。
-                // 闲聊/现实话题的 invalid reasoning 为对应判定，消费规则按需忽略，不影响正常回答。
-                String enrichedMessage = message + "\n" + I18nService.tr("[识别说明]") + "\n" + intent.getReasoning();
+            } else if (taskPlan.getReasoning() != null && !taskPlan.getReasoning().isEmpty()) {
+                String enrichedMessage = message + "\n" + I18nService.tr("[识别说明]") + "\n" + taskPlan.getReasoning();
                 handleNormalAIRequest(enrichedMessage, ctx, message);
             } else {
                 handleNormalAIRequest(message, ctx, null);
@@ -208,89 +297,200 @@ public class AIRequestHandler {
     }
 
     /**
-     * 处理任务计划（多步骤）
+     * 处理任务计划（1 步或多步统一路径）。
      */
-    private void handleTaskPlan(TaskPlan taskPlan, String message, RequestContext ctx) {
-        PluginLoggerUtil.debug("AI请求", "识别到多步骤任务：{}", taskPlan.getGoal());
+    private void handleTaskPlan(TaskPlan taskPlan, String message, RequestContext ctx, boolean resume, boolean confirmed) {
+        PluginLoggerUtil.debug("AI请求", "识别到任务计划：{}（{}步）", taskPlan.getGoal(), taskPlan.getStepCount());
 
-        TaskExecutor taskExecutor = new TaskExecutor(plugin.getSkillManager());
         SkillContext context = new SkillContext(ctx.player(), null, new HashMap<>());
         if (ctx.executionSource() != null) {
             context.withAudit(message, ctx.executionSource());
         }
+        if (confirmed) {
+            context.withConfirmed(true);
+        }
 
-        // TaskExecutor 返回 AnalysisSummary，通过中间层进行 LLM 二次分析
-        taskExecutor.executeTask(taskPlan, context, ctx.history(), message).thenAccept(summary -> {
-            PluginLoggerUtil.debug("AI请求", "任务计划执行完成，开始 LLM 二次分析...");
+        // Mod 通知（STAGE_PUSH 实时段）已移至 SkillExecutionHook 钩子消费者，listener 传 null
 
-            // 通过中间层输出（验证通过后已显示占位符，这里不需要再显示）
-            plugin.getLlmOutputCoordinator().outputAnalysisResult(ctx.player(), summary, context, ctx.history(), OutputScenarioEnum.TASK_RESULT, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
-                // 保存历史记录
-                validator.saveToHistory(ctx.history(), message, result.getMessage(), ctx.player() != null ? ctx.player().getUniqueId() : null, null, ctx.source());
-                triggerSuggestion(ctx, OutputScenarioEnum.TASK_RESULT);
-
-                // 公屏广播（outputAnalysisResult只输出给触发者，公屏需要额外广播）
-                // 如果场景载体是CHAT，需要排除触发者避免重复；否则传null让所有人都收到
-                if (ctx.isBroadcast()) {
-                    boolean isChatChannel = (plugin.getResponsePipeline().getChannelForScenario(OutputScenarioEnum.TASK_RESULT) == OutputChannelEnum.CHAT);
-                    plugin.getResponsePipeline().broadcast(result.getMessage(), isChatChannel ? ctx.player() : null);
+        // ReAct-Batch 闭环：max_rounds >= 2 时走迭代（执行→裁决→修正），否则退化 PAE 开环
+        int maxRounds = plugin.getConfigManager().getReactBatchMaxRounds();
+        // 生命周期钩子：技能执行开始
+        if (ctx.player() != null) {
+            LifecycleHookRegistry.getInstance().fireExecutionStart(new ExecutionEvent(ctx.player().getUniqueId(), taskPlan, maxRounds));
+        }
+        if (maxRounds <= 1) {
+            TaskExecutor taskExecutor = new TaskExecutor(plugin.getSkillManager());
+            taskExecutor.executeTask(taskPlan, context, ctx.history(), message, null, null, ctx.generation()).thenAccept(summary -> {
+                boolean hasNeedInfo = summary.getResults().stream().anyMatch(r -> SkillStatus.NEED_INFO.name().equals(r.status()));
+                if (resume && ctx.player() != null && !hasNeedInfo) {
+                    PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
                 }
+                if (hasNeedInfo && ctx.player() != null) {
+                    notifyModNeedInfo(ctx.player());
+                }
+                outputTaskResult(summary, null, context, message, ctx);
+            }).exceptionally(throwable -> {
+                if (resume && ctx.player() != null) {
+                    PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
+                }
+                ctx.sendError.accept(formatAsyncError(throwable));
+                PluginLoggerUtil.error("AI请求", I18nService.tr("任务执行异常: {}", throwable.getMessage()), throwable);
+                // 异步链中断：释放互斥
+                endRequest(ctx);
+                return null;
             });
+            return;
+        }
+
+        plugin.getBatchReActLoop().execute(taskPlan, context, ctx.history(), message, ctx.player(), null, ctx.generation()).thenAccept(batchResult -> {
+            // 生命周期取消守卫：STOP 后闭环完成也不输出（中断兜底由 endRequest 处理）。
+            // endRequest 必须只在 cancel 分支调——正常终态（DONE/FALLBACK/NEED_INFO）由下游
+            // outputTaskResult/handleNormalAIRequest 内部 saveToHistory 消费收集器后再 endRequest，
+            // 否则提前 endRequest 会误触发中断兜底（收集器未消费→hasContent=true→双写+trace 错位）
+            if (isCancelled(ctx)) {
+                endRequest(ctx);
+                return;
+            }
+            switch (batchResult.terminal()) {
+                case DONE -> {
+                    // 续体恢复终局清槽位（NEED_INFO 已由 executeRound 处理中断）
+                    if (resume && ctx.player() != null) {
+                        PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
+                    }
+                    outputTaskResult(batchResult.summary(), batchResult.verdictReasoning(), context, message, ctx);
+                }
+                case FALLBACK -> {
+                    if (resume && ctx.player() != null) {
+                        PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
+                    }
+                    String enrichedMessage = buildFallbackMessage(message, batchResult);
+                    handleNormalAIRequest(enrichedMessage, ctx, message);
+                }
+                case NEED_INFO -> {
+                    if (ctx.player() != null) {
+                        notifyModNeedInfo(ctx.player());
+                    }
+                    // 非 Mod 玩家：走二次分析把 [NEED_INFO] 转成自然语言询问（与 PAE 开环路径对称）。
+                    // Mod 玩家已收结构化信号，此处二次分析同样生成自然语言（Mod 也走聊天流），不冲突。
+                    outputTaskResult(batchResult.summary(), null, context, message, ctx);
+                }
+            }
+        }).exceptionally(throwable -> {
+            endRequest(ctx);
+            if (resume && ctx.player() != null) {
+                PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
+            }
+            ctx.sendError.accept(formatAsyncError(throwable));
+            PluginLoggerUtil.error("AI请求", I18nService.tr("ReAct 闭环异常: {}", throwable.getMessage()), throwable);
+            return null;
         });
     }
 
     /**
-     * 处理技能意图（单意图）。
+     * 任务结果转述输出（DONE 终态：二次分析 → 历史 → 推荐 → 广播）。
      */
-    private void handleSkillIntent(SkillIntent intent, String message, RequestContext ctx) {
-        PluginLoggerUtil.debug("AI请求", "识别到单意图：{}", intent.getAction());
-        // 单意图路径不解析 {step_} 占位符（仅多步骤 TaskExecutor 解析）；残留说明 LLM 产出了残缺计划，
-        // 参数无法执行，回退普通 AI 引导玩家给出具体值，避免占位符穿透到 skill 报"格式不正确"
-        if (containsStepPlaceholder(intent.getEntities())) {
-            PluginLoggerUtil.warn("AI请求", "单意图 {} 含未解析占位符 {}，回退普通 AI", intent.getAction(), intent.getEntities());
-            SkillResult hint = SkillResult.failure(I18nService.tr("部分参数未能自动解析，请直接说明具体数值"));
-            String enriched = message + "\n[系统提示：" + SkillResultFormatter.toLlmText(hint) + "]";
-            handleNormalAIRequest(enriched, ctx, message);
+    private void outputTaskResult(AnalysisSummary summary, String verdictReasoning, SkillContext context, String message, RequestContext ctx) {
+        // 合并裁决说明而非覆盖——summary.reasoning 已含识别阶段 reasoning（能力缺口说明），
+        // 强制 DONE 的样板文案（"达到最大轮次"等）不得冲掉原始识别说明
+        if (verdictReasoning != null && !verdictReasoning.isEmpty()) {
+            String existing = summary.getReasoning();
+            summary.reasoning((existing != null && !existing.isEmpty()) ? existing + "\n" + verdictReasoning : verdictReasoning);
+        }
+        // 生命周期取消检查：STOP 后不发起二次分析（避免"停止后收到新回复"）
+        if (isCancelled(ctx)) {
+            endRequest(ctx);
             return;
         }
-        SkillContext context = new SkillContext(ctx.player(), intent.getAction(), intent.getEntities());
-        if (ctx.executionSource() != null) {
-            context.withAudit(message, ctx.executionSource());
+        // 玩家已离线：不发起二次分析（避免幻影回复 + "玩家不在线"入库）
+        if (ctx.player() == null || !ctx.player().isOnline()) {
+            endRequest(ctx);
+            return;
         }
-        executeAndReport(context, intent, message, ctx, false);
+        plugin.getLlmOutputCoordinator().outputAnalysisResult(ctx.player(), summary, context, ctx.history(), OutputScenarioEnum.TASK_RESULT, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
+            // 生命周期取消守卫：STOP 后迟到响应不输出、不写历史（中断兜底由 endRequest 处理）
+            if (isCancelled(ctx)) {
+                endRequest(ctx);
+                return;
+            }
+            // 只写成功回复进历史——"玩家不在线"/"LLM 预算熔断"等失败文案不入库（防假历史条目污染上下文）
+            if (!result.isSuccess()) {
+                PluginLoggerUtil.debug("AI请求", "二次分析未成功，跳过历史写入: {}", result.getMessage());
+                endRequest(ctx);
+                return;
+            }
+            // 生命周期钩子：回复完成
+            LifecycleHookRegistry.getInstance().fireResponseComplete(new ResponseEvent(ctx.player().getUniqueId(), OutputScenarioEnum.TASK_RESULT, result.getMessage(), null));
+            // 正常完成：saveToHistory 消费收集器（getAndSerialize），然后 endRequest——收集器此时已空
+            // （hasContent=false），中断兜底不会重复写。endRequest 必须在 saveToHistory 之后，否则兜底误触发双写
+            UUID pid = ctx.player().getUniqueId();
+            validator.saveToHistory(ctx.history(), message, result.getMessage(), pid, null, ctx.source(), RequestTraceCollector.getInstance().getAndSerialize(pid), System.currentTimeMillis() - ctx.requestStartedAt());
+            // 任务正常完成（DONE 转述成功）：清空该玩家跨请求 committed 签名（逻辑任务边界）。
+            // 中断路径不清（保留供续传兜底）；普通对话不清（非任务，不影响上次中断任务的 committed）
+            CommittedActionCache.getInstance().clearOnRequestComplete(pid);
+            triggerSuggestion(ctx, OutputScenarioEnum.TASK_RESULT);
+
+            if (ctx.isBroadcast()) {
+                boolean isChatChannel = (plugin.getResponsePipeline().getChannelForScenario(OutputScenarioEnum.TASK_RESULT) == OutputChannelEnum.CHAT);
+                plugin.getResponsePipeline().broadcast(result.getMessage(), isChatChannel ? ctx.player() : null);
+            }
+            endRequest(ctx);
+        }).exceptionally(throwable -> {
+            Throwable cause = throwable.getCause() != null ? throwable.getCause() : throwable;
+            if (cause instanceof TimeoutException) {
+                // 二次分析超时（LLM future orTimeout 兜底）：此路径 handler 未被通知，
+                // 玩家无任何输出——补错误提示（sendError 带 §c 前缀，不写历史）
+                ctx.sendError.accept(I18nService.tr("AI 分析超时，请重试"));
+            } else {
+                // 其他失败：错误已由 handler 上抛（handleError → pipeline.sendError）过一次，
+                // 这里不再重复 sendError，只记日志（§c "stopped" 静默路径不走 handleError，由
+                // LLMAnalysisService 内部兜底，本分支仅为编程错误兜底）
+                PluginLoggerUtil.error("AI请求", I18nService.tr("二次分析输出失败: {}", throwable.getMessage()), throwable);
+            }
+            // 异步链中断：释放互斥
+            endRequest(ctx);
+            return null;
+        });
     }
 
     /**
-     * 单意图 entities 是否含未解析的 {step_} 占位符（多步骤构造，单意图无法解析）。
+     * 构建 FALLBACK 回退普通 AI 的 enrichedMessage（多步结果聚合 + 裁决说明）。
      */
-    static boolean containsStepPlaceholder(Map<String, String> entities) {
-        if (entities == null) return false;
-        for (String v : entities.values()) {
-            if (v != null && v.contains("{step_")) return true;
+    private String buildFallbackMessage(String message, BatchResult batchResult) {
+        StringBuilder sb = new StringBuilder(message);
+        sb.append("\n[系统提示：").append(SkillResultFormatter.toLlmText(SkillStatus.FAILURE.name(), I18nService.tr("技能执行未满足需求，以下为执行结果供参考"))).append("]");
+        sb.append("\n").append(I18nService.tr("[执行结果]")).append("\n");
+        for (AnalysisSummary.StepResult r : batchResult.summary().getResults()) {
+            sb.append("- ").append(SkillResultFormatter.toLlmText(r.status(), r.message())).append("\n");
         }
-        return false;
+        if (batchResult.verdictReasoning() != null && !batchResult.verdictReasoning().isEmpty()) {
+            // 裁决 reasoning 用 [裁决说明] 标记（[识别说明] 有"能力缺口"语义绑定，裁决说明 ≠ 识别说明）
+            sb.append("\n").append(I18nService.tr("[裁决说明]")).append("\n").append(batchResult.verdictReasoning());
+        }
+        return sb.toString();
     }
 
     /**
-     * 处理待确认续体的恢复动作。CONFIRM/RESPOND 用槽位快照（RESPOND 合并本轮新值）复用执行，
-     * CANCEL 清槽位。终局清理由 {@link #executeAndReport} 处理。
+     * 处理待确认续体的恢复动作。CONFIRM/RESPOND 构建单步 TaskPlan 走统一执行路径，
+     * CANCEL 清槽位。终局清理由 {@link #handleTaskPlan} 的 resume 参数控制。
      */
     private void handlePendingAction(PendingAction pa, String message, RequestContext ctx) {
         UUID pid = ctx.player().getUniqueId();
 
-        // 原子认领（防并发重复消费）；已被认领/过期/取消则提示重试
         PendingResume slot = PendingResumeManager.getInstance().claim(pid);
         if (slot == null) {
             PluginLoggerUtil.debug("续体", "玩家 {} 的待确认续体已被并发认领/过期/取消", ctx.name());
             ctx.sendResponse.accept(I18nService.tr("该操作正在处理或已失效，请重新描述你的需求。"));
+            // 短路路径必须释放互斥（否则该玩家后续请求被永久拒绝）
+            finishRequest(ctx);
             return;
         }
 
         if (pa.getType() == PendingAction.Type.CANCEL) {
-            // claim 已移除槽位，清理暂存 carry
             PendingResumeManager.getInstance().clear(pid);
             PluginLoggerUtil.debug("续体", "玩家 {} 取消待确认操作", ctx.name());
             ctx.sendResponse.accept(I18nService.tr("已取消该操作。"));
+            // 短路路径必须释放互斥（否则该玩家后续请求被永久拒绝）
+            finishRequest(ctx);
             return;
         }
 
@@ -301,64 +501,24 @@ public class AIRequestHandler {
         }
 
         PluginLoggerUtil.debug("续体", "恢复执行：{}.{}（confirmed={}）", slot.getSkillName(), slot.getAction(), confirmed);
-        SkillIntent intent = new SkillIntent(slot.getSkillName(), slot.getAction(), entities, 1.0, message);
-        SkillContext context = new SkillContext(ctx.player(), slot.getAction(), entities).withConfirmed(confirmed).withAudit(message, "pending_resume");
-        executeAndReport(context, intent, message, ctx, true);
+        TaskPlan plan = new TaskPlan(slot.getSkillName() + "." + slot.getAction(), null);
+        plan.addStep(new TaskStep("step_0", slot.getSkillName(), slot.getAction(), entities, List.of()));
+        handleTaskPlan(plan, message, ctx, true, confirmed);
     }
 
     /**
-     * 执行单意图并输出结果（单意图与续体恢复共用）。
-     *
-     * @param resume 是否续体恢复：true 时 SUCCESS/FAILURE 终局清槽位；NEED_INFO 不清（由 executeSkillByIntent 自动刷新）
+     * 向安装了 Mod 的玩家推送结构化 NEED_INFO 信号（skill 请求补充信息）。
+     * 未装 Mod 的玩家不受影响——其 NEED_INFO 体验走 Pipeline 的自然语言回复。
      */
-    private void executeAndReport(SkillContext context, SkillIntent intent, String message, RequestContext ctx, boolean resume) {
-        plugin.getSkillManager().executeSkillByIntent(intent, context).thenCompose(execResult -> {
-            if (execResult.isSuccess()) {
-                PluginLoggerUtil.debug("技能执行", "技能执行成功");
-                return outputSingleSkillResult(execResult, context, message, ctx, intent.getReasoning());
-            }
-            return CompletableFuture.completedFuture(execResult);
-        }).thenAccept(finalResult -> {
-            // 终局（SUCCESS/FAILURE）清槽位；NEED_INFO 不清（由 executeSkillByIntent 自动刷新）
-            if (resume && ctx.player() != null && finalResult.getStatus() != SkillStatus.NEED_INFO) {
-                PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
-            }
-            if (finalResult.isSuccess()) {
-                // 保存历史记录
-                validator.saveToHistory(ctx.history(), message, finalResult.getMessage(), ctx.player() != null ? ctx.player().getUniqueId() : null, null, ctx.source());
-                triggerSuggestion(ctx, OutputScenarioEnum.SKILL_RESULT);
-            } else {
-                PluginLoggerUtil.debug("技能执行", "技能执行失败：{}", finalResult.getMessage());
-                PluginLoggerUtil.debug("技能执行", "已回退到普通 AI 处理");
-                // 将技能结果注入消息上下文，回退到普通 AI 兜底（LLM 据消息引导玩家）
-                String enrichedMessage = message + "\n[系统提示：" + SkillResultFormatter.toLlmText(finalResult) + "]";
-                handleNormalAIRequest(enrichedMessage, ctx, message);
-            }
-        }).exceptionally(throwable -> {
-            if (resume && ctx.player() != null) {
-                PendingResumeManager.getInstance().clear(ctx.player().getUniqueId());
-            }
-            ctx.sendError.accept(formatAsyncError(throwable));
-            PluginLoggerUtil.error("技能执行", I18nService.tr("技能执行异常: {}", throwable.getMessage()), throwable);
-            return null;
-        });
-    }
-
-    /**
-     * 输出单技能执行结果（成功路径：构建摘要 → LLM 二次分析输出 → 公屏广播）。
-     * 供 {@link #executeAndReport} 的单意图与恢复路径复用。
-     *
-     * @param reasoning 意图识别理由原文（可说明能力缺口，无则 null）
-     */
-    private CompletableFuture<SkillResult> outputSingleSkillResult(SkillResult execResult, SkillContext context, String message, RequestContext ctx, String reasoning) {
-        AnalysisSummary summary = new AnalysisSummary().userMessage(message).reasoning(reasoning).addResult(execResult.getStatus().name(), execResult.getMessage()).statistics(1, 0, 0, 0);
-        return plugin.getLlmOutputCoordinator().outputAnalysisResult(ctx.player(), summary, context, ctx.history(), OutputScenarioEnum.SKILL_RESULT, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenApply(result -> {
-            if (ctx.isBroadcast()) {
-                boolean isChatChannel = (plugin.getResponsePipeline().getChannelForScenario(OutputScenarioEnum.SKILL_RESULT) == OutputChannelEnum.CHAT);
-                plugin.getResponsePipeline().broadcast(result.getMessage(), isChatChannel ? ctx.player() : null);
-            }
-            return result;
-        });
+    private void notifyModNeedInfo(Player player) {
+        ModChannelHandler handler = plugin.getModChannelHandler();
+        if (handler == null || plugin.getModConnectionManager() == null || !plugin.getModConnectionManager().isModReady(player.getUniqueId())) {
+            return;
+        }
+        PendingResume pending = PendingResumeManager.getInstance().get(player.getUniqueId());
+        if (pending != null) {
+            handler.sendNeedInfo(player, pending);
+        }
     }
 
     /**
@@ -370,30 +530,63 @@ public class AIRequestHandler {
      *                        技能失败/需确认回退路径传入"未污染的原始消息"，避免把 [STATUS] 系统提示写进历史
      */
     private void handleNormalAIRequest(String message, RequestContext ctx, String originalMessage) {
+        // 生命周期取消检查：STOP 后不再发起新的 LLM 调用
+        if (isCancelled(ctx)) {
+            endRequest(ctx);
+            return;
+        }
+        // 玩家已离线：不发起 LLM 调用（避免幻影回复 + 离线 UUID 写历史）
+        if (ctx.player() == null || !ctx.player().isOnline()) {
+            endRequest(ctx);
+            return;
+        }
+        // 生命周期钩子：回复生成开始
+        LifecycleHookRegistry.getInstance().fireResponseStart(new ResponseEvent(ctx.player().getUniqueId(), ctx.scenario(), null, null));
         PluginLoggerUtil.debug("AI请求", "{} 的历史记录数量：{}", ctx.name(), ctx.history().size());
 
         String historyMessage = (originalMessage != null) ? originalMessage : message;
 
+        // 流式起点：与 LLMOutputCoordinator 路径对齐发 STREAM_START（Mod 玩家主动对话恒流式，
+        // 非 Mod 按全局配置），保证客户端 START/CHUNK/END 配对。缺失会导致客户端 STREAM_END 时
+        // streaming 未置位、整段回复残留在流式缓冲，下一次请求的最终正文位置直接显示旧回复。
+        if (plugin.getResponsePipeline().streamActiveFor(ctx.player(), ctx.scenario())) {
+            plugin.getResponsePipeline().startStream(ctx.player(), plugin.getResponsePipeline().getChannelForScenario(ctx.scenario()), true);
+        }
+
         // RequestContext 仅由玩家流程构建，ctx.player() 非空
-        AIResponseHandler handler = new PlayerResponseHandler(plugin, ctx.player(), ctx.scenario(), ctx.sendResponse);
+        // 持有 PlayerResponseHandler 引用：thenAccept 里取 getReasoning() 持久化思考内容
+        PlayerResponseHandler handler = new PlayerResponseHandler(plugin, ctx.player(), ctx.scenario(), ctx.sendResponse);
 
         // system 保持纯静态（人格 + langDirective）；动态上下文（画像/元数据/时间）由 Provider 统一注入 user 消息
         String systemPrompt = plugin.getConfigManager().getSystemPrompt();
 
-        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(message, ctx.player(), ctx.history(), handler, systemPrompt, true, true, false, CacheCallTypeEnum.NORMAL_CHAT).orTimeout(120, TimeUnit.SECONDS).thenAccept(fullResponse -> {
-            // 错误响应已由 handleError 提示玩家；跳过避免错误串污染对话历史
-            if (LLMResponseUtil.isErrorResponse(fullResponse)) {
+        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(message, ctx.player(), ctx.history(), handler, systemPrompt, true, true, false, CacheCallTypeEnum.NORMAL_CHAT).orTimeout(180, TimeUnit.SECONDS).thenAccept(fullResponse -> {
+            // 生命周期取消守卫：STOP 后迟到响应不输出、不写历史（中断兜底由 endRequest 处理）
+            if (isCancelled(ctx)) {
+                endRequest(ctx);
                 return;
             }
-            validator.saveToHistory(ctx.history(), historyMessage, fullResponse, ctx.player() != null ? ctx.player().getUniqueId() : null, null, ctx.source());
+            // 错误响应已由 handleError 提示玩家；跳过避免错误串污染对话历史
+            if (LLMResponseUtil.isErrorResponse(fullResponse)) {
+                endRequest(ctx);
+                return;
+            }
+            // 生命周期钩子：回复完成
+            LifecycleHookRegistry.getInstance().fireResponseComplete(new ResponseEvent(ctx.player().getUniqueId(), ctx.scenario(), fullResponse, handler.getReasoning()));
+            // 正常完成：saveToHistory 消费收集器（getAndSerialize），然后 endRequest——收集器此时已空
+            // （hasContent=false），中断兜底不会重复写。endRequest 必须在 saveToHistory 之后
+            UUID pid = ctx.player().getUniqueId();
+            validator.saveToHistory(ctx.history(), historyMessage, fullResponse, pid, null, ctx.source(), RequestTraceCollector.getInstance().getAndSerialize(pid), System.currentTimeMillis() - ctx.requestStartedAt());
             triggerSuggestion(ctx, OutputScenarioEnum.NORMAL_CHAT);
-            // 公屏广播（与 handleTaskPlan / outputSingleSkillResult 对称）：
+            // 公屏广播（与 handleTaskPlan 对称）：
             // 触发者的流式状态机已由 sendResponse 回调终结，此处仅给其他玩家补 CHAT 广播
             if (ctx.isBroadcast()) {
                 boolean isChatChannel = (plugin.getResponsePipeline().getChannelForScenario(OutputScenarioEnum.NORMAL_CHAT) == OutputChannelEnum.CHAT);
                 plugin.getResponsePipeline().broadcast(fullResponse, isChatChannel ? ctx.player() : null);
             }
+            endRequest(ctx);
         }).exceptionally(throwable -> {
+            endRequest(ctx);
             PluginLoggerUtil.warn("AI请求", "LLM 请求失败: {}", throwable.getMessage());
             ctx.sendError.accept(I18nService.tr("LLM 请求失败: {}", formatAsyncError(throwable)));
             return null;
@@ -402,7 +595,7 @@ public class AIRequestHandler {
 
     /**
      * 把 {@code .exceptionally} 链路里的异常格式化为玩家友好消息：超时→"AI 响应超时"，
-     * message 为 null/空→兜底提示（避免裸露 "LLM 请求失败: null" 或异常类名）。解包 {@link CompletionException}。
+     * message 为 null/空→兜底提示（避免裸露 "LLM 请求失败: null" 或异常类名）。
      */
     private static String formatAsyncError(Throwable throwable) {
         if (throwable == null) {
@@ -440,9 +633,10 @@ public class AIRequestHandler {
     /**
      * 请求上下文 - 统一玩家和控制台的差异
      */
-    private record RequestContext(String name, Player player, Deque<ConversationManager.Message> history,
-                                  Consumer<String> sendResponse, Consumer<String> sendError,
-                                  OutputScenarioEnum scenario, boolean isBroadcast, ConversationSourceEnum source,
-                                  String executionSource) {
+    private record RequestContext(String name, Player player, String message,
+                                  Deque<ConversationManager.Message> history, Consumer<String> sendResponse,
+                                  Consumer<String> sendError, OutputScenarioEnum scenario, boolean isBroadcast,
+                                  ConversationSourceEnum source, String executionSource, long generation,
+                                  long requestStartedAt) {
     }
 }

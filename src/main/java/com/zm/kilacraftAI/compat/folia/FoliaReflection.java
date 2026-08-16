@@ -1,8 +1,8 @@
 package com.zm.kilacraftAI.compat.folia;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
@@ -164,7 +164,6 @@ class FoliaReflection {
      */
     void invokeEntityRun(org.bukkit.entity.Entity entity, Runnable task) {
         try {
-            // entity.getScheduler()
             Object entityScheduler = mhGetEntityScheduler.invoke(entity);
             // scheduler.run(plugin, consumer, null) — Consumer<ScheduledTask>, retired 传 null
             Consumer<Object> consumer = t -> task.run();

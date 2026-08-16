@@ -1,9 +1,9 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 
@@ -34,7 +34,6 @@ public class PersonalitiesConfigManager {
     // 公共提示词（所有人格共享的基础提示词）
     private String commonPrompt;
 
-    // 配置文件对象
     private FileConfiguration config;
 
     public PersonalitiesConfigManager(KilacraftAI plugin) {
@@ -67,10 +66,9 @@ public class PersonalitiesConfigManager {
                 return;
             }
 
-            // 关键修复：每次重新从文件加载，避免 Bukkit 缓存导致重载不生效
+            // 每次重新从文件加载，避免 Bukkit 缓存导致重载不生效
             config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(personalitiesFile);
 
-            // 获取所有配置节
             ConfigurationSection section = config.getConfigurationSection("");
             if (section == null || section.getKeys(false).isEmpty()) {
                 PluginLoggerUtil.warn("人格配置", "人格配置文件为空");

@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
@@ -50,7 +51,9 @@ public final class KnowledgeCommand {
     }
 
     private static void handleReload(KilacraftAI plugin, CommandSender sender, LanguageManager lm) {
-        String senderName = sender instanceof Player p ? p.getName() : "Console";
+        // Mod 面板命令通道经 playerOf 解包，避免审计日志记成 Console
+        Player senderPlayer = ModCommandSender.playerOf(sender);
+        String senderName = senderPlayer != null ? senderPlayer.getName() : "Console";
         try {
             plugin.getKnowledgeBase().reload();
             plugin.getKnowledgeRetriever().buildChunkCache();

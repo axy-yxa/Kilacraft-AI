@@ -21,6 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 跨玩家上下线订阅服务：玩家可订阅其他玩家的上线/下线通知。
+ * <p>
+ * 订阅内存态、不持久化；订阅者下线自动清空，单玩家上限 5 个。
  *
  * @author Zm_Mmm
  * @since 2026-07-21
@@ -204,7 +206,7 @@ public final class PlayerWatchService implements Listener {
             SkillContext ctx = new SkillContext(subscriber, "notify", java.util.Map.of());
             String eventDesc = I18nService.tr("{} 已{}{}", targetName, "JOIN".equals(occurredEvent) ? I18nService.tr("上线") : I18nService.tr("下线"), (s.note() != null && !s.note.isBlank()) ? I18nService.tr("（备注：{}）", s.note()) : "");
             AnalysisSummary summary = new AnalysisSummary().userMessage(I18nService.tr("你订阅的玩家状态有变化")).injectEventTrigger(eventDesc);
-            plugin.getLlmOutputCoordinator().outputAnalysisResult(subscriber, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.SKILL_RESULT, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
+            plugin.getLlmOutputCoordinator().outputAnalysisResult(subscriber, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.NOTIFICATION, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
                 // 触发后把订阅备注（后续动作意图）展示为可执行操作点击项
                 if (subscriber.isOnline() && plugin.getTriggerActionPresenter() != null) {
                     String triggerDesc = "JOIN".equals(occurredEvent) ? I18nService.tr("你订阅的玩家 {} 已上线", targetName) : I18nService.tr("你订阅的玩家 {} 已下线", targetName);

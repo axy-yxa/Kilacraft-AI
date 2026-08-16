@@ -15,18 +15,30 @@
 
 ---
 
+## ✨ v3.0.0 Highlights
+
+- **Self-checking answer quality**: after executing a task the AI checks its results — wrong answers trigger automatic retries with new parameters/plans, operations never run twice, interrupted tasks resume in the next chat
+- **Visual conversation panel (client mod)**: an optional DeepSeek-style chat UI where the AI's reasoning, skill executions and verdicts are fully visible → [Kilacraft-UI repository](https://gitee.com/zm_mmm/kilacraft-ui)
+- **Execution trace persistence**: every reply's reasoning chain, skill executions and verdict conclusions are stored — replay "what the AI actually did" anytime
+
+> Full version history: [Changelog](./doc/en/Changelog.md).
+
+---
+
 ## Features
 
 **Core**
 
 | | Feature | Description |
 |:---:|:---|:---|
-| 🤖 | AI Engine | LLM intent recognition · Multi-step task planning & execution · 5 output carriers · Streaming output · Public broadcast |
-| 🔍 | Bukkit API | 72 read-only APIs · YAML data-driven · Multi-step data passing · Fine-grained permissions |
+| 🤖 | AI Engine | LLM intent recognition · Multi-step task planning & execution · Self-checking answer quality · 5 output carriers · Streaming output · Public broadcast |
+| 🖥️ | Visual Panel | Client mod (separate repo) · Chat bubbles · Reasoning/execution visualization · Command palette · Conversation sharing as books |
+| 🔍 | Bukkit API | 71 read-only APIs (5 skills) · Multi-step data passing · Fine-grained permissions |
+| 🌐 | Web Access | Web search (9 providers) · Web fetch (SSRF triple protection) · Real-time info beyond training data |
 | 💰 | Economy | GlobalMarketPlus integration · Natural language balance/price queries · AI-powered trading (sell/buy/transfer/auction) |
 | 🎮 | CMI Integration | Teleport (home/warp/TPA) · Enhanced player info (playtime/AFK/vanish/online list) |
-| 📊 | Vanilla Stats | 80+ statistics query · Knowledge base driven retrieval · Distance/time auto-conversion |
-| 🔧 | Command Execution | Execute commands as player · Inherits permissions · Config toggle + permission node |
+| 📊 | Vanilla Stats | 82 statistics query · Internal enum registry · Distance/time auto-conversion |
+| 🔧 | Command Execution | Execute commands as player · Inherits permissions · Command knowledge base + per-player permission filtering |
 | 🎨 | Sound & Particles | AI-triggered sounds/particles · Only caller perceives · YAML-driven config |
 
 **Intelligence**
@@ -35,22 +47,25 @@
 |:---:|:---|:---|
 | 🧠 | Player Profile | 8-dimension behavioral analysis · Incremental updates · Historical snapshots · Dynamic prompt injection |
 | 🕸️ | Social Relations | Private message/TPA/skill interaction tracking · Diminishing incremental strength · Friend milestone cross-promotion |
-| 👋 | Smart Greetings | Personalized login greetings · Three-category aggregation (own events/friend dynamics/session highlights) |
+| 👋 | Smart Greetings | Personalized login greetings · Three-category aggregation (own events/friend dynamics/session highlights) · New version reminder |
 | 🎭 | Personalization | Multi-personality system · RAG knowledge enhancement (HanLP + BM25 + Embedding) · Custom dictionary |
-| 🔔 | AFK Tasks | 20 types (19 event listeners + custom polling) · Natural language creation · Notification/callback dual mode |
+| 🛰️ | Live State Awareness | AI senses your position/health/equipment/world/weather automatically — no need to repeat yourself |
+| 🔔 | Player Watch | Condition watch + 11 event types · Cross-player online/offline subscription · Notification only, no auto-actions |
+| 💡 | Chat Suggestions | Clickable follow-up questions after replies · Generated from multi-turn history + available skills |
 | 🏥 | Server Admin | Spark + AI diagnostics · Player behavior analysis · Audit logs · Discord/DingTalk alerts |
 
 **Infrastructure**
 
 | | Feature | Description |
 |:---:|:---|:---|
-| 💾 | Data Persistence | Conversations/profiles/social/events/audit persisted · H2 zero-config / MySQL hot-swap |
+| 💾 | Data Persistence | Conversations/profiles/social/events/audit persisted · Execution trace replay · H2 zero-config / MySQL hot-swap |
 | 🔌 | SPI Extension | Third-party Skill registration · Plugin command mode · Global Skill registry |
-| 🛡️ | Security | Non-cooperative value scanning · Cross-player ops blocked · Skill permission pre-filter |
+| 🛡️ | Security | Non-cooperative value scanning · Cross-player ops blocked · Skill permission pre-filter · WebFetch SSRF triple protection |
+| 📈 | Usage Governance | `/kila usage` stats · `/kila cache` cache-hit rate · LLM budget circuit breaker |
 
 ## Quick Start
 
-**1.** Download [Kilacraft-AI-2.0.2.jar](https://github.com/axy-yxa/Kilacraft-AI/releases) and place it in `plugins/`
+**1.** Download [Kilacraft-AI-3.0.0.jar](https://github.com/axy-yxa/Kilacraft-AI/releases) and place it in `plugins/`
 
 **2.** Edit `plugins/Kilacraft-AI/llm.yml` with your API key:
 
@@ -58,7 +73,7 @@
 llm:
   api_url: "https://api.deepseek.com/v1/chat/completions"
   api_key: "your-api-key"
-  model: "deepseek-chat"
+  model: "deepseek-v4-flash"
 ```
 
 **3.** Restart the server, then test with `/ai Hello`
@@ -71,16 +86,16 @@ llm:
 Player: How much is diamond?
   AI: Diamond current price: $100.00/item (15 in stock)
 
-Player: Check diamond price, see if I can afford 10
-  AI: Diamond: $80.00/item, Balance: $12,580 → 10 costs $800, sufficient funds!
+Player: Check today's plugin updates and recommend some fun mods
+  AI: (after web search) Here's what came out today...
 
-Player: Watch for Steve to come online
-  AI: Monitoring task created.
+Player: Notify me when Steve comes online
+  AI: Sure, I'll let you know when Steve comes online.
   🔔 Steve is online!
 
-Player: Alert me when my health drops below 5
-  AI: Monitoring task created.
-  🔔 Your health has dropped to 4.0!
+Player: Remind me when my iron ingots reach 64
+  AI: Sure, I'll keep an eye on your iron ingots.
+  🔔 You now have 64 iron ingots!
 ```
 
 ## Compatibility
@@ -91,6 +106,7 @@ Player: Alert me when my health drops below 5
 | 1.17 - 1.19 | 17+ | All major cores | ✅ |
 | 1.20 - 1.21+ | 21+ | All major cores | ✅ |
 
+> **Client mod** (optional): currently supports 1.21.11 (development-verified); the official support matrix ships with the mod release — see the [Kilacraft-UI repository](https://gitee.com/zm_mmm/kilacraft-ui). Players without the mod get the exact native experience.
 > Optional dependencies: MythicMobs 5.12+ (NPC placeholders) · GlobalMarketPlus 1.3.8+ (economy) · CMI (teleport/query) · Spark (performance analysis, Paper 1.21+ etc. have it built-in) · Vault (multi-currency)
 > Features auto-disable when plugins are missing — core chat remains unaffected.
 
@@ -98,13 +114,16 @@ Player: Alert me when my health drops below 5
 
 | Category | Capabilities | Dependency |
 |:---:|:---|:---:|
-| **Bukkit API** | 72 read-only interfaces: player inventory/status/info, world info, server info, environment awareness | None |
-| **Vanilla Stats** | 80+ vanilla cumulative stat queries, knowledge base driven retrieval, auto unit conversion | None |
+| **Bukkit API** | 71 read-only interfaces, split into 5 skills: player info/status/inventory, world info, server info | None |
+| **Vanilla Stats** | 82 vanilla cumulative stat queries, internal enum registry, auto unit conversion | None |
 | **Global Market** | Search/list/collect/buy-order/delist/transfer/auction/bulk-sell/bulk-buy (9 operations) | GlobalMarketPlus |
-| **CMI Integration** | 5 queries (home/warp/player info/online/AFK) + 3 teleports | CMI |
-| **AFK Tasks** | 19 event listeners + custom polling, natural language creation | None |
+| **CMI Integration** | 5 queries (home/warp/player info/kits/online list) + 3 teleports | CMI |
+| **Web Search** | Real-time search (9 providers, auto-routed by server language, up to 5 sub-searches) | Provider API Key |
+| **Web Fetch** | Fetch a URL's content and answer questions, zero config, SSRF triple protection | None |
+| **Player Watch** | Condition watch + 11 event types, natural language creation, notification only | None |
+| **Online Subscription** | Subscribe to friends' online/offline notifications (5 per player) | None |
 | **Utility** | Timed delay, proactive notification, server-wide broadcast | None |
-| **Command Execution** | Execute commands as player, inherits permissions (disabled by default) | None |
+| **Command Execution** | Execute commands as player, inherits permissions, command knowledge base (default: all players) | None |
 | **Sound & Particles** | AI-triggered sounds/particles, only caller perceives | None |
 | **Server Admin** | Health monitoring, player analysis, audit logs | Spark (optional) |
 
@@ -118,7 +137,8 @@ Player: Alert me when my health drops below 5
 | `/kila reload` | `kilacraft.reload` | Reload config and language files |
 | `/kila knowledge reload` | `kilacraft.knowledge` | Reload knowledge base |
 | `/kila personalities reload` | `kilacraft.personalities` | Reload personality config |
-| `/kila afk [cancel]` | `kilacraft.afk` | View/cancel AFK tasks |
+| `/kila suggestion [on\|off\|status]` | None | Toggle/view chat suggestions (default on) |
+| `/kila share [rounds]` | `kilacraft.share` | Share recent conversation as a written book (default: last round) |
 | `/kila tasks` | `kilacraft.tasks` | View scheduled task status (default OP) |
 | `/kila usage [player\|all] [1d/3d/7d/30d]` | `kilacraft.query.self` / `kilacraft.usage.other` | AI usage stats (turns / skill calls / top skills) |
 | `/kila history [player] [page] [-f]` | `kilacraft.query.self` / `kilacraft.history.other` | Conversation history (-f: full, no truncation) |
@@ -126,6 +146,7 @@ Player: Alert me when my health drops below 5
 | `/kila skills [page]` | None | List available skills |
 | `/kila run <skill> <prompt>` | Per-skill | Force-execute a skill, skipping intent recognition (player only) |
 | `/kila doctor` | `kilacraft.admin.info` | 17-item config self-diagnostic |
+| `/kila cache [reset]` | `kilacraft.admin.cache` | View LLM cache-hit rate stats (default OP) |
 | `/kila about` | `kilacraft.admin.info` | Version & update check |
 | `/kila profile start [seconds]` | `kilacraft.admin.health` | Start manual profiling (30-120s) |
 | `/kila profile status` | `kilacraft.admin.health` | View profiling status |
@@ -137,20 +158,24 @@ Player: Alert me when my health drops below 5
 
 | Document | Description |
 |---|---|
-| [Server Owner Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/Server-Owner-Guide) | Complete setup & troubleshooting |
-| [Admin Features Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/Server-Owner-Guide#server-health-monitoring) | Health monitoring / Player analysis / Audit logs |
-| [Changelog](https://github.com/axy-yxa/Kilacraft-AI/wiki/Changelog) | Version history |
-| [Bukkit API Reference](https://github.com/axy-yxa/Kilacraft-AI/wiki/Bukkit-API-Reference) | 72 API details |
-| [AFK Task Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/AFK-Task-System-Guide) | AFK task system architecture |
-| [Personality Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/Personality-System-Guide) | AI persona management |
-| [Knowledge Base Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/Knowledge-Base-Guide) | RAG knowledge base config |
-| [Skill SPI Doc](https://github.com/axy-yxa/Kilacraft-AI/wiki/Skill-SPI-Integration-Guide) | Third-party Skill development |
+| [Document Index](./doc/en/Document%20Index.md) | Quick entry to all documentation |
+| [Server Owner Guide](./doc/en/Server%20Owner%20Guide.md) | Feature overview & quick start |
+| [Admin Features Guide](./doc/en/Admin%20Features%20Guide.md) | Health monitoring / Player analysis / Audit logs |
+| [Changelog](./doc/en/Changelog.md) | Version history |
+| [Built-in Skills and Events Capability List](./doc/en/Built-in%20Skills%20and%20Events%20Capability%20List.md) | 20 skills + 11 event types + 71 API field references |
+| [Database and Persistence Guide](./doc/en/Database%20and%20Persistence%20Configuration%20Guide.md) | H2/MySQL and data persistence |
+| [Lifecycle and Hooks Technical Documentation](./doc/en/Lifecycle%20and%20Hooks%20Technical%20Documentation.md) | Request lifecycle & three-layer hooks (third-party developers) |
+| [Personality Guide](./doc/en/Personality%20System%20Guide.md) | AI persona management |
+| [Knowledge Base Guide](./doc/en/Knowledge%20Base%20Guide.md) | RAG knowledge base config |
+| [Skill SPI Doc](./doc/en/Skill%20SPI%20Integration%20Guide.md) | Third-party Skill development |
 | [Skill Global Registry](https://axy-yxa.github.io/Kilacraft-AI/skill-registry.html) | Real-time Skill usage stats & security review |
 
 ## Developers
 
+- **Client mod repository**: [Kilacraft-UI](https://gitee.com/zm_mmm/kilacraft-ui) — the Fabric client mod (visual conversation panel), communicating with the server via the Plugin Channel protocol
 - **Building** requires JDK 21+ (MythicMobs 5.12+ dependency), output JAR runs on Java 17+
-- Third-party plugins can register custom Skills via **Skill SPI** → [Integration Guide](https://github.com/axy-yxa/Kilacraft-AI/wiki/Skill-SPI-Integration-Guide)
+- Third-party plugins can register custom Skills via **Skill SPI** → [Integration Guide](./doc/en/Skill%20SPI%20Integration%20Guide.md)
+- The repo ships [AGENTS.md](./AGENTS.md) and CLAUDE.md development conventions — ready to use when developing with AI coding tools
 - Contributions welcome via [Issues](https://github.com/axy-yxa/Kilacraft-AI/issues) / Pull Requests
 
 ## Submit Skill for Review

@@ -24,7 +24,7 @@ public class SchemaManager {
     /**
      * 当前代码期望的 Schema 版本号
      */
-    private static final int CURRENT_VERSION = 2;
+    private static final int CURRENT_VERSION = 3;
 
     private final DatabaseProvider provider;
     private final String tablePrefix;
@@ -93,6 +93,7 @@ public class SchemaManager {
         switch (version) {
             case 1 -> migrateV1(conn);
             case 2 -> migrateV2(conn);
+            case 3 -> migrateV3(conn);
             default -> PluginLoggerUtil.warn("数据库", "未知的 Schema 版本: {}", version);
         }
     }
@@ -129,37 +130,31 @@ public class SchemaManager {
     private void migrateV1(Connection conn) throws SQLException {
         try (Statement stmt = conn.createStatement()) {
 
-            // ── 玩家画像表 ──────────────────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "player_profile (" + "uuid VARCHAR(36) PRIMARY KEY COMMENT '玩家UUID 主键 / Player UUID primary key'," + "name VARCHAR(16) COMMENT '玩家名称 / Player name'," + "first_login BIGINT NOT NULL DEFAULT 0 COMMENT '首次登录时间戳ms / First login timestamp ms'," + "last_login BIGINT NOT NULL DEFAULT 0 COMMENT '最近登录时间戳ms / Last login timestamp ms'," + "last_logout BIGINT NOT NULL DEFAULT 0 COMMENT '最近登出时间戳ms / Last logout timestamp ms'," + "login_count INT NOT NULL DEFAULT 0 COMMENT '累计登录次数 / Total login count'," + "total_playtime_ms BIGINT NOT NULL DEFAULT 0 COMMENT '累计在线时长ms / Total playtime ms'," + "last_world VARCHAR(64) DEFAULT '' COMMENT '最近登出所在世界 / Last world on logout'," + "last_x DOUBLE DEFAULT 0 COMMENT '最近登出X坐标 / Last X coordinate on logout'," + "last_y DOUBLE DEFAULT 0 COMMENT '最近登出Y坐标 / Last Y coordinate on logout'," + "last_z DOUBLE DEFAULT 0 COMMENT '最近登出Z坐标 / Last Z coordinate on logout'," + "last_greeting_time BIGINT NOT NULL DEFAULT 0 COMMENT '最近AI问候时间戳ms / Last greeting timestamp ms'," + "profile_data TEXT COMMENT 'LLM画像分析JSON / LLM profile analysis JSON'," + "profile_analyzed_at BIGINT NOT NULL DEFAULT 0 COMMENT '最近分析完成时间戳ms / Last analysis completion timestamp ms'," + "updated_at BIGINT NOT NULL DEFAULT 0 COMMENT '最后更新时间戳ms / Last update timestamp ms'" + ")");
 
-            // ── 对话历史表 ──────────────────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "conversation (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID / Player UUID'," + "role VARCHAR(16) NOT NULL COMMENT '消息角色 user/assistant/system / Message role'," + "content TEXT NOT NULL COMMENT '消息内容 / Message content'," + "personality VARCHAR(32) NOT NULL DEFAULT '' COMMENT '人格标识（普通AI为空） / Personality ID (empty for default AI)'," + "source VARCHAR(16) NOT NULL DEFAULT 'chat' COMMENT '消息来源 chat/command/plugin等 / Message source'," + "created_at BIGINT NOT NULL COMMENT '消息创建时间戳ms / Message creation timestamp ms'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID（群组服区分） / Server ID (for network)'" + ")");
 
             createIndex(conn, "idx_conv_player_pers_time", "conversation", "player_uuid, personality, created_at DESC");
             createIndex(conn, "idx_conv_player_src_time", "conversation", "player_uuid, source, created_at DESC");
             createIndex(conn, "idx_conv_created_at", "conversation", "created_at");
 
-            // ── 服务器事件表 ────────────────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "server_event (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "event_type VARCHAR(32) NOT NULL COMMENT '事件类型 join/quit/death等 / Event type'," + "player_uuid VARCHAR(36) COMMENT '触发玩家UUID / Triggering player UUID'," + "target_uuid VARCHAR(36) COMMENT '目标玩家UUID（可选） / Target player UUID (optional)'," + "data TEXT COMMENT '事件附加数据JSON / Event metadata JSON'," + "created_at BIGINT NOT NULL COMMENT '事件时间戳ms / Event timestamp ms'," + "server_id VARCHAR(64) DEFAULT '' COMMENT '服务器ID / Server ID'" + ")");
 
             createIndex(conn, "idx_event_type", "server_event", "event_type");
             createIndex(conn, "idx_event_player", "server_event", "player_uuid");
             createIndex(conn, "idx_event_created", "server_event", "created_at");
 
-            // ── 社交关系表 ──────────────────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "social_relation (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID（关系持有方） / Player UUID (owner)'," + "target_uuid VARCHAR(36) NOT NULL COMMENT '目标UUID（关系对象） / Target UUID'," + "relation_type VARCHAR(32) NOT NULL COMMENT '关系类型 friend/frequent_chat等 / Relation type'," + "interaction_count INT NOT NULL DEFAULT 0 COMMENT '交互次数 / Interaction count'," + "last_interaction BIGINT NOT NULL DEFAULT 0 COMMENT '最近交互时间戳ms / Last interaction timestamp ms'," + "strength DOUBLE NOT NULL DEFAULT 0.0 COMMENT '关系强度（每日衰减） / Relation strength (daily decay)'," + "updated_at BIGINT NOT NULL DEFAULT 0 COMMENT '最后更新时间戳ms / Last update timestamp ms'," + "UNIQUE (player_uuid, target_uuid)" + ")");
 
             createIndex(conn, "idx_social_player", "social_relation", "player_uuid");
             createIndex(conn, "idx_social_target", "social_relation", "target_uuid");
 
-            // ── 技能执行审计表 ──────────────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "skill_log (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '触发玩家UUID / Triggering player UUID'," + "skill_name VARCHAR(32) NOT NULL COMMENT '技能名称 / Skill name'," + "action VARCHAR(64) NOT NULL DEFAULT '' COMMENT '执行动作 / Executed action'," + "entities TEXT COMMENT '涉及实体JSON / Involved entities JSON'," + "success BOOLEAN NOT NULL COMMENT '是否成功 / Success flag'," + "result_message TEXT COMMENT '执行结果消息 / Result message'," + "trigger_message TEXT COMMENT '触发原文 / Trigger original message'," + "execution_ms BIGINT COMMENT '执行耗时ms / Execution time ms'," + "source VARCHAR(16) NOT NULL DEFAULT 'agent' COMMENT '触发源 agent/manual / Source agent/manual'," + "created_at BIGINT NOT NULL COMMENT '创建时间戳ms / Creation timestamp ms'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID / Server ID'" + ")");
 
             createIndex(conn, "idx_skill_player_time", "skill_log", "player_uuid, created_at DESC");
             createIndex(conn, "idx_skill_name_time", "skill_log", "skill_name, created_at DESC");
             createIndex(conn, "idx_skill_created", "skill_log", "created_at");
 
-            // ── 水位标记表（分布式定时任务用） ──────────────────────────────
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "watermark (" + "name VARCHAR(64) PRIMARY KEY COMMENT '水位名称（如 decay_date, extract_time）'," + "`value` VARCHAR(128) NOT NULL COMMENT '水位值（日期字符串或时间戳）'" + ")");
         }
 
@@ -177,12 +172,103 @@ public class SchemaManager {
         createIndex(conn, "idx_event_server", "server_event", "server_id");
         createIndex(conn, "idx_skill_server", "skill_log", "server_id");
 
-        // ── 画像快照表（增量分析版本追踪） ──────────────────────────
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "profile_snapshot (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID / Player UUID'," + "snapshot_data TEXT NOT NULL COMMENT '画像快照JSON / Profile snapshot JSON'," + "message_count INT NOT NULL DEFAULT 0 COMMENT '本次分析消息数 / Messages analyzed'," + "window_start BIGINT NOT NULL DEFAULT 0 COMMENT '分析窗口起始时间ms / Window start ms'," + "window_end BIGINT NOT NULL DEFAULT 0 COMMENT '分析窗口截止时间ms / Window end ms'," + "version INT NOT NULL DEFAULT 1 COMMENT '画像版本号 / Profile version'," + "analyzed_at BIGINT NOT NULL COMMENT '分析时间戳ms / Analysis timestamp ms'" + ")");
         }
         createIndex(conn, "idx_snapshot_player_time", "profile_snapshot", "player_uuid, analyzed_at DESC");
 
         PluginLoggerUtil.info("数据库", "Schema v2 群组服索引已创建（3个 server_id 索引）+ 画像快照表");
+    }
+
+    /**
+     * 版本 3：conversation 表加 trace 列（执行轨迹持久化）+ skill_log 加 round 列
+     *
+     * <p>trace 存对话级执行轨迹 JSON（各阶段 reasoning + 技能执行 + 裁决，TEXT 可空），
+     * 终态一次性写入（正常完成或中断）。幂等：先查 INFORMATION_SCHEMA 判断列是否存在，
+     * 已存在则跳过（与 createIndex 的 MySQL 判存在模式一致，H2/MySQL 双兼容）。
+     * 对已有数据无影响（默认 NULL）。</p>
+     */
+    private void migrateV3(Connection conn) throws SQLException {
+        // 双库兼容的幂等加列：先查 INFORMATION_SCHEMA 判断列是否存在
+        String tableName = tablePrefix + "conversation";
+        boolean columnExists;
+        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'TRACE'")) {
+                ps.setString(1, tableName.toUpperCase());
+                try (ResultSet rs = ps.executeQuery()) {
+                    columnExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        } else {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'trace'")) {
+                ps.setString(1, tableName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    columnExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        }
+
+        if (!columnExists) {
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN trace TEXT COMMENT '执行轨迹 JSON（各阶段 reasoning + 技能执行 + 裁决），终态一次性写入 / Execution trace JSON'");
+            }
+            PluginLoggerUtil.info("数据库", "Schema v3 conversation 表已加 trace 列");
+        } else {
+            PluginLoggerUtil.info("数据库", "Schema v3 trace 列已存在，跳过");
+        }
+
+        // conversation 加 elapsed_ms 列（assistant 回复端到端耗时 ms，user 为 0；历史回看耗时标注）
+        boolean elapsedExists;
+        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'ELAPSED_MS'")) {
+                ps.setString(1, tableName.toUpperCase());
+                try (ResultSet rs = ps.executeQuery()) {
+                    elapsedExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        } else {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'elapsed_ms'")) {
+                ps.setString(1, tableName);
+                try (ResultSet rs = ps.executeQuery()) {
+                    elapsedExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        }
+        if (!elapsedExists) {
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN elapsed_ms BIGINT NOT NULL DEFAULT 0 COMMENT '回复端到端耗时 ms user=0 / Response elapsed ms'");
+            }
+            PluginLoggerUtil.info("数据库", "Schema v3 conversation 表已加 elapsed_ms 列");
+        } else {
+            PluginLoggerUtil.info("数据库", "Schema v3 elapsed_ms 列已存在，跳过");
+        }
+
+        // skill_log 加 round 列（循环执行的轮数，1 起算：1=单轮，2+=裁决循环修正轮；幂等加列）
+        String skillLogTable = tablePrefix + "skill_log";
+        boolean roundExists;
+        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'ROUND'")) {
+                ps.setString(1, skillLogTable.toUpperCase());
+                try (ResultSet rs = ps.executeQuery()) {
+                    roundExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        } else {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'round'")) {
+                ps.setString(1, skillLogTable);
+                try (ResultSet rs = ps.executeQuery()) {
+                    roundExists = rs.next() && rs.getInt(1) > 0;
+                }
+            }
+        }
+
+        if (!roundExists) {
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("ALTER TABLE " + skillLogTable + " ADD COLUMN round INT NOT NULL DEFAULT 1 COMMENT '循环轮数 1起算 1=单轮 2+=修正轮 / Round number 1=first 2+=retry'");
+            }
+            PluginLoggerUtil.info("数据库", "Schema v3 skill_log 表已加 round 列");
+        } else {
+            PluginLoggerUtil.info("数据库", "Schema v3 round 列已存在，跳过");
+        }
     }
 }

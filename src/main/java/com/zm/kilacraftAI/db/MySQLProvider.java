@@ -2,10 +2,10 @@ package com.zm.kilacraftAI.db;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import com.zm.kilacraftAI.db.model.DatabaseConfig;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.common.enums.DatabaseTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.db.model.DatabaseConfig;
+import com.zm.kilacraftAI.i18n.I18nService;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -35,7 +35,6 @@ public class MySQLProvider implements DatabaseProvider {
         hc.setPassword(config.getMysqlPassword());
         hc.setPoolName("KilacraftAI-MySQL");
 
-        // 自适应连接池大小
         int cpu = Runtime.getRuntime().availableProcessors();
         int maxPool = config.getMaximumPoolSize() > 0 ? config.getMaximumPoolSize() : Math.min(Math.max(4, cpu * 2), 20);
         int minIdle = config.getMinimumIdle() > 0 ? config.getMinimumIdle() : Math.max(2, cpu / 2);
@@ -46,7 +45,6 @@ public class MySQLProvider implements DatabaseProvider {
         hc.setIdleTimeout(config.getIdleTimeout());
         hc.setMaxLifetime(config.getMaxLifetime());
 
-        // MySQL 优化配置
         hc.addDataSourceProperty("cachePrepStmts", "true");
         hc.addDataSourceProperty("prepStmtCacheSize", "250");
         hc.addDataSourceProperty("prepStmtCacheSqlLimit", "2048");

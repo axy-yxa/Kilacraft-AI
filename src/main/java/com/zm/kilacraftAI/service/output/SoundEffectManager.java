@@ -1,18 +1,18 @@
 package com.zm.kilacraftAI.service.output;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.compat.folia.FoliaCompat;
-import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.config.OutputConfigManager;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.compat.folia.FoliaCompat;
+import com.zm.kilacraftAI.config.OutputConfigManager;
+import com.zm.kilacraftAI.i18n.I18nService;
 import lombok.Getter;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
 /**
  * AI 回复音效管理器
- * 在 AI 开始回复时播放提示音效
- * 音效与输出内容同步播放，仅触发玩家听到
+ * <p>
+ * 在 AI 开始回复时播放提示音效，与输出内容同步，仅触发玩家听到。
  *
  * @author Zm_Mmm
  * @since 2026-04-17
@@ -58,7 +58,6 @@ public class SoundEffectManager {
         this.volume = outputConfig.getSoundVolume();
         this.pitch = outputConfig.getSoundPitch();
 
-        // 限制范围
         this.volume = Math.max(0.0f, Math.min(1.0f, this.volume));
         this.pitch = Math.max(0.5f, Math.min(2.0f, this.pitch));
     }
@@ -76,7 +75,6 @@ public class SoundEffectManager {
             return;
         }
 
-        // 线程安全：切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
             playSoundSync(player);
         } else {

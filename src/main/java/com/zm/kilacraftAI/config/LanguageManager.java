@@ -11,11 +11,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 语言配置管理器
- * 负责加载和管理 language.yml 中的所有系统提示文本
+ * <p>负责加载和管理 language.yml 中的所有系统提示文本。
  *
  * @author Zm_Mmm
  * @since 2026-03-29
@@ -50,6 +52,13 @@ public class LanguageManager {
     private String helpUsage;
     @Getter
     private String helpHistory;
+    @Getter
+    private String helpShare;
+
+    /**
+     * 配置面板白名单项描述（config.descriptions.<key>，空串=未配置）
+     */
+    private final Map<String, String> configDescriptions = new HashMap<>();
     @Getter
     private String helpMemory;
     @Getter
@@ -286,6 +295,8 @@ public class LanguageManager {
     @Getter
     private String commandAboutNoPermission;
     @Getter
+    private String commandShareNoPermission;
+    @Getter
     private String commandAboutTitle;
     @Getter
     private String commandAboutCurrent;
@@ -353,6 +364,20 @@ public class LanguageManager {
     private String commandUsagePlayerNotFound;
     @Getter
     private String commandHistoryNotInit;
+    @Getter
+    private String commandShareDisabled;
+    @Getter
+    private String commandShareSuccess;
+    @Getter
+    private String commandShareBackpackFull;
+    @Getter
+    private String commandShareTooLong;
+    @Getter
+    private String commandShareFailed;
+    @Getter
+    private String commandShareNoHistory;
+    @Getter
+    private String commandShareUsage;
     @Getter
     private String commandHistoryPlayerNotFound;
     @Getter
@@ -502,8 +527,8 @@ public class LanguageManager {
     }
 
     /**
-     * 测试专用构造器：跳过插件文件加载，直接使用给定配置。传入空 YamlConfiguration 时，
-     * 各 getter 回退到 getString 的内置默认值（中文），便于单测构造文案实例而不依赖磁盘 yml。
+     * 使用给定配置构造：跳过插件文件加载，直接加载传入的 YamlConfiguration。
+     * 传入空配置时，各 getter 回退到 getString 的内置默认值（中文）。
      */
     public LanguageManager(FileConfiguration config) {
         this.plugin = null;
@@ -559,6 +584,7 @@ public class LanguageManager {
         this.helpTasks = config.getString("help.tasks", " §b/kila tasks §8- §f查看定时任务状态");
         this.helpCache = config.getString("help.cache", " §b/kila cache §7[页码] §8- §f查看大模型缓存统计");
         this.helpCacheReset = config.getString("help.cache-reset", " §b/kila cache reset §8- §f重置缓存统计");
+        this.helpShare = config.getString("help.share", " §b/kila share §7<轮数> §8- §f分享最近 N 轮对话为成书");
 
         // 权限相关消息
         this.permissionReload = config.getString("permissions.reload", "§c你没有权限重载配置！");
@@ -693,6 +719,7 @@ public class LanguageManager {
         this.commandDoctorSearchOn = config.getString("commands.doctor-search-on", "启用（{provider}）");
         this.commandDoctorSearchNoProvider = config.getString("commands.doctor-search-no-provider", "启用，但未配置任何搜索供应商");
         this.commandAboutNoPermission = config.getString("commands.about-no-permission", "§c你没有权限使用此命令。");
+        this.commandShareNoPermission = config.getString("commands.share-no-permission", "§c你没有权限分享对话。");
         this.commandAboutTitle = config.getString("commands.about-title", "§6[Kilacraft-AI] §f版本信息");
         this.commandAboutCurrent = config.getString("commands.about-current", "§7当前版本：§fv{ver}");
         this.commandAboutChecking = config.getString("commands.about-checking", "§7正在检查更新...");
@@ -727,6 +754,13 @@ public class LanguageManager {
         this.commandUsagePlayerLine = config.getString("commands.usage-player-line", "§f  {name} §a{count} 次");
         this.commandUsagePlayerNotFound = config.getString("commands.usage-player-not-found", "§c未找到玩家：{player}");
         this.commandHistoryNotInit = config.getString("commands.history-not-init", "§c数据库未初始化。");
+        this.commandShareDisabled = config.getString("commands.share-disabled", "§c对话分享功能未开启。");
+        this.commandShareSuccess = config.getString("commands.share-success", "§a已生成对话之书，放入你的背包！");
+        this.commandShareBackpackFull = config.getString("commands.share-backpack-full", "§e背包已满，书籍掉落在你脚下。");
+        this.commandShareTooLong = config.getString("commands.share-too-long", "§c分享内容超过 100 页上限，请减少选择的消息。");
+        this.commandShareFailed = config.getString("commands.share-failed", "§c分享生成失败，请稍后再试。");
+        this.commandShareNoHistory = config.getString("commands.share-no-history", "§c你还没有可分享的对话历史。");
+        this.commandShareUsage = config.getString("commands.share-usage", "§c用法：/kila share <轮数>（分享最近 N 轮对话）");
         this.commandHistoryPlayerNotFound = config.getString("commands.history-player-not-found", "§c未找到玩家：{player}");
         this.commandHistoryQueryFailed = config.getString("commands.history-query-failed", "§c查询对话历史失败。");
         this.commandHistoryEmpty = config.getString("commands.history-empty", "§7{player} 暂无对话历史。");
@@ -784,6 +818,19 @@ public class LanguageManager {
         this.logPlayerCommandAttempt = config.getString("logs.player-command-attempt", "玩家 {player} 尝试执行控制台专用命令 /kila plugins");
         this.logAiRequestError = config.getString("logs.ai-request-error", "AI 请求发生错误：");
         this.logPluginCommandAiError = config.getString("logs.plugin-command-ai-error", "插件命令 AI 请求发生错误：");
+
+        // 配置面板白名单项描述（config.descriptions.<key>）
+        this.configDescriptions.clear();
+        for (String key : new String[]{"cooldown_seconds", "max_history", "public_reply", "enable_trigger", "web_search", "suggestion"}) {
+            configDescriptions.put(key, config.getString("config.descriptions." + key, ""));
+        }
+    }
+
+    /**
+     * 读取配置面板白名单项描述（空串表示语言文件未配置，客户端回退 key 名）。
+     */
+    public String getConfigDescription(String key) {
+        return configDescriptions.getOrDefault(key, "");
     }
 
     public String getCommandCacheTypeName(CacheCallTypeEnum type) {

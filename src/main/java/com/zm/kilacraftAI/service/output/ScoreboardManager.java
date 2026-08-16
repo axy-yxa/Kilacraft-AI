@@ -1,9 +1,9 @@
 package com.zm.kilacraftAI.service.output;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.OutputConfigManager;
-import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import lombok.Getter;
 import org.bukkit.Bukkit;
@@ -88,26 +88,19 @@ public class ScoreboardManager {
             oldInfo.getRemovalTask().cancel();
         }
 
-        // 移除旧的 Scoreboard
         removeSidebar(playerId);
 
-        // 去掉前缀后的纯内容
         String content = removePrefix(message);
 
-        // 分割消息为行
         List<String> lines = splitMessageToLines(content);
 
-        // 分页
         List<List<String>> pages = splitToPages(lines);
 
-        // 创建新的 Scoreboard
         ScoreboardInfo info = new ScoreboardInfo(player, pages, MessageUtil.getAIPrefix());
         activeScoreboards.put(playerId, info);
 
-        // 显示第一页
         info.showPage(0);
 
-        // 定时清理
         int durationSeconds = config.getSidebarDurationSeconds();
         if (durationSeconds > 0) {
             scheduleRemoval(playerId, durationSeconds);
@@ -134,7 +127,6 @@ public class ScoreboardManager {
         List<String> lines = new ArrayList<>();
         String[] rawLines = message.split("\n");
 
-        // 根据当前语言获取每行最大字符数
         int maxCharsPerLine = config.getSidebarMaxCharsPerLine(I18nService.isZh());
 
         for (String rawLine : rawLines) {
@@ -142,7 +134,6 @@ public class ScoreboardManager {
             String stripped = ChatColor.stripColor(rawLine);
 
             if (stripped.length() <= maxCharsPerLine) {
-                // 单行不超过限制，直接添加
                 lines.add(rawLine);
             } else {
                 // 超长行：按可见字符数分割，保留颜色代码
@@ -213,7 +204,6 @@ public class ScoreboardManager {
             info.getRemovalTask().cancel();
         }
 
-        // 创建新的定时器
         info.removalTask = plugin.getServer().getScheduler().runTaskLater(plugin, () -> removeSidebar(playerId), delaySeconds * 20L);
     }
 
@@ -245,7 +235,7 @@ public class ScoreboardManager {
         private final String title;
         private Scoreboard scoreboard;
         private Objective objective;
-        private BukkitTask removalTask;  // 定时清理任务
+        private BukkitTask removalTask;
 
         public ScoreboardInfo(Player player, List<List<String>> pages, String title) {
             this.player = player;
@@ -261,7 +251,6 @@ public class ScoreboardManager {
                 return;
             }
 
-            // 创建新的 Scoreboard
             scoreboard = Bukkit.getScoreboardManager().getNewScoreboard();
             // 转换颜色代码（支持 & 和 § 格式）
             String displayTitle = ChatColor.translateAlternateColorCodes('&', title);
@@ -276,7 +265,6 @@ public class ScoreboardManager {
                 objective.getScore(line).setScore(score--);
             }
 
-            // 设置玩家的 Scoreboard
             player.setScoreboard(scoreboard);
         }
 

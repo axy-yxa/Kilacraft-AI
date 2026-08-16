@@ -5,10 +5,10 @@ import com.google.gson.JsonObject;
 import com.zm.kilacraftAI.common.enums.NotificationChannelTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.service.notification.NotificationChannel;
 import com.zm.kilacraftAI.model.notification.NotificationMessage;
-import com.zm.kilacraftAI.service.notification.NotificationMessageFormatter;
 import com.zm.kilacraftAI.model.notification.NotificationResult;
+import com.zm.kilacraftAI.service.notification.NotificationChannel;
+import com.zm.kilacraftAI.service.notification.NotificationMessageFormatter;
 import okhttp3.*;
 
 import java.io.IOException;
@@ -63,9 +63,6 @@ public class DiscordWebhookChannel implements NotificationChannel {
         return webhookUrl.substring(0, 35) + "***";
     }
 
-    /**
-     * 发送 embed 消息
-     */
     private NotificationResult sendEmbed(OkHttpClient client, NotificationMessage message) throws IOException {
         JsonObject body = buildPayload(buildEmbed(message));
         Request request = new Request.Builder().url(webhookUrl)
@@ -76,9 +73,6 @@ public class DiscordWebhookChannel implements NotificationChannel {
         }
     }
 
-    /**
-     * 构建 Discord embed JSON 对象
-     */
     private JsonObject buildEmbed(NotificationMessage message) {
         JsonObject embed = new JsonObject();
         embed.addProperty("title", message.title());
@@ -92,9 +86,6 @@ public class DiscordWebhookChannel implements NotificationChannel {
         return embed;
     }
 
-    /**
-     * 构建 embeds payload
-     */
     private JsonObject buildPayload(JsonObject embed) {
         JsonArray embeds = new JsonArray();
         embeds.add(embed);

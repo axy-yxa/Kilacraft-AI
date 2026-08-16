@@ -5,7 +5,7 @@ import org.bukkit.command.CommandSender;
 
 /**
  * 权限枚举类
- * 统一管理所有权限节点
+ * <p>统一管理所有权限节点。
  *
  * @author Zm_Mmm
  * @since 2026-03-29
@@ -191,11 +191,12 @@ public enum PluginPermissionEnum {
     /**
      * 大模型缓存命中率统计查看
      */
-    ADMIN_CACHE("kilacraft.admin.cache");
-
+    ADMIN_CACHE("kilacraft.admin.cache"),
     /**
-     * 权限节点
+     * 对话分享（生成成书分享对话）
      */
+    SHARE("kilacraft.share");
+
     private final String node;
 
     PluginPermissionEnum(String node) {

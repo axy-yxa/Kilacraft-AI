@@ -4,8 +4,8 @@ import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
 import com.zm.kilacraftAI.service.bukkit.BukkitAPIResultFormatter;
+import com.zm.kilacraftAI.skills.framework.SkillResult;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -20,10 +20,9 @@ import java.util.Set;
 /**
  * 世界信息查询 Skill（world 域，21 个 action）
  *
- * <p>承载原 {@code GenericBukkitAPISkill} 中权限 {@code kilacraft.api.world.info} 下的全部 API：
+ * <p>提供权限 {@code kilacraft.api.world.info} 下的全部 API：
  * 时间/天气/世界信息/种子/出生点/边界/高度/生成规则/PVP/生物群系/温湿度/玩家与实体数量/
- * 海平面/天气持续时间/总时间/游戏时间/袭击。
- * 入参/反参/字段名/线程模型/Folia 兼容逐项沿用原实现，零行为回归。</p>
+ * 海平面/天气持续时间/总时间/游戏时间/袭击。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-03
@@ -138,7 +137,6 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         dataMap.put("name", name);
         dataMap.put("environment", env.name());
         dataMap.put("difficulty", difficulty.name());
-        // 模板 "世界：{name}, 类型：{environment}, 难度：{difficulty}"，env/difficulty 经 formatMapValue 翻译
         String message = I18nService.tr("世界：{}, 类型：{}, 难度：{}", name, BukkitAPIResultFormatter.formatEnvironment(env), BukkitAPIResultFormatter.formatDifficulty(difficulty));
         return SkillResult.success(message, dataMap);
     }
@@ -198,7 +196,6 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         dataMap.put("border_size", size);
         dataMap.put("center_x", centerX);
         dataMap.put("center_z", centerZ);
-        // 模板 "世界边界：大小={border_size}格，中心：X={center_x}, Z={center_z}"，double 经 %.2f
         String message = I18nService.tr("世界边界：大小={}格，中心：X={}, Z={}", String.format("%.2f", size), String.format("%.2f", centerX), String.format("%.2f", centerZ));
         return SkillResult.success(message, dataMap);
     }
@@ -248,7 +245,6 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", pvp);
         dataMap.put("api_id", "get_world_pvp");
         dataMap.put("pvp", pvp);
-        // 原 formatBooleanResult：apiId 含 "pvp" → 特殊文案
         String message = BukkitAPIResultFormatter.formatBooleanResult("get_world_pvp", pvp, null);
         return SkillResult.success(message, dataMap);
     }
@@ -267,7 +263,7 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         dataMap.put("api_id", "get_world_biome");
         String biomeName;
         if (FoliaCompat.isFolia()) {
-            // 复现原 invokeOnMainThread 区域线程内 extractThreadSafeData(Biome)→name()
+            // Folia：区域线程内直接取 name()
             biomeName = FoliaCompat.callSync(KilacraftAI.getInstance(), () -> {
                 Biome b = world.getBiome(blockX, blockZ);
                 return b.name();
@@ -295,7 +291,6 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", temp);
         dataMap.put("api_id", "get_world_temperature");
         dataMap.put("temperature", temp);
-        // 原 formatResult：Double 且 biome/temperature/humidity → String.format("%.2f", temp)
         String message = String.format("%.2f", temp);
         return SkillResult.success(message, dataMap);
     }
@@ -436,7 +431,6 @@ public class BukkitWorldSkill extends AbstractBukkitQuerySkill {
         Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("raw_result", raids);
         dataMap.put("api_id", "get_world_raids");
-        // 原 data_field Collection 注入：raids = collection.size()
         dataMap.put("raids", raids.size());
         String message = BukkitAPIResultFormatter.formatRaids(raids);
         return SkillResult.success(message, dataMap);

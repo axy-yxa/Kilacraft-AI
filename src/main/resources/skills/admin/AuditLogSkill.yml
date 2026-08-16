@@ -17,7 +17,7 @@ action_descriptions:
       - player_name（可选，玩家名）：按执行者过滤，需为在线或历史玩家名。
       - skill_name（可选，字符串）：按技能注册名过滤（如 audit_log、market_query、cmi 等 snake_case 名称，非 Java 类名）。
       - limit（可选，默认 20，数值（整数），范围 1-100）：返回条数上限。
-    返回 data 字段：time_range、count、logs（数组，每项含 player_uuid/skill_name/action/success/result_message/execution_ms/source/created_at）。
+    返回 data 字段：time_range、count、logs（数组，每项含 player_uuid/skill_name/action/success/result_message/execution_ms/source/round/created_at）。
 
   skill_stats: |
     功能：按技能名+动作分组统计执行次数与成功率，返回排行。

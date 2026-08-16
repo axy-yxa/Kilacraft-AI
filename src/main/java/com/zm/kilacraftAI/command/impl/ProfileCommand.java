@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
@@ -63,7 +64,9 @@ public final class ProfileCommand {
                     }
                 }
 
-                String playerName = sender instanceof Player p ? p.getName() : "Console";
+                // Mod 面板命令通道经 playerOf 解包，避免审计日志记成 Console
+                Player senderPlayer = ModCommandSender.playerOf(sender);
+                String playerName = senderPlayer != null ? senderPlayer.getName() : "Console";
                 if (session.tryStart(playerName, duration)) {
                     session.setActivityBefore(guardian.captureActivitySnapshot());
                     SparkOutputCapture capture = new SparkOutputCapture();

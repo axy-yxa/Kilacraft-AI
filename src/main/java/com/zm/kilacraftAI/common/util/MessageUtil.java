@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * 消息格式化工具类
- * 用于统一管理 AI 相关的消息格式
+ * <p>用于统一管理 AI 相关的消息格式。
  *
  * @author Zm_Mmm
  * @since 2026-03-25
@@ -69,6 +69,18 @@ public class MessageUtil {
      * @param player 玩家对象
      */
     public static void sendThinkingMessage(Player player) {
+        sendThinkingMessage(player, getFullThinkingMessage());
+    }
+
+    /**
+     * 向玩家发送自定义"正在思考/进度"消息（如 ReAct 第 N 轮修正提示）。
+     *
+     * <p>与 {@link #sendThinkingMessage(Player)} 同链路（配置化载体 + 流式占位符），仅文案自定义。</p>
+     *
+     * @param player  玩家对象
+     * @param message 自定义文案（已带 AI 前缀或完整消息）
+     */
+    public static void sendThinkingMessage(Player player, String message) {
         if (player == null || !player.isOnline()) {
             return;
         }
@@ -76,7 +88,7 @@ public class MessageUtil {
         KilacraftAI plugin = KilacraftAI.getInstance();
         if (plugin == null) {
             // 降级处理：直接发送到 CHAT
-            player.sendMessage(getFullThinkingMessage());
+            player.sendMessage(message);
             return;
         }
 
@@ -91,9 +103,6 @@ public class MessageUtil {
 
         // 使用配置的“正在思考”输出载体发送消息
         OutputChannelEnum channel = outputConfigManager.getThinkingChannel();
-        String message = getFullThinkingMessage();
-
-        // 通过 AIResponsePipeline 发送思考消息（使用动态配置的载体）
         plugin.getResponsePipeline().sendThinking(player, message, channel);
     }
 

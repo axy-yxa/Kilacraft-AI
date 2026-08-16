@@ -110,7 +110,6 @@ public class AuditLogSkill implements Skill {
             long[] range = AdminSkillUtil.parseTimeRangeFull(timeRange);
             if (range == null) return SkillResult.failure(I18nService.tr("无效的时间范围: {}", timeRange));
 
-            // 如果提供了玩家名，需要先查 UUID
             String playerUuid = null;
             if (playerName != null && !playerName.isEmpty()) {
                 DatabaseManager dbManager = KilacraftAI.getInstance().getDatabaseManager();
@@ -137,7 +136,6 @@ public class AuditLogSkill implements Skill {
                 data.put("logs", formatted);
 
                 // 构建包含数据的 message，供 LLM 二次分析直接使用
-                // UUID → 玩家名反查
                 Map<String, String> nameCache = new HashMap<>();
 
                 StringBuilder msg = new StringBuilder();
@@ -262,6 +260,7 @@ public class AuditLogSkill implements Skill {
             row.put("result_message", truncate(e.resultMessage(), 200));
             row.put("execution_ms", e.executionMs());
             row.put("source", e.source());
+            row.put("round", e.round());
             row.put("created_at", e.createdAt());
             result.add(row);
         }

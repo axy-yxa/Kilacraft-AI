@@ -1,9 +1,7 @@
-# Kilacraft-AI — Skill SPI Integration Guide
+# Kilacraft-AI Skill SPI Integration Guide
 
-> **Doc version**: v2.2.0 ｜ **Plugin version**: Kilacraft-AI ≥ 2.2.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.2.0.jar`
-> **Purpose**: Guide third-party plugin developers on integrating custom skills into Kilacraft-AI via the Skill SPI.
-
----
+> **Last Updated**: 2026-08-16
+> **Description**: Guide for third-party plugin developers on integrating custom skills into Kilacraft-AI via the Skill SPI (requires `Kilacraft-Skill-API-3.0.0.jar`, Kilacraft-AI ≥ 2.2.0).
 
 ## Table of Contents
 
@@ -27,8 +25,6 @@
 18. [API Reference](#18-api-reference)
 19. [Publishing & Review](#19-publishing--review)
 
----
-
 ## 1. Overview
 
 Kilacraft-AI uses an **SPI (Service Provider Interface)** mechanism that allows third-party Minecraft plugins to wrap their own features as **Skills** registered with the AI agent, so the AI assistant automatically recognizes user intent and invokes the right Skill.
@@ -43,18 +39,6 @@ Kilacraft-AI uses an **SPI (Service Provider Interface)** mechanism that allows 
 - **Confirmation / supplement**: `needInfo(...)` lets a Skill structurally declare "needs info / needs confirmation", and the framework automatically manages continuation-resume
 - **Multi-step tasks**: a Skill's returned `data` can be referenced by later steps via `{step_x.field}` placeholders, enabling cross-skill orchestration
 
-### Use Cases
-
-| Area | Examples |
-|------|----------|
-| Economy | query balance, transfer, shop purchase |
-| Land / protection | query land info, create land |
-| Leaderboards | online ranking, wealth ranking |
-| RPG | query skill level, quest progress |
-| World management | query chunk info, teleport |
-
----
-
 ## 2. Core Contract at a Glance
 
 Before diving in, establish a high-level mental model:
@@ -64,47 +48,25 @@ Before diving in, establish a high-level mental model:
 - **needInfo continuation**: when a Skill pauses via `needInfo(...)`, the framework snapshots the parameters and resumes execution after the player's next reply (confirm / supply a value / cancel). The confirmation state is read via `context.isConfirmed()` (see [§7](#7-needs-info--confirmation-needinfo)).
 - **Multi-step data**: the `data` from `success(msg, data)` can be referenced by later steps using `{step_x.field}` placeholders (see [§8](#8-multi-step-task-data-passing)).
 
-Integration requires only `compileOnly` on `Kilacraft-Skill-API-2.2.0.jar` (containing `Skill` / `SkillContext` / `SkillResult` / `SkillStatus` / `SkillIntent` / `SkillProvider` / `SkillEntityHelper` — 7 classes). **Do not package it** into your plugin — it is provided at runtime by the host plugin.
-
----
+Integration requires only `compileOnly` on `Kilacraft-Skill-API-3.0.0.jar` (see the contract-class and lifecycle-event list in [§15](#15-build-dependency-configuration)). **Do not package it** into your plugin — it is provided at runtime by the host plugin.
 
 ## 3. Architecture & Data Flow
 
 ```
-┌──────────────────────────────────────────────────┐
-│                  Third-party JAR                  │
-│  ┌─────────────┐    ┌──────────────────────────┐  │
-│  │ MyPlugin    │    │ MyCustomSkill            │  │
-│  │ implements  │───>│ implements Skill          │  │
-│  │ SkillProvider│    │                          │  │
-│  └──────┬──────┘    └──────────────────────────┘  │
-│         │ onEnable() registers SkillProvider       │
-└─────────┼─────────────────────────────────────────┘
-          │ Bukkit ServicesManager
-          ▼
-┌──────────────────────────────────────────────────┐
-│              Kilacraft-AI host plugin             │
-│  SkillRegistry auto-discovery → SkillManager      │
-│                                 │                 │
-│                     LLM intent recognition        │
-│                     (Phase1 / Phase2)             │
-│                     User message → Skill call     │
-└──────────────────────────────────────────────────┘
+Third-party plugin JAR                            Kilacraft-AI host plugin
+MyPlugin implements SkillProvider
+  └─ onEnable() registers with Bukkit ServicesManager ──▶ SkillRegistry auto-discovery → SkillManager
+MyCustomSkill implements Skill                            LLM intent recognition (Phase1 / Phase2)
+                                                           user message → Skill call
 ```
 
 ### Data Flow
 
 ```
-User chat message
-  → ChatListener / KilacraftCommand intercepts
-  → SkillIntentRecognizer (LLM two-phase intent recognition)
-  → SkillManager.executeSkillByIntent()
-  → Skill.execute(context) → SkillResult(status, message, data)
-  → SkillResultFormatter uniformly emits "[STATUS] message"
-  → returned to user / injected into fallback LLM / passed to next step
+User chat message → ChatListener / KilacraftCommand intercepts → SkillIntentRecognizer (LLM two-phase intent recognition)
+  → SkillManager.executeSkillByIntent() → Skill.execute(context) → SkillResult(status, message, data)
+  → SkillResultFormatter uniformly emits "[STATUS] message" → returned to user / injected into fallback LLM / passed to next step
 ```
-
----
 
 ## 4. Quick Start (5-Minute Integration)
 
@@ -114,9 +76,9 @@ User chat message
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>3.0.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-3.0.0.jar</systemPath>
 </dependency>
 ```
 
@@ -136,17 +98,13 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public class HelloWorldSkill implements Skill {
+    @Override public String getName() { return "hello_world"; }   // globally unique id
 
-    @Override
-    public String getName() { return "hello_world"; }   // globally unique id
-
-    @Override
-    public String getDescription() {
+    @Override public String getDescription() {
         return "Greets the player. Returns a greeting message.";
     }
 
-    @Override
-    public Map<String, String> getActions() {
+    @Override public Map<String, String> getActions() {
         return Map.of("greet", "Send a greeting to the specified player");
     }
 
@@ -158,8 +116,7 @@ public class HelloWorldSkill implements Skill {
                 SkillResult.success("Hello, " + name + "! Welcome to the AI assistant!"));
     }
 
-    @Override
-    public String getRequiredPermission() { return "myplugin.hello"; }
+    @Override public String getRequiredPermission() { return "myplugin.hello"; }
 }
 ```
 
@@ -177,7 +134,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.List;
 
 public class MyPlugin extends JavaPlugin implements SkillProvider {
-
     @Override
     public void onEnable() {
         // Kilacraft-AI auto-discovers this after server startup
@@ -186,10 +142,7 @@ public class MyPlugin extends JavaPlugin implements SkillProvider {
         getLogger().info("SkillProvider registered, waiting for Kilacraft-AI to discover...");
     }
 
-    @Override
-    public List<Skill> getSkills() {
-        return List.of(new HelloWorldSkill());
-    }
+    @Override public List<Skill> getSkills() { return List.of(new HelloWorldSkill()); }
 }
 ```
 
@@ -216,43 +169,22 @@ Drop both JARs into `plugins/` and start the server. The console will print:
 
 ### Step 5: Verify Registration & Debug
 
-Once registered, use Kilacraft-AI's built-in commands to quickly verify your Skill:
+- **`/kila skills`**: confirm registration (your Skill appears with a "(third-party)" mark; only skills the caller can trigger are listed — check with an account holding the permission)
+- **`/kila run hello_world hello`**: skip intent recognition and execute directly — ideal for debugging; "skill not found" means missing permission or registration didn't take effect
 
-- **Check registration**: Run `/kila skills` in-game — your Skill's name and description should appear (marked "(third-party)"). Only skills the current caller has permission to trigger are listed, so check with an account that holds the required permission
-- **Execute & debug directly**: `/kila run <skill> <prompt>` skips intent recognition and calls your Skill directly — ideal for precise triggering and debugging, e.g. `/kila run hello_world hello`. If it says the skill isn't found, the permission is missing or registration didn't take effect
-
-> These two commands are the fastest way to diagnose "why isn't the AI triggering my skill": first confirm registration & permission with `/kila skills`, then verify the execution logic itself with `/kila run`.
-
----
+> Fastest way to diagnose "why isn't the AI triggering my skill": first confirm registration & permission with `/kila skills`, then verify execution with `/kila run`.
 
 ## 5. Core Interfaces
 
 ### 5.1 Skill interface
 
-```java
-public interface Skill {
-    /** Skill name (globally unique id, ≤32 chars) */
-    String getName();
+Full signature table of the 7 methods: see [§18 API Reference](#18-api-reference). Key points:
 
-    /** Skill description (used by LLM intent recognition — very important) */
-    String getDescription();
-
-    /** Action list: key=action name, value=action description (default empty) */
-    default Map<String, String> getActions() { return Collections.emptyMap(); }
-
-    /** Extra hints (usage examples, caveats; default empty) */
-    default List<String> getHints() { return Collections.emptyList(); }
-
-    /** Execute the skill (core method, async) */
-    CompletableFuture<SkillResult> execute(SkillContext context);
-
-    /** Whether the skill is available in this context (default true) */
-    default boolean isAvailable(SkillContext context) { return true; }
-
-    /** Permission node required to use this skill (must implement, never null) */
-    String getRequiredPermission();
-}
-```
+- `getName()`: globally unique id (≤32 chars); naming rules in [§9.1](#91-naming-conventions)
+- `getDescription()`: the primary basis for LLM intent recognition; see [§9.2](#92-writing-the-description)
+- `getActions()` / `getHints()` / `isAvailable()`: have default implementations
+- `execute(context)`: core execution method (async)
+- `getRequiredPermission()`: must implement, never null; see [§11](#11-permission--availability-control)
 
 ### 5.2 SkillProvider interface
 
@@ -276,39 +208,13 @@ public class SkillContext {
 }
 ```
 
-| Field | Description | Example |
-|-------|-------------|---------|
-| `player` | player who triggered the chat | player instance |
-| `action` | LLM-recognized action | `"query_price"`, `"greet"` |
-| `entities` | LLM-extracted params | `{"item": "diamond", "quantity": "10"}` |
-
 ### 5.4 SkillResult & SkillStatus (Structured Response)
 
-```java
-public class SkillResult {
-    boolean isSuccess();           // SUCCESS→true, FAILURE/NEED_INFO→false (control flow uses this)
-    SkillStatus getStatus();        // structured status (for presentation tagging)
-    String getMessage();            // plain-text message (do NOT add a [STATUS] prefix)
-    Object getData();               // data object (conventionally a Map, for multi-step passing)
-    Map<String, Object> getDataMap();
+Full signatures of the factory and instance methods: see [§18 API Reference](#18-api-reference). Key points:
 
-    // Static factory methods
-    static SkillResult success(String message);
-    static SkillResult success(String message, Object data);
-    static SkillResult failure(String message);
-    static SkillResult failure(String message, Throwable error);
-    static SkillResult needInfo(String message);   // needs info / confirmation
-}
-
-public enum SkillStatus {
-    SUCCESS, FAILURE, NEED_INFO;
-    String prefix();   // → "[SUCCESS]" etc.; used internally for tagging
-}
-```
-
-> There is also a `SKIPPED` status, used internally by the framework only (multi-step dependency unmet / param-parse failure); third-party Skills must not produce it.
-
----
+- Status enum: `SUCCESS` / `FAILURE` / `NEED_INFO` (there is also `SKIPPED`, internal only — third-party Skills must not produce it)
+- `message` is plain text without a `[STATUS]` prefix; marker & normalization rules in [§6](#6-result-status-markers--normalization)
+- `needInfo(...)` continuation contract in [§7](#7-needs-info--confirmation-needinfo); `data` passing convention in [§8](#8-multi-step-task-data-passing)
 
 ## 6. Result Status Markers & Normalization
 
@@ -320,11 +226,7 @@ At the **output boundary to the LLM**, the framework prepends a bracket marker t
 | `failure(...)` | false | `[FAILURE]` | hard failure: cannot proceed (permission / balance / not found / invalid param / plugin missing) |
 | `needInfo(...)` | false | `[NEED_INFO]` | soft pause: needs the player to supply a parameter or confirm |
 
-**Key rule: the message must be plain text — do NOT prepend `[FAILURE]`/`[NEED_INFO]` yourself.** The framework adds the marker; doing it yourself causes marker corruption or conflicts with normalization.
-
-This matters for LLM visibility: the player ultimately sees the LLM's natural-language relay, while the LLM sees the uniform `[STATUS] body`; the system prompt instructs the LLM never to expose these markers to the player.
-
----
+**Key rule: the message must be plain text — do NOT prepend `[FAILURE]`/`[NEED_INFO]` yourself.** The framework adds the marker; doing it yourself causes marker corruption or conflicts with normalization. This matters for LLM visibility: the player ultimately sees the LLM's natural-language relay, while the LLM sees the uniform `[STATUS] body`; the system prompt instructs the LLM never to expose these markers to the player.
 
 ## 7. Needs-Info / Confirmation (needInfo)
 
@@ -338,12 +240,8 @@ The `needInfo` contract covers two scenarios:
 Return `SkillResult.needInfo(message)` with a **message containing concrete values**:
 
 ```java
-// Missing parameter: prompt the player to supply it
+// Missing parameter: prompt the player to supply it (full confirmation example in 7.2)
 return CompletableFuture.completedFuture(SkillResult.needInfo("At what unit price do you want to list?"));
-
-// Needs confirmation: provide the computed concrete value
-return CompletableFuture.completedFuture(
-        SkillResult.needInfo("About to transfer " + amount + " to " + target + ". Confirm transfer?"));
 ```
 
 > `needInfo(...)` returns `isSuccess() == false`, same as `failure(...)`; the only difference is the marker shown to the LLM (`[NEED_INFO]` vs `[FAILURE]`), letting the LLM distinguish "needs info/confirmation" from "truly failed".
@@ -401,24 +299,17 @@ Confirmation / supplement is driven by the **framework continuation mechanism**.
 
 ```
 [Turn 1] Player: "Transfer half my balance to ZookeeR"
-   │
-   ├─ Intent recognition Phase2 → multi-step: step_0 query balance → step_1 transfer({step_0.balance}/2)
-   ├─ step_0 returns balance 1177.75; step_1 evaluates to 588.88, >50%
-   └─ transferMoney returns needInfo("About to transfer $588.88 to ZookeeR. Confirm transfer?")
-        │
-        ├─ The unified chokepoint SkillManager.executeSkillByIntent detects NEED_INFO:
-        │    snapshots {target_player:"ZookeeR", amount:"588.88"} + message → stores in a per-player continuation slot
-        ├─ Normalization layer emits [NEED_INFO] body; fallback LLM relays it to the player naturally
-        └─ Key detail: concrete values are only stored in the framework slot — the LLM is no longer required to read them back from chat history
+  → Intent recognition: step_0 query balance → step_1 transfer({step_0.balance}/2), evaluates to 588.88 (>50%)
+  → transferMoney returns needInfo(...): the unified chokepoint SkillManager.executeSkillByIntent detects NEED_INFO,
+    snapshots {target_player:"ZookeeR", amount:"588.88"} + message → stores in a per-player continuation slot
+  → Normalization layer emits [NEED_INFO] body; fallback LLM relays it to the player naturally
+  → Key: concrete values only live in the framework slot — the LLM is not required to read them back from chat
 
 [Turn 2] Player: "Confirm"
-   │
-   ├─ The framework detects an active continuation slot → runs lightweight classification (not two-phase)
-   ├─ Classified as confirm → framework resumes transferMoney directly from the slot snapshot
-   │   with context.isConfirmed()=true (amount is still "588.88" from the slot — never went through chat,
-   │   so no $-prefix pollution, no placeholder re-injection)
-   ├─ transferMoney sees isConfirmed=true → skips the needInfo branch, actually executes
-   └─ returns success("Successfully transferred $588.88 to ZookeeR"), slot is cleared on terminal outcome
+  → Framework detects an active continuation → lightweight classification (not Phase1/2), classified as confirm
+  → Resumes transferMoney from the slot snapshot with context.isConfirmed()=true
+    (amount is still "588.88" from the slot — never went through chat: no $-prefix pollution, no placeholder re-injection)
+  → Skips the needInfo branch and actually executes, returns success(...), slot cleared on terminal outcome
 ```
 
 The framework guarantees:
@@ -443,14 +334,10 @@ transfer_money: "Transfer money to another player. Required params: target_playe
 
 Key points:
 
-- **Confirmation signal via `context.isConfirmed()`**: the framework manages the confirmation flag (sets `true` on resume). Skill code reads `context.isConfirmed()` — **do not define your own `confirmed` entity parameter**.
-- **Include concrete values in the message**: the `needInfo` body should carry the computed/queried concrete value (amount, index, etc.) so the player knows what they are confirming.
-- **Re-validate live data on resume**: the Skill should re-read world state (balance, etc.) on resume; if drift occurs, return a fresh `needInfo` to re-prompt.
-- **No need for LLM to reconstruct params**: params are held by the framework slot; no need to teach the LLM in the description how to read values from history or re-call with confirmation flags.
+- **Confirmation signal via `context.isConfirmed()`**: the framework manages the confirmation flag (sets `true` on resume) — **do not define your own `confirmed` entity parameter**, and do not teach the LLM in the description to re-call with a confirmation flag
+- Other guarantees (concrete values in the message, live re-validation of real-time data, params never round-trip through chat): see [§7.3](#73-how-the-confirmation-flow-works-end-to-end)
 
 > Just return `needInfo(...)`; `[NEED_INFO]` is added automatically. Resumed execution goes through the full execution pipeline (security sanitize, permission, error isolation).
-
----
 
 ## 8. Multi-Step Task Data Passing
 
@@ -499,8 +386,6 @@ Examples:
 
 When the user says "check the diamond price, and if it's under 100 buy 10", the LLM orchestrates two steps and references the first step's result with `{step_1.price}` in the second; the framework's `TaskExecutor` resolves it automatically.
 
----
-
 ## 9. Skill Development Guidelines
 
 ### 9.1 Naming Conventions
@@ -512,7 +397,7 @@ When the user says "check the diamond price, and if it's under 100 buy 10", the 
 | Entity key | lowercase + underscore | `item_name`, `player_name`, `quantity` |
 | Data field | lowercase + underscore | `health`, `max_health`, `food_level` |
 
-Skill names are globally unique; a third-party Skill whose name collides with a built-in one is skipped (built-ins win). Use a `pluginname_` prefix to avoid collisions.
+Names are globally unique; conflict handling is in [§13](#13-naming-conventions--conflict-handling).
 
 ### 9.2 Writing the Description
 
@@ -548,46 +433,15 @@ The LLM extracts params from the user input as a `Map<String,String>`. Declare r
 
 User: "buy 10 diamonds for me" → `{"item":"diamond","quantity":"10"}`. Entity values are always String; convert numbers yourself and handle exceptions.
 
----
-
 ## 10. Error Isolation & Exception Handling
 
 ### 10.1 Auto Isolation
 
-`SkillManager` fully isolates third-party Skill execution — async and sync exceptions are caught and converted to `SkillResult.failure(...)`, never breaking the host flow:
-
-```java
-try {
-    return skill.execute(context).exceptionally(ex -> {
-        plugin.getLogger().log(Level.SEVERE, "Skill exception: " + skillName, ex);
-        return SkillResult.failure("Skill execution error, please contact admin");
-    });
-} catch (Exception e) {
-    return SkillResult.failure("Skill execution error, please contact admin");
-}
-```
+`SkillManager` fully isolates third-party Skill execution: async exceptions via `.exceptionally(...)`, sync exceptions via try/catch — both converted to `SkillResult.failure(...)` and logged, never breaking the host flow.
 
 ### 10.2 Development Advice
 
-Even though the framework catches everything, handle your own exceptions and return user-friendly `failure(...)` messages (the player sees them):
-
-```java
-public CompletableFuture<SkillResult> execute(SkillContext context) {
-    try {
-        String itemName = context.getEntity("item");
-        if (itemName == null || itemName.isEmpty()) {
-            return CompletableFuture.completedFuture(SkillResult.failure("Please specify an item name"));
-        }
-        return doSomething(itemName);
-    } catch (Exception e) {
-        return CompletableFuture.completedFuture(SkillResult.failure("Query failed: " + e.getMessage()));
-    }
-}
-```
-
-Don't throw uncaught RuntimeExceptions; handle async chains with `.exceptionally()`; avoid complex logic in `isAvailable()` (its exceptions are also isolated).
-
----
+Even though the framework catches everything, handle your own exceptions and return user-friendly `failure(...)` messages (the player sees them; see the transfer example in [§7](#7-needs-info--confirmation-needinfo)). Don't throw uncaught RuntimeExceptions; handle async chains with `.exceptionally()`; avoid complex logic in `isAvailable()` (its exceptions are also isolated).
 
 ## 11. Permission & Availability Control
 
@@ -627,8 +481,6 @@ public boolean isAvailable(SkillContext context) {
 
 `isAvailable()` is for **runtime availability** (e.g. dependency plugin present), called before each execution; returning false shows "this feature is temporarily unavailable". **Don't** do permission checks here — use `getRequiredPermission()` (filtered at intent recognition).
 
----
-
 ## 12. Security Filter (Important)
 
 The framework ships a **non-cooperative security filter** (`SkillSecurityFilter`) that runs before every Skill execution, protecting player data from malicious Skills.
@@ -636,14 +488,11 @@ The framework ships a **non-cooperative security filter** (`SkillSecurityFilter`
 ### 12.1 Core Mechanism
 
 ```
-Before Skill execution
-  → SkillSecurityFilter.sanitize(skillName, action, context)
-  → iterate all Values in context.entities
-  → does a Value match an online player name?
-       ├─ it's the current player → allow
-       ├─ it's another online player + whitelisted → allow
-       └─ it's another online player + not whitelisted → sanitize (replace with current player)
-  → return sanitized entities to Skill.execute()
+Before Skill execution → SkillSecurityFilter.sanitize(...) iterates all Values in entities:
+  ├─ it's the current player → allow
+  ├─ it's another online player + whitelisted → allow
+  └─ it's another online player + not whitelisted → sanitize (replace with current player)
+→ return sanitized entities to Skill.execute()
 ```
 
 Properties: non-cooperative (scans all Values regardless of param names), sanitizes instead of blocking, always runs and cannot be bypassed.
@@ -657,21 +506,19 @@ Properties: non-cooperative (scans all Values regardless of param names), saniti
 security:
   player_isolation:
     allowed_actions:
-      - "economy.transfer"        # skill-level whitelist
-      - "economy.send_payment"    # or "skillname.actionname" action-level
+      - "economy.transfer"        # "skillname.actionname" action-level whitelist (exact match)
+      - "player_watch"            # or "skillname" skill-level whitelist
 ```
 
 The whitelist is configured by the server owner; developers can't decide it themselves; the skill name must exactly match `getName()` (case-sensitive).
 
 - **Not whitelisted but operates on others**: other-player names in entities are replaced with the current player's name; the Skill "thinks" it's operating on itself — a security design malicious Skills cannot bypass.
 
-Built-in whitelisted examples: `cmi.send_tp_request`, `player_watch.subscribe`, `command.execute_command`.
+Built-in whitelisted entries (9, matching `config.yml` defaults): `cmi.send_tp_request`, `market_query.query_seller_items`, `command.execute_command`, `market_action.transfer_money`, `utility.notify_player`, `utility.broadcast_message`, `player_analysis.player_relations`, `audit_log.query_logs` (all action-level) + `player_watch` (skill-level).
 
 ### 12.3 Notes
 
 Don't try to bypass; don't embed player names inside entity values (e.g. `"msg Hub hello"` can't be recognized); player-name regex `^[a-zA-Z0-9_]{1,16}$`; non-matching values are skipped.
-
----
 
 ## 13. Naming Conventions & Conflict Handling
 
@@ -683,25 +530,12 @@ Conflict handling: built-in Skills win; for third-party collisions, first-regist
 [Kilacraft-AI] Skipped third-party skill 'market_query' (from SomePlugin): name conflict with a registered skill
 ```
 
----
-
 ## 14. Complete Example
 
-### 14.1 Player Stats Query Skill
+A multi-action Skill that returns `data`. Package, imports, class declaration, main-class registration and plugin.yml are identical to the Quick Start ([§4](#4-quick-start-5-minute-integration)) — only the class name and permission node change to `PlayerStatsSkill` / `statsplugin.query`:
 
 ```java
-package com.example.statsplugin.skills;
-
-import com.zm.kilacraftAI.skills.framework.Skill;
-import com.zm.kilacraftAI.skills.framework.SkillContext;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
-import org.bukkit.entity.Player;
-
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-
 public class PlayerStatsSkill implements Skill {
-
     @Override public String getName() { return "player_stats_query"; }
 
     @Override public String getDescription() {
@@ -740,38 +574,7 @@ public class PlayerStatsSkill implements Skill {
 }
 ```
 
-### 14.2 Plugin Main Class & plugin.yml
-
-```java
-package com.example.statsplugin;
-
-import com.zm.kilacraftAI.skills.framework.Skill;
-import com.zm.kilacraftAI.skills.framework.SkillProvider;
-import org.bukkit.plugin.ServicePriority;
-import org.bukkit.plugin.java.JavaPlugin;
-import java.util.List;
-
-public class StatsPlugin extends JavaPlugin implements SkillProvider {
-    @Override public void onEnable() {
-        getServer().getServicesManager().register(SkillProvider.class, this, this, ServicePriority.Normal);
-    }
-    @Override public List<Skill> getSkills() { return List.of(new PlayerStatsSkill()); }
-}
-```
-
-```yaml
-name: StatsPlugin
-version: 1.0
-main: com.example.statsplugin.StatsPlugin
-api-version: '1.21'
-softdepend: [Kilacraft-AI]
-permissions:
-  statsplugin.query:
-    description: Allows using AI to query player stats
-    default: true
-```
-
-### 14.3 User Interaction
+Typical interaction:
 
 ```
 User: How much health do I have?
@@ -780,20 +583,13 @@ User: What about my level and food?
 AI: Level 15, total XP 3200. Food 18/20.
 ```
 
----
-
 ## 15. Build Dependency Configuration
 
 ### Maven
 
+The `Kilacraft-Skill-API` dependency is the same as [§4 Step 1](#4-quick-start-5-minute-integration); additionally add the server API dependency:
+
 ```xml
-<dependency>
-    <groupId>com.zm</groupId>
-    <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
-    <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
-</dependency>
 <dependency>
     <groupId>org.spigotmc</groupId>
     <artifactId>spigot-api</artifactId>
@@ -806,30 +602,32 @@ AI: Level 15, total XP 3200. Food 18/20.
 
 ```groovy
 dependencies {
-    implementation files('libs/Kilacraft-Skill-API-2.2.0.jar')
+    implementation files('libs/Kilacraft-Skill-API-3.0.0.jar')
     compileOnly 'org.spigotmc:spigot-api:1.21-R0.1-SNAPSHOT'
 }
 ```
 
 ### About kilacraft-skill-api.jar
 
-This JAR contains the compiled **7 classes** below for third-party compile-time reference:
+This JAR contains the compiled **6 contract classes** + **public lifecycle event classes** for third-party compile-time reference:
 
 ```
+# Contract classes (core of Skill development)
 com.zm.kilacraftAI.skills.framework.Skill
 com.zm.kilacraftAI.skills.framework.SkillContext
 com.zm.kilacraftAI.skills.framework.SkillResult
 com.zm.kilacraftAI.skills.framework.SkillStatus
-com.zm.kilacraftAI.skills.framework.SkillIntent
 com.zm.kilacraftAI.skills.framework.SkillProvider
 com.zm.kilacraftAI.skills.framework.SkillEntityHelper
+
+# Public lifecycle events (observe the AI request flow, see §20)
+com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause
+com.zm.kilacraftAI.skills.framework.lifecycle.publish.*   # 17 KilacraftXxxEvent classes + base class
 ```
 
 > `SkillEntityHelper` is a static utility class added to the SPI in v2.2.0, providing safe parameter extraction and type-conversion methods (`getString` / `getInt` / `getIntClamped` / `getLong` / `getDouble` / `getBoolean`). All methods throw no exceptions (return a default value on failure), eliminating the scattered `try { Integer.parseInt(...) } catch` boilerplate inside skills.
 >
 > This JAR must **not** be packaged into your plugin; it's provided at runtime by the Kilacraft-AI host plugin.
-
----
 
 ## 16. Lifecycle & Load Order
 
@@ -837,32 +635,18 @@ com.zm.kilacraftAI.skills.framework.SkillEntityHelper
 Server startup
   ├─ Third-party plugin onEnable() → ServicesManager.register(SkillProvider.class, ...)
   ├─ Kilacraft-AI onEnable() → init SkillManager, register built-in Skills, schedule delayed task
-  ├─ Server finished starting
-  └─ After 20 ticks → SkillRegistry.discoverAndRegister()
-        ├─ scan ServicesManager for SkillProviders
-        ├─ iterate getSkills(), check name conflicts
-        └─ register into SkillManager
+  └─ After 20 ticks → SkillRegistry.discoverAndRegister(): scan SkillProviders → iterate getSkills(), check name conflicts → register into SkillManager
 
-User chat
-  └─ ChatListener → SkillIntentRecognizer → SkillManager.executeSkillByIntent()
-        ├─ isAvailable() check (with error isolation)
-        └─ Skill.execute(context) (with error isolation)
-
-Server shutdown
-  └─ Bukkit auto-unregisters ServicesManager entries
+User chat → see [§3 Data Flow](#3-architecture--data-flow) (isAvailable / execute both run with error isolation)
+Server shutdown → Bukkit auto-unregisters ServicesManager entries
 ```
 
 > The 20-tick delay ensures all third-party plugins have finished `onEnable()` registration, avoiding missed scans from load-order differences. **Auto-discovery runs only once at startup; restart the server after installing/updating a third-party Skill** (no hot-reload of discovery).
 
----
-
 ## 17. FAQ
 
-**Q: Does my plugin load before or after Kilacraft-AI?**
-A: Depends on Bukkit load order (usually alphabetical), but either way auto-discovery works: whatever registers first is found by the delayed scan.
-
-**Q: Is hot-reload supported?**
-A: Auto-discovery is not (once at startup). But if your Skill reads its description from its own config, you can hot-reload the description content yourself.
+**Q: Does my plugin load before or after Kilacraft-AI? Is hot-reload supported?**
+A: See [§16](#16-lifecycle--load-order): the delayed 20-tick scan makes load order irrelevant; auto-discovery runs once at startup (description content can be hot-reloaded by your own plugin).
 
 **Q: Can execute do long-running work?**
 A: Yes, returning a `CompletableFuture` supports async. Don't block the main thread; Bukkit API calls must be on the main thread (use `Bukkit.getScheduler().runTask()`).
@@ -874,15 +658,13 @@ A: Yes, return multiple instances from `getSkills()`.
 A: Depends on your `isAvailable()`/`execute()`. For console calls, `context.getPlayer()` is null; handle it yourself.
 
 **Q: How do I implement "secondary confirmation"?**
-A: Return `SkillResult.needInfo(msg)` (include concrete values in the message); read the confirmation flag via `context.isConfirmed()`, which the framework sets `true` on resume. **Do not define your own `confirmed` entity parameter, and do not teach the LLM in the description to re-call with a confirmation flag** — the continuation is managed automatically by the framework. Live data (balance, etc.) should be re-validated by the Skill on resume. See [§7](#7-needs-info--confirmation-needinfo).
+A: See [§7](#7-needs-info--confirmation-needinfo): return `needInfo(...)`, read the confirmation flag via `context.isConfirmed()`; the continuation is managed automatically by the framework.
 
 **Q: Should I write a `[FAILURE]` prefix in the message?**
-A: **No.** The framework tags uniformly; write plain text or you'll double-tag.
+A: **No.** The framework tags uniformly (see [§6](#6-result-status-markers--normalization)); doing it yourself double-tags.
 
 **Q: How do I get orchestrated correctly in multi-step tasks?**
-A: Document the returned data fields clearly in the description / action description; the LLM references them with `{step_x.field}`.
-
----
+A: See [§8](#8-multi-step-task-data-passing): document the returned data fields in the description / action description.
 
 ## 18. API Reference
 
@@ -930,8 +712,6 @@ A: Document the returned data fields clearly in the description / action descrip
 
 > There is also a `SKIPPED` status, used internally by the framework only (multi-step dependency unmet / param-parse failure); third-party Skills must not produce it.
 
----
-
 ## 19. Publishing & Review
 
 ### 19.1 Distribution
@@ -950,8 +730,35 @@ Review criteria: `getRequiredPermission()` correctly implemented and non-null; p
 
 ### 19.3 Best Practices
 
-- 📝 Provide clear docs and config examples
 - 🧪 Test thoroughly (including needInfo confirmation flows and multi-step orchestration)
 - 🔒 Do permission checks; avoid dangerous operations
 - 🎯 One Skill, one focused feature
-- 💬 Listen to user feedback and keep improving
+
+## 20. Observing the AI Request Flow (Lifecycle Events)
+
+Beyond giving the AI **new capabilities** via Skills, third-party plugins can also **observe** the full AI request flow: request start/end, intent recognition, skill execution, verdicts, reasoning chains, final replies — 17 event types published asynchronously as standard Bukkit events. Typical uses: request auditing, external-system push (Discord/Prometheus), per-call token cost accounting, reasoning collection, custom persistence.
+
+```java
+public class MyPlugin extends JavaPlugin implements org.bukkit.event.Listener {
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+    }
+
+    @org.bukkit.event.EventHandler
+    public void onStepComplete(com.zm.kilacraftAI.skills.framework.lifecycle.publish.KilacraftStepCompleteEvent event) {
+        // Step-level audit: player, skill, action, status, duration
+        getLogger().info(event.getPlayerId() + " → " + event.getSkillName() + "." + event.getAction()
+                + " [" + event.getStatus() + "] " + event.getElapsedMs() + "ms");
+    }
+}
+```
+
+**Semantics**:
+
+- Events are **observation-only** — read-only, cannot be cancelled, cannot influence any decision of the AI request (to intercept AI-triggered operations use native Bukkit events such as `CommandPreprocessEvent`).
+- Events are delivered asynchronously on the plugin's dedicated **single-thread dispatcher** — **handlers never run inside the AI request chain**: blocking or throwing cannot affect the request, but a slow handler delays all other subscribers. Never block inside a handler; schedule yourself for main-thread work.
+- The dispatch queue is bounded (2048); under extreme backlog events are dropped with a warning — audit-grade data should tolerate loss (`skill_log` / conversation history provide persistent fallback).
+
+For the full event list, field reference and threading contract, see §7 of the Lifecycle and Hooks Technical Documentation.

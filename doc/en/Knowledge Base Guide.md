@@ -1,6 +1,6 @@
-# Kilacraft-AI - Knowledge Base Enhancement Guide
+# Kilacraft-AI Knowledge Base Enhancement Guide
 
-> **Last Updated**: 2026-08-04  
+> **Last Updated**: 2026-08-16  
 > **Description**: This document details how to use RAG (Retrieval Augmented Generation) technology to enable AI to provide accurate answers based on your server documentation.
 
 ---
@@ -291,222 +291,38 @@ Strategy 3: Split by fixed size (Fallback)
 
 #### Strategy 1: Split by Markdown Headings ⭐ **Recommended**
 
-**Trigger Condition**: The document contains `#` to `######` headings
+**Trigger Condition**: The document contains `#` to `######` headings.
 
-**Segmentation Rules**:
-- Start from the heading, read the subsequent content
-- Stop when encountering an **empty line** or **the next heading**
-- Includes the heading + the content immediately following it (content after an empty line is excluded)
-- If a single chunk exceeds `max_size (500 chars)` → automatically falls back to Strategy 2
+**Segmentation Rules**: Start from the heading and stop when hitting an **empty line** or **the next heading**; a chunk = heading + the content immediately following it. If a single chunk exceeds `max_size` (default 500 chars), it automatically falls back to Strategy 2.
 
-**Example 1: Standard Command Documentation**
+**✅ Advantages**: Each entry keeps its complete context; heading information is preserved (heading bonus +15 × keyword weight when scoring).
 
-```markdown
-# Server Commands
-
-## /back - Return to Death Point
-After you die, you can use this command to quickly return to your death location.
-This is very useful when exploring caves or fighting bosses.
-Cooldown: 30 seconds
-Permission: None
-
-## /spawn - Teleport to Spawn
-Teleport to the server's spawn area.
-All players can use this.
-```
-
-**Segmentation Result**:
-```
-Chunk 1: "# Server Commands" (17 chars)
-Chunk 2: "## /back - Return to Death Point\nAfter you die...Cooldown: 30 seconds\nPermission: None" (~180 chars) ✅
-Chunk 3: "## /spawn - Teleport to Spawn\nTeleport to the server's spawn area...All players can use this." (~140 chars) ✅
-```
-
-**✅ Advantages**:
-- Each command maintains complete context
-- Heading information is preserved (BM25 heading bonus +15 × keyword weight)
-- Best semantic integrity
-
----
-
-**Example 2: Ultra-long Command Description (>500 chars)**
-
-```markdown
-## /back - Return to Death Point
-After you die, you can use this command to quickly return to your death location.
-This is very useful when exploring caves or fighting bosses.
-(400 chars of detailed explanation omitted...)
-Notes:
-1. Cooldown: 30 seconds
-2. Cannot be used in combat
-3. Need to stand still for 3 seconds
-```
-
-**Segmentation Result**:
-```
-Strategy 1 attempt: Single chunk 600 chars > max_size (500)
-  ↓ Triggers Strategy 2
-Strategy 2 splits by paragraphs:
-  Chunk 1: "## /back - Return to Death Point\nAfter you die..." (~300 chars) ✅
-  Chunk 2: "Notes:\n1. Cooldown: 30 seconds..." (~200 chars) ✅
-```
-
-**⚠️ Note**:
-- The heading is only in chunk 1; chunk 2 loses the heading bonus
-- A user searching "back cooldown" may match chunk 2 without the heading bonus
-
----
+**⚠️ High-frequency pitfall 1: an empty line directly after the level-1 heading** — the heading is split into an orphaned tiny chunk and dropped by `min_size` (this is normal: the level-1 heading only provides structure; the `##` chunks with content below it are what actually gets recalled). To keep the top heading's context, write a line of body text directly under it.
 
 #### Strategy 2: Split by Paragraphs 📄 **Alternative**
 
-**Trigger Condition**: Markdown segmentation fails, or the document has no headings
+**Trigger Condition**: Markdown segmentation fails, or the document has no headings.
 
-**Segmentation Rules**:
-- Use **empty lines** (`\n\n`) as separators
-- Each paragraph must be `≥ min_size (20 chars)`
-- Paragraphs shorter than 20 chars will be **filtered out**
+**Segmentation Rules**: Use **empty lines** (`\n\n`) as separators; each paragraph must be `≥ min_size` (default 20 chars), shorter ones are filtered out.
 
-**Example 3: TXT Command Documentation (with empty lines)**
+**⚠️ High-frequency pitfall 2: a one-command-per-line concise format gets filtered in bulk** — each entry under 20 chars is dropped, resulting in 0 chunks. Command documents must add a description to each command:
 
-```txt
-/back - Return to death point
-After you die, you can use this command.
-Cooldown: 30 seconds
-
-/spawn - Teleport to spawn
-Teleport to the server's spawn area.
-All players can use this.
 ```
-
-**Segmentation Result**:
-```
-Chunk 1: "/back - Return to death point\nAfter you die...Cooldown: 30 seconds" (~70 chars) ✅
-Chunk 2: "/spawn - Teleport to spawn\nTeleport to the server's spawn area...All players can use this." (~80 chars) ✅
-```
-
-**✅ Advantages**:
-- Natural segmentation by empty lines
-- Maintains command integrity
-
-**⚠️ Note**:
-- No heading markers → loses the BM25 heading bonus (-15 × weight)
-- Command names in plain text carry lower weight
-
----
-
-**Example 4: TXT Command Documentation (no empty lines)** ❌ **Critical Issue**
-
-```txt
-/back - Return to death point
-After you die, you can use this command.
-Cooldown: 30 seconds
-/spawn - Teleport to spawn
-Teleport to the server's spawn area.
-/home - Go home
-Teleport to your home.
-```
-
-**Segmentation Result**:
-```
-Strategy 1: No # headings → Failed
-Strategy 2: No empty lines → Entire document as 1 paragraph (~170 chars)
-  ↓ 170 < max_size (500)
-  Result: 1 large chunk containing all commands ❌
-```
-
-**❌ Problem**:
-- All commands are mixed together
-- BM25 retrieval cannot distinguish them
-- A user searching "back" gets a large chunk containing all commands
-
-**✅ Correct Approach**: You must add empty lines between commands!
-
----
-
-**Example 5: Short Command List (< 20 chars)** ⚠️ **Will Be Filtered**
-
-```txt
+❌ Wrong: One command per line (filtered by min_size)
 /back go back
-
 /spawn go spawn
 
-/home go home
-
-/money balance
-```
-
-**Segmentation Result**:
-```
-Chunk 1: "/back go back" (13 chars) ❌ Less than 20 chars, filtered
-Chunk 2: "/spawn go spawn" (15 chars) ❌ Less than 20 chars, filtered
-Chunk 3: "/home go home" (13 chars) ❌ Less than 20 chars, filtered
-Chunk 4: "/money balance" (14 chars) ❌ Less than 20 chars, filtered
-
-Result: 0 chunks ❌ All commands filtered!
-```
-
-**⚠️ Important Note**:
-- The `min_size: 20` configuration filters out too-short chunks
-- **A one-command-per-line concise format will be filtered!**
-- You must add detailed descriptions so that each command chunk is ≥ 20 chars
-
-**✅ Correct Approach**:
-```txt
+✅ Correct: Command entries with descriptions (each ≥ 20 chars)
 /back - Return to death point
 After you die, use this command to quickly return to your death location.
 Cooldown: 30 seconds.
-
-/spawn - Teleport to spawn
-Teleport to the server's spawn area, all players can use this.
-Spawn is a safe zone where PVP is prohibited.
 ```
-
----
 
 #### Strategy 3: Split by Fixed Size 🔧 **Fallback**
 
-**Trigger Condition**: Paragraph segmentation also fails (continuous text with no empty lines)
+**Trigger Condition**: Paragraph segmentation also fails (continuous text with no empty lines).
 
-**Segmentation Rules**:
-- Maximum `max_size (500 chars)` per chunk
-- Prefer cutting at **sentence boundaries** (`.` `!` `?` `\n`)
-- Adjacent chunks have `overlap (30 chars)` of overlap
-
-**Example 6: Continuous Text (No Headings, No Empty Lines)**
-
-```txt
-The server has various commands, /back to return to your death point, /spawn to return to spawn, /home to go home, /money to check balance, /tpa to request teleport. These commands are very commonly used; beginners are recommended to familiarize themselves with these basic commands first.
-```
-
-**Segmentation Result**:
-```
-Strategy 1: No headings → Failed
-Strategy 2: No empty lines → Entire as 1 paragraph (~230 chars)
-Strategy 3: 230 < max_size (500) → Not triggered
-Result: 1 chunk (~230 chars)
-```
-
----
-
-**Example 7: Ultra-long Continuous Text (>500 chars)**
-
-```txt
-The server has many commands, including /back to return to your death point, /spawn to return to spawn, /home to go home, /money to check balance, /tpa to request teleport, /warp to teleport to landmarks, /kit to claim kits, /sell to sell items, /buy to buy items, /pay to transfer to other players, /balance to check balance, /afk to set away status, /nick to change nickname, /hat to wear an item on your head, /ender to open the ender chest, /workbench to open a workbench, /anvil to open an anvil, /enchant to open an enchanting table. These commands cover all aspects of the server, from teleportation to the economy system, from social to practical tools, everything is available. Beginners are recommended to learn the basic commands first, then gradually master the advanced commands. Veteran players can use these commands to improve efficiency and optimize their experience. The server will also regularly update new commands, please follow announcements.
-```
-
-**Segmentation Result**:
-```
-Strategy 1: No headings → Failed
-Strategy 2: No empty lines → Entire as 1 paragraph (~750 chars)
-Strategy 3: 750 > max_size (500) → Triggered
-```
-
-**If it exceeds 500 chars**:
-```
-Chunk 1: "The server has many commands...enchanting table." (~400 chars, cut at a period) ✅
-Chunk 2: "These commands cover all...everything is available." (~200 chars, 30 chars overlap) ✅
-Chunk 3: "Beginners are recommended...follow announcements." (~150 chars) ✅
-```
+**Segmentation Rules**: Maximum `max_size` (default 500 chars) per chunk, prefer cutting at **sentence boundaries** (`.` `!` `?` `\n`), adjacent chunks overlap by `overlap` (default 30 chars).
 
 ---
 
@@ -528,43 +344,6 @@ knowledge:
 | `min_size` | Filter out too-short, meaningless chunks | 20 | **⚠️ Short command lists will be filtered!** |
 | `overlap` | Maintain context between adjacent chunks | 30 | Strategy 3 only, prevents information loss |
 
-**⚠️ `min_size` Important Reminder**:
-
-If you write command documentation in the following format:
-
-```txt
-❌ Wrong: One command per line (will be filtered)
-/back go back
-/spawn go spawn
-/home go home
-```
-
-You must change it to:
-
-```txt
-✅ Correct: Add detailed descriptions (≥ 20 chars)
-/back - Return to death point
-After you die, use this command to quickly return to your death location.
-Cooldown: 30 seconds.
-
-/spawn - Teleport to spawn
-Teleport to the server's spawn area, all players can use this.
-```
-
-Or use Markdown format:
-
-```markdown
-✅ Recommended: Use heading segmentation
-## /back - Return to death point
-After you die, use this command to quickly return to your death location.
-Cooldown: 30 seconds.
-
-## /spawn - Teleport to spawn
-Teleport to the server's spawn area, all players can use this.
-```
-
----
-
 **Each chunk contains**:
 - The complete content text
 - Heading hierarchy information (used for weight calculation)
@@ -572,148 +351,28 @@ Teleport to the server's spawn area, all players can use this.
 
 ---
 
-### Comprehensive Scoring Algorithm
+### Comprehensive Scoring Algorithm (Key Points)
 
-When a user asks a question, the system scores all chunks:
+When a user asks a question, the system scores all chunks; the total score has four components:
 
-#### Level 1: Full Question Match (+50 bonus)
+| Bonus | Rule | Score |
+|-------|------|-------|
+| **Full question match** | The chunk body contains the player's **entire raw question** (lowercased substring match — no tokenization, no keyword extraction) | +50 |
+| **BM25 keyword scoring** | Per keyword: IDF × TF × (k1+1)/(TF+k1×lengthNorm) × keyword weight × 5.0 | Accumulated per keyword |
+| **Heading position weighting** | A keyword hits a heading line (starting with `#`) — at most once per keyword, stackable across keywords | +15 × keyword weight |
+| **Exact match bonus** | Any keyword appears in the chunk | +10 |
 
-The system takes the player's **raw question** directly (only lowercased — no tokenization, no stop-word removal, no keyword extraction) and compares it against each chunk. If a chunk's content **contains the entire raw question**, it gets a +50 bonus:
+**Key Points**:
 
-```
-User question: "claim land"  →  lowercased: "claim land"
+- The **full question match** triggers easily for short / single-keyword questions ("claim land"); long questions almost never trigger — so "writing the core concept words into the document" is more reliable than "copying the player's exact sentence".
+- **Keyword extraction** uses HanLP tokenization + TF-IDF keyword selection (three-layer strategy, compatible with short text); **IDF is computed internally by the retriever** (BM25+ variant) — HanLP only extracts.
+- **Keyword weight**: length ≥ 4 → 3; = 3 → 2; < 3 → 1.
+- **k1 / b**: term-frequency saturation 1.5, length normalization 0.75; **short documents (< 50 chars) are not length-penalized** (command docs don't score too low just for being short).
+- **Embedding fusion** (when semantic retrieval is on): BM25 and vector cosine similarity are fused by rank via RRF (`rrf_k`, default 60); chunks hit by both paths rank first.
 
-Matching chunk (content contains the whole "claim land"):
-"""
-## How to Claim Land?
+(The exact scoring formula is internal code behavior; for tuning details see the maintainer docs. Server owners only need the table above: well-written content, heading hits, and a full question match earn the full bonus.)
 
-You can use the /claim command to define your territory...
-"""
-```
-
-Score: +50
-
-**Note**: This +50 is a substring match against the **entire raw question**, NOT a per-keyword match after tokenization. Therefore:
-- **Short / single-keyword questions** (e.g. a player simply saying "claim land") match easily, and the +50 bonus is significant.
-- **Long questions** (full sentences with "?", "how", etc., like "How do I claim land?") almost never appear verbatim in any knowledge chunk's content, so the +50 usually does NOT trigger — here Level 2/3 per-keyword matching carries the weight.
-- So "writing the core concept words into the document" is more reliable than "copying the player's exact sentence" (see the heading bonus and keyword scoring below).
-
----
-
-#### Level 2: BM25 Keyword Scoring
-
-Keywords are extracted from the user's question using the HanLP TF-IDF algorithm (Chinese) / tokenizer + stop-word filtering (English), then the match degree is calculated using the BM25 formula:
-
-```
-User question: "I want to build a farm, what do I need?"
-
-Extracted keywords: ["farm", "need"]
-
-Matching chunk:
-"""
-## Farm Building Guide
-
-Building a farm requires preparation:
-1. Seeds
-2. Water
-3. Tools
-"""
-```
-
-**Chinese Word Segmentation Optimization (v1.4.3 update)**:
-- **Three-layer keyword extraction strategy**: original query + segmentation result + TF-IDF keywords, compatible with both short text and long documents
-- **Single-character query optimization**: supports single-character queries like "bow", "sword" via the custom dictionary and stop-word checks
-- **Intelligent stop-word filtering**: filters meaningless words like "的", "了", "吗"
-- **TF-IDF automatic important-keyword extraction**: calculates keyword weights based on the HanLP TF-IDF algorithm
-- **Built-in vocabulary support**: loads built-in vocabulary from the `internal/vocabulary/` directory inside the JAR, merges it with the custom vocabulary, and deduplicates automatically
-
----
-
-#### Level 3: Heading Match (Base Priority)
-
-If neither the content nor the keywords match, it matches headings:
-
-```
-User question: "What are the rules?"
-
-Matching chunk headings:
-- "# Server Rules" → +15 × keyword weight
-- "## Basic Rules" → +15 × keyword weight
-```
-
-**Scoring Formula**:
-
-#### Level 1: Full Question Match
-- If chunk content contains the complete user question: +50.0
-
-#### Level 2: BM25 Keyword Scoring
-```
-Base Score = TF × (k1 + 1) / (TF + k1 × lengthNorm)
-```
-
-**BM25 Formula Components**:
-- **TF (Term Frequency)**: number of times the keyword appears in the document
-- **IDF (Inverse Document Frequency)**: automatically calculated by HanLP TF-IDF
-- **lengthNorm (Document Length Normalization)**: `1 - b + b × (docLength / avgDocLength)`
-- **k1 (Term Frequency Saturation Parameter)**: default 1.5 (recommended 1.2-2.0)
-- **b (Document Length Normalization Parameter)**: default 0.75 (recommended 0.5-0.8)
-
-**Calculation Formula**:
-```
-Keyword Score = TF × (k1 + 1) / (TF + k1 × lengthNorm)
-```
-
-**Keyword Weight**:
-- Length ≥ 4: weight 3
-- Length = 3: weight 2
-- Length < 3: weight 1
-
-#### Level 3: Position Weighting
-If a keyword appears in a heading (a line starting with `#`):
-```
-Keyword Score += 15.0 × Keyword Weight
-```
-
-#### Level 4: Exact Match Bonus
-If any keyword appears in the document:
-```
-Total Score += 10.0
-```
-
-#### Final Score
-```
-Total Score = 50.0 (full question match, if present)
-    + Sum of all keywords' BM25 scores
-    + Sum of all heading-weighted BM25 scores
-    + 10.0 (exact match bonus, if present)
-```
-
----
-
-**Example Calculation**:
-
-User question: "claim-land method"
-Extracted keywords: ["claim-land", "method"]
-Document chunk:
-```
-## How to Claim Land?
-
-1. Prepare 10 gold coins
-2. Stand at the location you want to claim
-3. Execute `/claim`
-```
-
-Scoring Process:
-1. Full question match: × (does not contain the whole question)
-2. Keyword "claim-land" (length=2, weight=1):
-   - TF=3, Score = 3 × 1.5 / (3 + 1.5 × 0.6) = 2.25 × 1 = 2.25
-3. Keyword "method" (length=2, weight=1):
-   - TF=2, Score = 2 × 1.5 / (2 + 1.5 × 0.6) = 1.5 × 1 = 1.5
-4. Position Weighting: check "## How to Claim Land?" for "claim-land" and "method" → only "claim-land"
-   - Extra bonus for the keyword in the heading: +15.0 × 1 = +15.0
-5. Exact Match: √ (some keyword present in the document)
-
-Final Score ≈ 2.25 + 1.5 + 15.0 + 0 = 18.75
+**Magnitude example**: question "claim land method" — a chunk headed "## How to Claim Land?" whose body contains both keywords: BM25 scores about 36 + 24, heading weighting +15, exact match +10, total ≈ 85 (above the noise floor, guaranteed to be recalled).
 
 ---
 
@@ -787,7 +446,7 @@ knowledge:
       - "claim"
       - "territory"
       - "redstone"
-    words_en: []                   # English custom words
+    words_en: []                   # English custom words (excerpt — the default file ships with 7 English words)
 ```
 
 **Final filter gate**: `max(noise_floor, max score × relative_threshold)`. This two-stage filter mathematically guarantees that as long as the top-scoring chunk exceeds the noise floor, **at least 1** relevant result is returned — never the "relevant content exists but nothing is returned" case.
@@ -855,7 +514,7 @@ The old single hard threshold `min_relevance_score` (default 30) has been replac
 | Parameter | Default | Purpose |
 |-----------|---------|---------|
 | `noise_floor` | 25.0 | **Noise floor (hard gate)**: chunks with an absolute score below this are discarded outright, no matter how high the top score is |
-| `relative_threshold` | 0.2 | **Relative threshold (soft gate)**: chunks scoring below "current top score × this ratio" are discarded (tuned from 0.3 in v2.2.0 for better recall of tangentially related questions) |
+| `relative_threshold` | 0.2 | **Relative threshold (soft gate)**: chunks scoring below "current top score × this ratio" are discarded (default 0.2, tuned down from 0.3 in a later development version for better recall of tangentially related questions) |
 | `rrf_k` | 60 | RRF fusion parameter (only effective when Embedding is enabled; see the Embedding section below) |
 
 **Final gate** = `max(noise_floor, top score × relative_threshold)`.
@@ -863,7 +522,7 @@ The old single hard threshold `min_relevance_score` (default 30) has been replac
 Tuning directions:
 - **Want more results** (also answer tangentially related questions): lower `noise_floor`, lower `relative_threshold`.
 - **Want stricter behavior** (stay silent rather than mislead when unsure): raise both.
-- Most server owners can **just keep the defaults** — `relative_threshold` was tuned from 0.3 to 0.2 in v2.2.0 (better recall, empty-recall behavior unchanged).
+- Most server owners can **just keep the defaults** — the default `relative_threshold` is 0.2 (tuned down from 0.3 in a later development version: better recall, empty-recall behavior unchanged).
 
 **Behavior when no content matches (v2.2.0)**: when the knowledge base truly has no relevant content (or the server has no knowledge files at all), retrieval returns empty and nothing is injected — the AI answers normally and **never mentions the knowledge base**, exactly as if none were configured. When a daily question accidentally retrieves irrelevant chunks, the AI simply ignores them and answers normally, **never fabricating specifics (times, numbers, drops, etc.) from weakly related chunks**. If Embedding is enabled and no chunk passes `min_similarity`, the system automatically falls back to keyword retrieval with the noise floor — weak chunks are not surfaced either.
 
@@ -1124,84 +783,7 @@ Regarding the question of how to claim a piece of land belonging to yourself on 
 
 ## 🧱 Standard File Template (Copy and Use Directly)
 
-> The full template is in the same directory: **Knowledge Base File Template.md** (Chinese version: `doc/文档/知识库文件模板.md`). Below is a ready-to-copy working sample — replace the content with your server's real information.
-> The `<!-- -->` comments in the file are the writing rules; understanding them lets you optimize any knowledge file.
-
-```markdown
-# Server Rules and Common Commands
-
-<!-- Writing rules (ordered by impact on recall, high to low):
-   1. Use ## / ### headings to split concepts, and put core words + synonyms in headings.
-   2. Do NOT leave an empty line between a heading and its content (an empty line orphans the content into a headerless chunk).
-   3. Keep each heading section ≤ 500 chars; if longer, split with ### sub-headings.
-   4. Each chunk must be ≥ 20 chars (shorter chunks are dropped).
-   5. Also put core words in the body; write command/proper names in full (longer words weigh more).
-   6. After each rule, add a "Q:" line listing 2~3 phrasings players might use (adds keyword coverage).
-   7. Do not repeat.
-   The system uses BOTH keyword matching and semantic matching, so write clear core words AND explain in plain language.-->
-
-## Claim Land / Territory / Protected Area
-<!-- Heading contains core words + synonyms. -->
-Claiming land (also known as territory, protected area) protects your builds from being destroyed or stolen by other players.
-Q: How do I claim land? / How do I protect my home? / How do I apply for territory?
-
-### Claim Steps
-1. Prepare 10 gold coins
-2. Stand at the center of the area to protect
-3. Type `/claim`
-
-### Related Commands
-- `/claim` —— Define territory
-- `/unclaim` —— Remove territory
-- `/trust <player>` —— Add a trusted member
-
----
-
-## Death Protection / Return to Death Point
-When you die you drop items, but you can use `/back` within 30 seconds to return to your death point and recover them.
-`/back` cannot be used in combat and requires standing still for 3 seconds.
-Q: How do I go back after dying? / Can I recover dropped items? / What's the /back cooldown?
-
-### Related Commands
-- `/back` —— Return to your last death point (30 second cooldown)
-
----
-
-## Economy / Item Prices
-The server's currency unit is Gold. Players can trade freely with each other.
-Q: How much is a diamond? / How do I make money? / Where is the price list?
-
-### Common Item Price Reference
-| Item | Unit Price (Gold) | Note |
-|------|------|------|
-| Diamond | 80-120 | Fluctuates with the market |
-| Netherite Ingot | 500-800 | Rare material |
-| Mending Enchanted Book | 2000-3000 | Top-tier enchantment |
-
-### Ways to Earn Money
-- Mine and sell minerals
-- Fish and sell fish
-- Participate in server events
-
----
-
-## Frequently Asked Questions (FAQ)
-Q: How do I get started as a beginner?
-A: First claim the beginner kit at spawn (`/kit starter`), then use `/spawn` to return to spawn and check the shops.
-Q: How do I privately message another player?
-A: Use `/msg <player> <content>` to send a private message.
-```
-
-**Checklist** (go through this when optimizing any file):
-- ☐ Does every `##` heading contain a core word and at least one synonym?
-- ☐ Is there **no empty line between each heading and its content** (content not orphaned into a headerless chunk)?
-- ☐ Is each section < 500 chars (split with `###` sub-headings if longer)?
-- ☐ Is each chunk ≥ 20 chars (not dropped)?
-- ☐ Do core words appear in the body (not only in the heading)?
-- ☐ Does each rule come with 2~3 likely player phrasings (`Q:`)?
-- ☐ Are commands/prices/steps in lists or tables, right under the heading (no empty lines splitting them)?
-- ☐ Is no rule duplicated anywhere in the file?
-- ☐ Is the file UTF-8 encoded, with a `.md` or `.txt` extension, placed in the `knowledge/` directory?
+For the complete template, the line-by-line writing-rule comments, and the checklist, see **Knowledge Base File Template.md** in the same directory — this guide no longer embeds a template copy, to avoid the two versions drifting apart. Replace the placeholder content in the template with your server's real information.
 
 ---
 
@@ -1209,21 +791,21 @@ A: Use `/msg <player> <content>` to send a private message.
 
 This translates the retrieval system's concrete behavior into "what to do when writing", ordered by impact on recall (high to low):
 
-| Rank | Writing Rule | Underlying System Behavior | Code Location |
-|---|---|---|---|
-| 1 | Use `##` / `###` headings to split concepts, and **put core words + synonyms in headings** | Splits by Markdown headings; keywords in headings get extra weighting `+15 × keyword weight`, stackable across keywords | `splitByMarkdownHeaders`, `calculateRelevance` |
-| 2 | **Do NOT leave an empty line between a heading and its content** | An empty line cuts off the heading chunk, orphaning the following content into a headerless chunk (loses heading bonus, and may be dropped if < 20 chars) | `splitByMarkdownHeaders` |
-| 3 | Also put core words in the body; write command/proper names in **full** | BM25 term-frequency score (× keyword weight × 5) + exact-hit `+10`; longer keywords weigh more (≥4 → ×3, =3 → ×2) | `calculateRelevance`, `BM25Scorer` |
-| 4 | Write out synonyms/aliases for the same concept | A different phrasing by the player can still hit (the query is tokenized before matching) | `Chinese/EnglishTextProcessor.toSearchQuery` |
-| 5 | Keep each heading section under **500 chars**; split with `###` if longer | Sections exceeding `max_size` are secondarily split, and sub-chunks lose the heading | `splitIntoChunks` |
-| 6 | Each chunk must be **≥ 20 chars** | Chunks below `min_size` are dropped | `splitByParagraphs` (`min_size:20`) |
-| 7 | Use lists or tables for commands/prices/steps, **right under the heading, with no empty lines between items** | List items with no empty lines stay in one heading chunk and are recalled together; empty lines cut them apart | `splitByMarkdownHeaders` (empty line = cut boundary) |
-| 8 | Add 2~3 likely player phrasings (`Q:`) per rule | Adds keyword coverage; for short questions the raw question may match as a whole for `+50` | `calculateRelevance` |
-| 9 | Write each rule only once; do not repeat | Duplicates are recalled as two chunks, taking up `max_relevant_chunks` slots and possibly contradicting | `max_relevant_chunks` limit |
+| Rank | Writing Rule | Underlying System Behavior |
+|---|---|---|
+| 1 | Use `##` / `###` headings to split concepts, and **put core words + synonyms in headings** | Splits by Markdown headings; keywords in headings get extra weighting `+15 × keyword weight`, stackable across keywords |
+| 2 | **Do NOT leave an empty line between a heading and its content** | An empty line cuts off the heading chunk, orphaning the following content into a headerless chunk (loses heading bonus, and may be dropped if < 20 chars) |
+| 3 | Also put core words in the body; write command/proper names in **full** | BM25 term-frequency score (× keyword weight × 5) + exact-hit `+10`; longer keywords weigh more (≥4 → ×3, =3 → ×2) |
+| 4 | Write out synonyms/aliases for the same concept | A different phrasing by the player can still hit (the query is tokenized before matching) |
+| 5 | Keep each heading section under **500 chars**; split with `###` if longer | Sections exceeding `max_size` are secondarily split, and sub-chunks lose the heading |
+| 6 | Each chunk must be **≥ 20 chars** | Chunks below `min_size` are dropped |
+| 7 | Use lists or tables for commands/prices/steps, **right under the heading, with no empty lines between items** | List items with no empty lines stay in one heading chunk and are recalled together; empty lines cut them apart |
+| 8 | Add 2~3 likely player phrasings (`Q:`) per rule | Adds keyword coverage; for short questions the raw question may match as a whole for `+50` |
+| 9 | Write each rule only once; do not repeat | Duplicates are recalled as two chunks, taking up `max_relevant_chunks` slots and possibly contradicting |
 
 > **The two paths to better recall**:
 > - ① **Writing optimization** (the table above) — where the value of a paid maintenance service lies;
-> - ② **Retrieval-engine tuning** (see `wiki/已实施/知识库检索引擎增强设计文档.md`: BM25+Embedding RRF fusion, optional rerank, soft thresholds).
+> - ② **Retrieval-engine tuning** (BM25+Embedding RRF fusion, soft-threshold filtering) — continuously tuned by the plugin maintainers;
 >
 > Important: engine tuning **does not change the segmentation/parsing logic** (the three segmentation strategies, `min_size`/`max_size`, and heading weighting all stay the same), so **the writing rules in this table apply both before and after engine upgrades** — the file template needs no changes due to an engine upgrade.
 
@@ -1231,32 +813,11 @@ This translates the retrieval system's concrete behavior into "what to do when w
 
 ## 🎬 Scenario Example: Let the AI Execute Custom Commands (command skill)
 
-When your server has custom commands (provided by Essentials/CMI etc., such as `/back`, `/home`, `/spawn`, `/tpa`, `/menu`) and you want players to trigger them with natural language, write those commands into the knowledge base and use the command skill (skill name `command`, class `CommandSkill`) (enable `command_skill.enabled: true` in `config.yml`).
+When your server has custom commands (provided by Essentials/CMI etc., such as `/back`, `/home`, `/spawn`, `/tpa`, `/menu`) and you want players to trigger them with natural language, use the **command skill** (skill name `command`, class `CommandSkill`).
 
-**Flow**: player speaks → Phase 2 intent recognition [retrieves the knowledge base] → hits the command skill + extracts the `command` parameter → runs as the player. The knowledge base's job is to teach the Phase 2 LLM the commands and produce the correct `command` (no `/`). The command skill is a **fallback skill** — don't write in requests a dedicated skill (economy/market) already covers.
+The command mechanism is now **independent of the knowledge base**: commands are registered in `commands/commands.md` (English: `commands/commands_en.md`) and do NOT go through the knowledge base's segmentation/retrieval/scoring pipeline, nor do they rely on corpus seeding (the HanLP dictionary only scans `knowledge/`, not `commands/`). The command skill is always registered — no toggle needed.
 
-The full example, design notes, and checklist are in the standalone document **"CommandSkill Knowledge Base Example.md"**. Core writing:
-
-````markdown
-# Server Custom Commands
-
-## Return to death point / go back to where you were (/back)
-`/back` takes you back to your last position — usually where you died and dropped items. 30-second cooldown; cannot be used in combat.
-Q: I died, how do I go back for my stuff / can I get my dropped items back / take me back to where I was
-AI executes: back
-
-## Go to your home (/home)
-`/home` teleports you to your set home. If you have multiple homes, append the home name, e.g. `/home main-base`.
-Q: go home / take me to my base / go to my home called main-base
-AI executes: home (or `home main-base` when a name is given)
-````
-
-**Key points**:
-- Write commands in full as `/back` → triggers **corpus seeding** (`back` enters the HanLP dictionary) + long-word weighting (×3)
-- Headings stack **Chinese synonyms** (回家/返回/死亡点) → the main driver of Chinese recall; it's what players hit when speaking Chinese, and corpus seeding can't help here
-- Each entry has a `Q:` with player phrasings + an `AI executes: xxx` stating the command value (no `/`)
-- Always give a concrete example for parameterized commands (e.g. `AI executes: tpa Steve`)
-- Only server custom commands — not requests a dedicated skill already covers
+For the full example, the command document format, design notes, and the checklist, see the standalone document **"CommandSkill Knowledge Base Example.md"**.
 
 ---
 
@@ -1264,4 +825,4 @@ AI executes: home (or `home main-base` when a name is given)
 
 - [Server Owner Guide](./Server%20Owner%20Guide) - Complete configuration, troubleshooting
 - [Personality System Configuration Guide](./Personality%20System%20Guide) - How to make AI better utilize the knowledge base
-- [Bukkit API Reference Manual](./Bukkit%20API%20Reference) - Advanced usage combining the API and the knowledge base
+- [Built-in Skills and Events Capability List](./Built-in%20Skills%20and%20Events%20Capability%20List) - Advanced usage combining the API and the knowledge base (71 API field references in its appendix)

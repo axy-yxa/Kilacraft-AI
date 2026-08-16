@@ -16,15 +16,19 @@ import com.zm.kilacraftAI.model.profile.PlayerProfile;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.OfflineEventAggregator;
 import com.zm.kilacraftAI.service.profile.ProfileManager;
+import com.zm.kilacraftAI.skills.framework.task.LLMBudgetManager;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  * AI 登录问候处理器
+ * <p>
+ * 玩家登录时异步聚合离线事件/好友动态/画像等上下文，经 LLM 生成欢迎语并推送。
  *
  * @author Zm_Mmm
  * @since 2026-05-01
@@ -142,7 +146,7 @@ public class LoginGreetingHandler implements Listener {
         // 全局预算熔断闸门：问候属被动输出，runaway 时降级跳过（问候自身 30min 冷却保证正常极低频）
         if (plugin.getLlmOutputCoordinator() != null) {
             var budget = plugin.getLlmOutputCoordinator().getBudgetManager();
-            if (!budget.tryAcquire(playerUuid, com.zm.kilacraftAI.skills.framework.task.LLMBudgetManager.Priority.PASSIVE)) {
+            if (!budget.tryAcquire(playerUuid, LLMBudgetManager.Priority.PASSIVE)) {
                 PluginLoggerUtil.debug("问候系统", "LLM 预算熔断中，跳过本次问候（玩家 {}）", playerName);
                 return;
             }
@@ -165,21 +169,23 @@ public class LoginGreetingHandler implements Listener {
             plugin.getResponsePipeline().startStream(player, channel, true);
         }
 
-        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(userMessage, player, emptyHistory, handler, systemPrompt, false, true, false, CacheCallTypeEnum.GREETING).thenAccept(greeting -> {
-            // 错误响应（§c 开头）已由 handleError 提示玩家，不持久化到 DB、不写入对话历史，避免污染
-            if (greeting != null && !LLMResponseUtil.isErrorResponse(greeting) && player.isOnline()) {
-                // 问候仅写 DB（source=greeting，DB 加载历史时不回读），不注入内存对话历史：
-                // 问候是孤立 assistant（无配对 user），写入会破坏历史成对结构、并在裁剪时拆散成对消息。
-                ConversationPersistenceService persistence = plugin.getPersistenceService();
-                if (persistence != null) {
-                    persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue());
-                }
-                updateGreetingTime(playerUuid);
-            }
-        }).exceptionally(throwable -> {
-            PluginLoggerUtil.warn("问候系统", "生成问候语失败: {}", throwable.getMessage());
-            return null;
-        });
+        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(userMessage, player, emptyHistory, handler, systemPrompt, false, true, false, CacheCallTypeEnum.GREETING)
+                .orTimeout(180, TimeUnit.SECONDS)
+                .thenAccept(greeting -> {
+                    // 错误响应（§c 开头）已由 handleError 提示玩家，不持久化到 DB、不写入对话历史，避免污染
+                    if (greeting != null && !LLMResponseUtil.isErrorResponse(greeting) && player.isOnline()) {
+                        // 问候仅写 DB（source=greeting，DB 加载历史时不回读），不注入内存对话历史：
+                        // 问候是孤立 assistant（无配对 user），写入会破坏历史成对结构、并在裁剪时拆散成对消息。
+                        ConversationPersistenceService persistence = plugin.getPersistenceService();
+                        if (persistence != null) {
+                            persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue());
+                        }
+                        updateGreetingTime(playerUuid);
+                    }
+                }).exceptionally(throwable -> {
+                    PluginLoggerUtil.warn("问候系统", "生成问候语失败: {}", throwable.getMessage());
+                    return null;
+                });
     }
 
     private void updateGreetingTime(UUID playerUuid) {

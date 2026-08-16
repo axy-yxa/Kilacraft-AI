@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
@@ -36,7 +37,9 @@ public final class ReloadCommand {
             return;
         }
 
-        String senderName = sender instanceof Player p ? p.getName() : "Console";
+        // Mod 面板命令通道经 playerOf 解包，避免审计日志记成 Console
+        Player senderPlayer = ModCommandSender.playerOf(sender);
+        String senderName = senderPlayer != null ? senderPlayer.getName() : "Console";
         // 快照重载前的语言/Embedding 状态，用于检测是否需要重建知识库（避免缓存与新语言 chunk 失配）
         boolean prevIsChinese = plugin.getConfigManager().isChinese();
         boolean prevEmbeddingEnabled = plugin.getConfigManager().isEmbeddingEnabled();
@@ -54,7 +57,7 @@ public final class ReloadCommand {
                 plugin.getPersistenceService().refreshMaxHistory(reloadedMaxHistory);
             }
 
-            // 刷新 LLM 预算/熔断阈值（D6/D13），使 llm.yml 改动即时生效
+            // 刷新 LLM 预算/熔断阈值，使 llm.yml 改动即时生效
             if (plugin.getLlmOutputCoordinator() != null) {
                 plugin.getLlmOutputCoordinator().refreshBudget();
             }

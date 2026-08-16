@@ -16,6 +16,7 @@ action_descriptions:
     Function: Check whether the current version has an update, and return the full latest version info.
     Parameters: none.
     Returns data fields: current_version (current version), latest_version (latest version number), has_update (boolean, whether an update exists), release_url (download URL), published_at (release date), changelog (full changelog).
+    If the returned current_version is higher than latest_version, the running build is an early-access version (not officially released; some users received trial access through special channels), still within the latest-version scope. Report it as-is; it is not a data contradiction.
 
   read_changelog: |
     Function: Read the full changelog of a specific historical version.

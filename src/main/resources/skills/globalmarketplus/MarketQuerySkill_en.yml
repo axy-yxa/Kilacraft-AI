@@ -8,7 +8,7 @@
 
 description: |
   Global market query skill. Supports: query player account balance (query_balance), query market price for a specified item (query_price), query all listed market items (query_items), query whether a specified item is for sale and seller info (query_availability), query the player's own listed items (query_my_items), query items listed by a specific seller (query_seller_items), query player mailbox pending mail (query_mailbox), query market statistics (query_market_stats).
-  Covered scenarios: use when users ask about money, balance, prices, item prices, what's on the market, if an item is for sale, what am I selling, my items, mailbox, mail, or market statistics.
+  Covered scenarios: use when users ask about money, balance, prices, item prices, what's on the market, if an item is for sale, what am I selling, my items, mailbox, mail, or market statistics. Looking up an item listed on the market (without a purchase intent) also belongs to this skill — use query_items to list items for sale; only route to MarketActionSkill.search_item when the user explicitly wants to buy or open the purchase page.
   Reverse boundary: this skill supports read-only queries only; it does not support purchasing, selling, listing, delisting, transfers, or other write operations (those are handled by MarketActionSkill).
 
 action_descriptions:

@@ -77,7 +77,7 @@ public class SuggestionService {
             return;
         }
 
-        // 预算预检：SUGGESTION 档在熔断窗口内静默跳过
+        // 预算预检：PASSIVE 档在熔断窗口内静默跳过
         LLMBudgetManager budget = plugin.getLlmOutputCoordinator() != null ? plugin.getLlmOutputCoordinator().getBudgetManager() : null;
         if (budget != null && !budget.tryAcquire(player.getUniqueId(), LLMBudgetManager.Priority.PASSIVE)) {
             PluginLoggerUtil.debug("对话推荐", I18nService.tr("LLM 预算熔断中，跳过推荐（玩家 {}）", playerName));
@@ -112,7 +112,13 @@ public class SuggestionService {
             }
 
             PluginLoggerUtil.debug("对话推荐", I18nService.tr("展示给 {} 的前 {} 条推荐：{}", playerName, suggestions.size(), String.join(" | ", suggestions)));
-            displayer.display(player, suggestions, config.getDisplayTitle(), config.getDisplayClickHint(), config.getDisplaySeparator());
+
+            // Mod 通道分流：装了 Mod 的玩家走 RECOMMEND 包（Mod 自渲染可点击按钮），否则原生聊天框展示
+            if (plugin.getModConnectionManager() != null && plugin.getModChannelHandler() != null && plugin.getModConnectionManager().isModReady(player.getUniqueId())) {
+                plugin.getModChannelHandler().sendRecommend(player, suggestions);
+            } else {
+                displayer.display(player, suggestions, config.getDisplayTitle(), config.getDisplayClickHint(), config.getDisplaySeparator());
+            }
         }).exceptionally(ex -> {
             PluginLoggerUtil.warn("对话推荐", I18nService.tr("为 {} 生成推荐话题失败: {}", playerName, ex.getMessage()));
             return null;

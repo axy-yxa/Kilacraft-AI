@@ -1,6 +1,6 @@
-# Kilacraft-AI - Plugin Command Mode Detailed Guide
+# Kilacraft-AI Plugin Command Mode Detailed Guide
 
-> **Last Updated**: 2026-08-04  
+> **Last Updated**: 2026-08-16  
 > **Description**: This document details how third-party plugins can interact with Kilacraft-AI through plugin command mode
 
 ---
@@ -11,6 +11,7 @@
 - [Core Concepts](#core-concepts)
 - [Command Format and Parameters](#command-format-and-parameters)
 - [Callback Mechanism Details](#callback-mechanism-details)
+- [Native MythicMobs Placeholder Integration](#native-mythicmobs-placeholder-integration)
 - [Callback Method Optimization Best Practices](#callback-method-optimization-best-practices)
 - [Complete Integration Examples](#complete-integration-examples)
 - [Personality System Configuration](#personality-system-configuration)
@@ -41,9 +42,9 @@ Plugin command mode is a dedicated interface designed by Kilacraft-AI for **thir
 |------|---------------|------------------|-------------------------|-------------------|------------------|
 | **ChatListener** | `@ai` keyword / continuous chat | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Player active interaction |
 | **KilacraftCommand** | in-game `/kila <message>` | ✅ Enabled | ✅ Smart injection | ❌ Not needed | Server owner/admin queries |
-| **Plugin Command** | `/kila plugins ...` | ❌ Disabled | ✅ Normal retrieval | ✅ **Required** | Third-party plugin integration |
+| **Plugin Command** | `/kila plugins ...` | ❌ Disabled | ✅ Normal retrieval | ✅ Recommended (or poll/placeholder retrieval) | Third-party plugin integration |
 
-> Running `/kila <message>` from the console no longer triggers AI dialogue (the console AI chat entry has been removed); the console can only use `/kila plugins`.
+> The console cannot initiate AI dialogue (the console AI chat entry has been removed); `/kila plugins` is the AI-call entry point available to the console (management commands such as `reload`/`doctor`/`about` are also available from the console).
 
 ### Why Doesn't Plugin Command Mode Enable Agent Capability?
 
@@ -85,7 +86,7 @@ Plugin command mode is a dedicated interface designed by Kilacraft-AI for **thir
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `<personality_name>` | String | ✅ | Personality name defined in `personalities.yml` |
-| `<message_content>` | String | ✅ | Message to send to AI (supports spaces) |
+| `<message_content>` | String | ✅ | Message to send to AI (**must be a single word**; wrap multi-word phrases in double quotes, e.g. `"What are the server rules"`) |
 | `<player_uuid>` | UUID | ✅ | Target player's UUID (standard format) |
 | `[callback_command...]` | String | ❌ | Command to auto-execute after AI completion (supports `{response}` placeholder) |
 
@@ -167,97 +168,40 @@ public boolean onCommand(CommandSender sender, Command command, String label, St
 
 ---
 
+## Native MythicMobs Placeholder Integration (No Callback)
+
+When the server has MythicMobs installed and runs on JDK ≥ 21, Kilacraft-AI automatically registers the native MythicMobs placeholder `ai.answer` (implementation class `compat/mythicmobs/placeholders/all/AIAnswerPlaceholder.java`), letting MythicMobs skills receive the AI reply **without a callback command**.
+
+**Placeholder format**: `<caster.ai.answer{type=personality}>`
+
+- `type` is the personality name defined in `personalities.yml` (must be pre-configured); dynamic placeholders are supported: `<caster.ai.answer{type=<skill.puppet>}>`
+- Under the hood it calls `ConversationManager.pollLatestAIResponse(playerUUID, personality)` — **read-and-delete** (one-time consumption), sharing the same latest-reply cache (key = `UUID_personality`) as callback commands
+- Returns `UNDEFINED` while the AI has not finished generating a reply; the skill must handle waiting/retry itself
+
+**MythicMobs skill example**:
+
+```yaml
+fox_npc_skill:
+  Skills:
+  - cmd{c="kilacraft plugins Fox \"What are the server rules\" <caster.uuid>"} @self
+  - delay 60
+  - message{m="<caster.ai.answer{type=Fox}>"} @self
+```
+
+> Multi-word messages in `cmd` are wrapped in double quotes; the placeholder reads the reply written by commands without callbacks (commands with callbacks delete the cache after the callback finishes — both share the same data and are mutually exclusive).
+
+---
+
 ## Callback Method Optimization Best Practices
 
-### ⚠️ Key Optimization: Avoid Blocking Main Thread
+Callback commands run on the **main thread** as console. If the handler runs time-consuming operations directly, it blocks the main thread and causes server lag. **Correct pattern: parse parameters quickly and return `true` immediately, put time-consuming logic in an async thread, and switch back to the main thread for Bukkit API operations (such as sending messages).**
 
-**Problem:**
-When third-party plugins execute time-consuming operations in callback commands, they block Minecraft main thread, causing server lag.
-
-**Solution:**
-**Return immediately** in callback command handler, then execute business logic asynchronously.
-
-### ✅ Recommended Callback Handling Method
-
-```java
-@Override
-public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-    if (!command.getName().equalsIgnoreCase("myplugin") || args.length == 0) {
-        return false;
-    }
-    
-    if (args[0].equals("handle_ai")) {
-        // Parse parameters
-        String playerName = args[args.length - 1];
-        StringBuilder responseBuilder = new StringBuilder();
-        for (int i = 1; i < args.length - 1; i++) {
-            if (i > 1) responseBuilder.append(" ");
-            responseBuilder.append(args[i]);
-        }
-        String aiResponse = responseBuilder.toString();
-        
-        // ✅ Key: Return immediately, tell Bukkit command completed
-        // This won't block main thread
-        
-        // Execute business logic asynchronously
-        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
-            // Execute time-consuming operations here
-            // For example: database queries, API calls, complex calculations
-            
-            // If need to send message to player, switch back to main thread
-            Bukkit.getScheduler().runTask(this, () -> {
-                Player player = Bukkit.getPlayer(playerName);
-                if (player != null && player.isOnline()) {
-                    player.sendMessage("§e[NPC Fox] §f" + aiResponse);
-                }
-            });
-        });
-        
-        // ✅ Return true immediately, indicating command successfully processed
-        return true;
-    }
-    
-    return false;
-}
-```
-
-### ❌ Not Recommended Approach
-
-```java
-@Override
-public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-    if (args[0].equals("handle_ai")) {
-        // ❌ Wrong: Execute time-consuming operation on main thread
-        Thread.sleep(5000);  // Simulate time-consuming operation
-        
-        // ❌ This blocks main thread for 5 seconds, causing server lag!
-        Player player = Bukkit.getPlayer(playerName);
-        player.sendMessage("§e[NPC Fox] §f" + aiResponse);
-        
-        return true;
-    }
-    return false;
-}
-```
-
-### Why Do This?
-
-1. **Kilacraft-AI's timeout protection only monitors main thread command execution time**
-   ```yaml
-   plugin_command:
-     callback_timeout_seconds: 3  # Monitor main thread command execution time
-   ```
-
-2. **If callback command executes over 3 seconds on main thread**
-   - Kilacraft-AI will forcibly interrupt command execution
-   - Log warning: `[WARN] Callback command execution timeout (3s), forcibly interrupted`
-   - But this **won't** interrupt async tasks you've already started
-
-3. **Advantages of async processing**
-   - ✅ Don't block main thread, server runs smoothly
-   - ✅ Can execute any time-consuming business logic
-   - ✅ Kilacraft-AI's timeout protection won't affect your async tasks
-   - ✅ Need to switch back to main thread at appropriate time to send messages
+**Key Points:**
+- ✅ Return `true` immediately: Kilacraft-AI has timeout protection for main-thread callback execution (`plugin_command.callback_timeout_seconds` in `config.yml`, default 3 seconds); commands exceeding 3 seconds are forcibly interrupted with a warning log — this is expected behavior
+- ✅ The timeout interruption only affects the main-thread command; already-started async tasks are not interrupted
+- ❌ Don't run time-consuming operations on the main thread (`Thread.sleep`, database queries, external API calls, etc.) — it blocks the main thread and causes server lag
+- ❌ Don't rely on the timeout interruption to manage async tasks — ensure async tasks can finish on their own
+- ⚠️ Async threads cannot call Bukkit APIs directly (such as sending messages) — switch back to the main thread
 
 ### Complete Async Processing Example
 
@@ -358,27 +302,7 @@ Assume you want to develop a plugin allowing players to ask about server rules t
 
 #### Step 1: Define Personalities (`personalities.yml`)
 
-```yaml
-# Common prompt (shared by all personalities)
-common_prompt: "You are an NPC on a Minecraft server, conversing with the player."
-
-# Fox personality
-Fox: |
-  You are a clever fox NPC who speaks playfully and cutely.
-  Like to end sentences with "~", often use emojis.
-  Well-versed in server rules, answer player questions in interesting ways.
-
-# Strict Teacher personality
-Strict Teacher: |
-  You are a strict Minecraft teacher with high standards for students.
-  Speak concisely and directly, but patiently answer questions.
-  Focus on teaching game mechanics, redstone circuits, and building techniques.
-
-# Adventure Partner personality
-Adventure Partner: |
-  You are a loyal adventure partner, cheerful and humorous.
-  Love sharing adventure stories, providing combat advice, always encouraging players to explore bravely.
-```
+Define personalities per the example in the "Personality System Configuration" section below (this scenario uses the `Fox` personality).
 
 > **Personality prompts must be purely static**: dynamic placeholders like `{player}` are no longer replaced in the system prompt (the system prompt is fully static to maximize provider prefix-cache hit rate). Player names, real-time status, and other dynamic information are injected into the user message by the framework. A literal `{player}` left in the personality text will be sent to the LLM unreplaced.
 
@@ -401,9 +325,9 @@ public void onNPCInteract(PlayerInteractEntityEvent event) {
             player.getName()
         );
         
-        // Call Kilacraft-AI plugin command
+        // Call Kilacraft-AI plugin command (wrap multi-word messages in double quotes)
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), String.format(
-            "kilacraft plugins Fox What are the server rules %s %s",
+            "kilacraft plugins Fox \"What are the server rules\" %s %s",
             player.getUniqueId().toString(),
             callbackCommand
         ));
@@ -419,7 +343,7 @@ public void onNPCInteract(PlayerInteractEntityEvent event) {
 # MythicMobs skill configuration example
 fox_npc_skill:
   Skills:
-  - cmd{c="kilacraft plugins Fox What are the server rules <caster.uuid> myplugin handle_ai {response} <caster.name>"} @self
+  - cmd{c="kilacraft plugins Fox \"What are the server rules\" <caster.uuid> myplugin handle_ai {response} <caster.name>"} @self
 ```
 
 > 💡 **Tip**: Method B suits plugins supporting command execution in configuration (like MythicMobs, Skript, etc.), no Java coding required.
@@ -442,7 +366,7 @@ commands:
 ```
 Player right-clicks "Fox NPC"
     ↓
-Console executes: /kila plugins Fox What are the server rules xxx-uuid myplugin handle_ai {response} player_name
+Console executes: /kila plugins Fox "What are the server rules" xxx-uuid myplugin handle_ai {response} player_name
     ↓
 AI generates response (async, about 2-5 seconds)
     ↓
@@ -540,14 +464,14 @@ settings:
 
 ## FAQ
 
-### Q1: Why not recommend using commands without callbacks?
+### Q1: How to retrieve the AI reply from commands without callbacks?
 
-**A:** Commands without callbacks cache AI responses in memory, but there's no standard method to retrieve responses. This approach:
-- ❌ No officially supported retrieval method
-- ❌ Requires self-developed polling or placeholder mechanisms
-- ❌ May cause memory leaks (cache not cleaned)
+**A:** Commands without callbacks write the AI reply into the `ConversationManager` latest-reply cache (key = `UUID_personality`), with two official retrieval paths:
 
-**Recommended practice:** Always use callback commands, the only officially supported integration method.
+- **Java plugins**: call `KilacraftAI.getInstance().getConversationManager().pollLatestAIResponse(playerUUID, personality)` to poll. This method is **read-and-delete** (one-time consumption); if never read, the cache entry stays in memory.
+- **Native MythicMobs placeholder**: when MythicMobs is installed (JDK ≥ 21), the plugin automatically registers `<caster.ai.answer{type=personality}>`, usable without a callback command; it returns `UNDEFINED` while the AI has not replied. See the "Native MythicMobs Placeholder Integration" section.
+
+**Recommended practice:** Callback commands remain the simplest and preferred integration method; MythicMobs scenarios can use the native placeholder; pure polling suits only plugins with their own scheduling, and remember to consume the cache promptly.
 
 ### Q2: What if callback command execution times out?
 
@@ -610,8 +534,8 @@ if (player != null && player.isOnline()) {
 # Test basic functionality
 /kila plugins default Hello 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin test_callback {response}
 
-# Test different personalities
-/kila plugins Fox What are the server rules 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin handle_ai {response} player_name
+# Test different personalities (wrap multi-word messages in double quotes)
+/kila plugins Fox "What are the server rules" 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin handle_ai {response} player_name
 ```
 
 ---
@@ -622,5 +546,4 @@ if (player != null && player.isOnline()) {
 - [Personality System Configuration Guide](./Personality%20System%20Guide)
 - [Skill SPI Integration Guide](./Skill%20SPI%20Integration%20Guide)
 - [System Architecture Details](./System%20Architecture%20Details)
-
 

@@ -59,6 +59,8 @@ help:
   # 大模型缓存统计（kilacraft.admin.cache 权限）
   cache: " §b/kila cache §7[页码] §8- §f查看大模型缓存统计"
   cache-reset: " §b/kila cache reset §8- §f重置缓存统计"
+  # 对话分享（kilacraft.share 权限）
+  share: " §b/kila share §7<轮数> §8- §f分享最近 N 轮对话为成书"
 
 # ==================== 权限相关消息 ====================
 # 以下配置控制玩家执行没有权限的命令时的提示
@@ -108,6 +110,15 @@ commands:
   
   # 控制台执行 /kila clear 但没有指定玩家名
   clear-console-hint: "§c请在命令中添加玩家名称来清除其历史记录：/kila clear <玩家名称>"
+
+  # 对话分享（/kila share）
+  share-disabled: "§c对话分享功能未开启。"
+  share-success: "§a已生成对话之书，放入你的背包！"
+  share-backpack-full: "§e背包已满，书籍掉落在你脚下。"
+  share-too-long: "§c分享内容超过 100 页上限，请减少选择的消息。"
+  share-failed: "§c分享生成失败，请稍后再试。"
+  share-no-history: "§c你还没有可分享的对话历史。"
+  share-usage: "§c用法：/kila share <轮数>（分享最近 N 轮对话）"
   
   # /kila knowledge reload 重载成功
   knowledge-reload-success: "§a知识库已重载！"
@@ -159,6 +170,7 @@ commands:
     - "实用工具"
     - "服务器诊断"
     - "触发指令"
+    - "裁决"
 
       # ==================== /kila tasks 定时任务状态 ====================
   tasks-no-permission: "§c你没有权限查看定时任务状态。"
@@ -293,6 +305,9 @@ commands:
   # ==================== /kila about 版本与更新检查 ====================
   about-no-permission: "§c你没有权限使用此命令。"
   about-title: "§6[Kilacraft-AI] §f版本信息"
+
+  # ==================== /kila share 对话分享 ====================
+  share-no-permission: "§c你没有权限分享对话。"
   # 变量: {ver}=版本号
   about-current: "§7当前版本：§fv{ver}"
   about-checking: "§7正在检查更新..."
@@ -435,6 +450,17 @@ plugins-command:
   
   # 插件命令执行过程中发生错误
   error: "§c发生错误："
+
+# ==================== 配置面板白名单项描述（Mod 管理员配置面板） ====================
+# 每个 key 对应 ModConfigRegistry 的白名单配置项，展示在管理员的配置面板
+config:
+  descriptions:
+    cooldown_seconds: "AI 请求冷却时间（秒），0 为禁用"
+    max_history: "对话历史保留轮数（0-100）"
+    public_reply: "AI 回复是否公屏广播"
+    enable_trigger: "是否启用关键词触发 AI"
+    web_search: "是否启用联网搜索技能"
+    suggestion: "是否启用对话推荐"
 
 # ==================== 日志消息（输出到服务器控制台） ====================
 # 以下配置控制插件输出到服务器控制台的日志文本

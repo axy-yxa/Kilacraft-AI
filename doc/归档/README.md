@@ -6,7 +6,7 @@
 
 | 文档 | 语言 | 归档版本 | 归档原因 | 替代方案 |
 |------|:----:|:-------:|---------|---------|
-| [AFK挂机任务系统详解](./AFK挂机任务系统详解.md) | 中 | v2.2.0 | 挂机任务系统整体移除 | 守护系统（GuardianSkill）/ 玩家自定义监听（WatchSkill）/ 跨玩家上下线订阅（PlayerWatchSkill） |
+| [AFK挂机任务系统详解](./AFK挂机任务系统详解.md) | 中 | v2.2.0 | 挂机任务系统整体移除 | 玩家自定义监听（WatchSkill）/ 跨玩家上下线订阅（PlayerWatchSkill） |
 | [AFK Task System Guide](./AFK%20Task%20System%20Guide.md) | 英 | v2.2.0 | 同上（英文版） | 同上 |
 | [Bukkit-Event监听器参考手册](./Bukkit-Event监听器参考手册.md) | 中 | v2.2.0 | 旧的 19 个 AFK 监听器随挂机任务系统移除 | WatchSkill 的 11 种事件监听（见《内置 Skill 与 Event 能力清单》） |
 | [Bukkit Event Listener Reference](./Bukkit%20Event%20Listener%20Reference.md) | 英 | v2.2.0 | 同上（英文版） | 同上 |

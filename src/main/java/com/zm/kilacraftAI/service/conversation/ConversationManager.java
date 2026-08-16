@@ -14,6 +14,8 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * 对话管理器
+ * <p>
+ * 维护玩家与插件命令的内存历史（截断到配置上限）、连续对话模式状态、/kila clear 粘性标记与最新 AI 回复缓存。
  *
  * @author Zm_Mmm
  * @since 2026-03-26
@@ -42,11 +44,10 @@ public class ConversationManager {
     private final Map<String, Deque<Message>> pluginCommandHistory = new ConcurrentHashMap<>();
 
     /**
-     * 已执行 clear 的玩家集合（一次性消耗标记）
+     * 已执行 clear 的玩家集合（粘性标记：设置后保持到玩家退出时清除）
      * <p>
      * 玩家执行 /kila clear 后加入此集合，阻止 {@link com.zm.kilacraftAI.db.service.ConversationPersistenceService#loadHistoryIfNeeded}
-     * 从 DB 加载旧历史。标记在下次 loadHistoryIfNeeded 时一次性消耗（移除），
-     * 在玩家下线时也会被清理。
+     * 从 DB 加载旧历史。
      * </p>
      */
     private final Set<UUID> clearedPlayers = ConcurrentHashMap.newKeySet();
@@ -59,15 +60,42 @@ public class ConversationManager {
 
     /**
      * 消息记录类
+     *
+     * <p>{@code timestamp} 是消息创建时间戳（ms）：内存写入取 {@code System.currentTimeMillis()}，
+     * DB 加载取 {@code created_at} 列。供 Mod 端耗时标注与历史分页时间窗口查询使用。</p>
+     *
+     * <p>{@code trace} 存对话级执行轨迹 JSON（各阶段 reasoning + 技能执行 + 裁决），
+     * 随请求终态一次性写入（SchemaManager v3），加载时从 DB 读取。</p>
+     *
+     * <p>{@code elapsedMs} 是 assistant 回复的端到端耗时（ms，请求开始→输出完成）；
+     * user 消息为 0。DB 持久化于 {@code elapsed_ms} 列，供历史回看耗时标注（当前会话由客户端本地计时）。</p>
      */
     @Getter
     public static class Message {
         public final String role;
         public final String content;
+        public final long timestamp;
+        public final String trace;
+        public final long elapsedMs;
 
         public Message(String role, String content) {
+            this(role, content, System.currentTimeMillis(), null, 0);
+        }
+
+        public Message(String role, String content, long timestamp) {
+            this(role, content, timestamp, null, 0);
+        }
+
+        public Message(String role, String content, long timestamp, String trace) {
+            this(role, content, timestamp, trace, 0);
+        }
+
+        public Message(String role, String content, long timestamp, String trace, long elapsedMs) {
             this.role = role;
             this.content = content;
+            this.timestamp = timestamp;
+            this.trace = trace;
+            this.elapsedMs = elapsedMs;
         }
 
     }
@@ -189,7 +217,7 @@ public class ConversationManager {
      * 清除指定玩家的所有历史记录（包括普通和插件命令），并标记为 cleared
      * <p>
      * cleared 标记会阻止后续 {@code loadHistoryIfNeeded} 从 DB 加载旧历史，
-     * 使玩家从空白上下文开始新对话。标记在下次 loadHistoryIfNeeded 时一次性消耗。
+     * 使玩家从空白上下文开始新对话。标记在线期间保持，玩家退出时清除。
      * </p>
      *
      * @param playerId 玩家 UUID
@@ -201,17 +229,17 @@ public class ConversationManager {
     }
 
     /**
-     * 检查并消耗 cleared 标记
+     * 玩家是否执行过新会话（/kila clear、Mod 新会话）。
      * <p>
-     * 如果玩家在 cleared 集合中，移除标记并返回 true；否则返回 false。
-     * 此方法用于 {@code loadHistoryIfNeeded} 中判断是否应跳过 DB 加载。
+     * 标记粘性：在线期间永久生效（DB 历史不再回载，新会话语义完整），玩家退出时由
+     * {@code onPlayerQuit} 重置——重新上线恢复正常加载。
      * </p>
      *
      * @param playerId 玩家 UUID
-     * @return true 表示该玩家刚执行过 clear，应跳过 DB 加载
+     * @return true 表示该玩家执行过新会话，应跳过 DB 加载
      */
-    public boolean consumeCleared(UUID playerId) {
-        return clearedPlayers.remove(playerId);
+    public boolean isCleared(UUID playerId) {
+        return clearedPlayers.contains(playerId);
     }
 
     /**
@@ -241,7 +269,6 @@ public class ConversationManager {
      */
     public String pollLatestAIResponse(UUID playerId, String personality) {
         String key = generatePluginHistoryKey(playerId, personality);
-        // 先获取值，然后删除
         return latestAIResponses.remove(key);
     }
 
@@ -259,14 +286,14 @@ public class ConversationManager {
     /**
      * 玩家退出游戏时清理相关状态
      *
-     * <p>改造后流程：先 flush 持久化 → 再清理内存，确保不丢数据</p>
+     * <p>先 flush 持久化 → 再清理内存，确保不丢数据</p>
      *
      * @param player 退出游戏的玩家
      */
     public void onPlayerQuit(Player player) {
         UUID playerId = player.getUniqueId();
 
-        // 1. 先将内存中的历史异步写入 DB（新增）
+        // 1. 先将内存中的历史异步写入 DB
         if (persistenceService != null) {
             persistenceService.flushPlayer(playerId);
         }

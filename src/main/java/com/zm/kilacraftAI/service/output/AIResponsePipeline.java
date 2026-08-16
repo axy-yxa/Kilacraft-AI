@@ -2,16 +2,18 @@ package com.zm.kilacraftAI.service.output;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
-import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.config.OutputConfigManager;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
 import com.zm.kilacraftAI.common.util.MessageUtil;
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.config.OutputConfigManager;
+import com.zm.kilacraftAI.service.mod.ModChannelHandler;
 import lombok.Getter;
 import org.bukkit.entity.Player;
 
 /**
  * AI 响应输出管线
- * 统一所有 AI 回复的输出入口
+ * <p>
+ * 统一所有 AI 回复的输出入口：Mod 通道分流、载体路由、流式输出与音效副作用。
  *
  * @author Zm_Mmm
  * @since 2026-04-15
@@ -51,18 +53,18 @@ public class AIResponsePipeline {
         // 统一打印DEBUG日志（所有场景的最终回复都从这里输出）
         PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), rawMessage);
 
-        // 播放 AI 回复音效（与输出同步）
         if (soundEffectManager != null) {
             soundEffectManager.playResponseSound(player);
         }
 
-        // 格式化
+        // Mod 通道分流：玩家主动对话进 Mod，被动推送走原生（判定标准见 shouldRouteToMod）
+        if (shouldRouteToMod(player, scenario)) {
+            plugin.getModChannelHandler().sendStreamMessage(player, rawMessage, scenario);
+            return;
+        }
+
         String formatted = formatMessage(rawMessage, true);
-
-        // 路由（选择载体）
         OutputChannelEnum channel = resolveChannel(scenario);
-
-        // 输出
         dispatcher.dispatch(player, formatted, channel);
     }
 
@@ -77,7 +79,11 @@ public class AIResponsePipeline {
             return;
         }
 
-        // 错误消息使用 ERROR 场景配置
+        if (modReady(player)) {
+            plugin.getModChannelHandler().sendError(player, errorMessage);
+            return;
+        }
+
         OutputChannelEnum channel = resolveChannel(OutputScenarioEnum.ERROR);
         dispatcher.dispatch(player, errorMessage, channel);
     }
@@ -107,7 +113,15 @@ public class AIResponsePipeline {
      * @param silent  是否静默启动（不显示占位符，仅初始化状态机）
      */
     public void startStream(Player player, OutputChannelEnum channel, boolean silent) {
-        if (player == null || !config.isStreamEnabled()) {
+        if (player == null) {
+            return;
+        }
+        // Mod 通道分流：Mod 玩家恒流式（独立于全局 stream.enabled），直接发 STREAM_START
+        if (modReady(player)) {
+            plugin.getModChannelHandler().sendStreamStart(player, OutputScenarioEnum.NORMAL_CHAT);
+            return;
+        }
+        if (!config.isStreamEnabled()) {
             return;
         }
         streamOutputManager.startGeneration(player, channel, silent);
@@ -124,7 +138,15 @@ public class AIResponsePipeline {
      * @param channel        输出载体（由调用方传入场景配置）
      */
     public void updateStream(Player player, String chunk, String currentMessage, OutputChannelEnum channel) {
-        if (player == null || !config.isStreamEnabled()) {
+        if (player == null) {
+            return;
+        }
+        // Mod 通道分流：发原始 Markdown 增量，不走原生状态机
+        if (modReady(player)) {
+            plugin.getModChannelHandler().sendStreamChunk(player, chunk);
+            return;
+        }
+        if (!config.isStreamEnabled()) {
             return;
         }
         streamOutputManager.updateStreamChunk(player, chunk, currentMessage, channel);
@@ -142,21 +164,30 @@ public class AIResponsePipeline {
      * @param scenario     输出场景（用于场景级载体配置）
      */
     public void completeStream(Player player, String finalMessage, OutputScenarioEnum scenario) {
-        if (player == null || !config.isStreamEnabled()) {
+        if (player == null) {
             return;
         }
 
-        // 路由（选择载体）
-        OutputChannelEnum channel = resolveChannel(scenario);
+        // Mod 通道分流：发完整原始 Markdown 作为 STREAM_END，不走原生状态机
+        if (modReady(player)) {
+            plugin.getModChannelHandler().sendStreamMessage(player, finalMessage, scenario);
+            PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), finalMessage);
+            if (soundEffectManager != null) {
+                soundEffectManager.playResponseSound(player);
+            }
+            return;
+        }
 
-        // 格式化（带前缀）
+        if (!config.isStreamEnabled()) {
+            return;
+        }
+
+        OutputChannelEnum channel = resolveChannel(scenario);
         String formatted = formatMessage(finalMessage, true);
 
-        // 完成流式状态机，同时将载体更新为带前缀的最终消息
         // 所有载体操作统一在 StreamOutputManager 内部主线程执行，只操作一次
         streamOutputManager.completeGeneration(player, formatted, channel);
 
-        // 非输出副作用（由管线统一管理）
         PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), finalMessage);
         if (soundEffectManager != null) {
             soundEffectManager.playResponseSound(player);
@@ -169,7 +200,14 @@ public class AIResponsePipeline {
      * @param player 目标玩家
      */
     public void cancelStream(Player player) {
-        if (player == null || !config.isStreamEnabled()) {
+        if (player == null) {
+            return;
+        }
+        if (modReady(player)) {
+            plugin.getModChannelHandler().sendStreamCancel(player, "cancelled");
+            return;
+        }
+        if (!config.isStreamEnabled()) {
             return;
         }
         streamOutputManager.cancelGeneration(player);
@@ -190,7 +228,7 @@ public class AIResponsePipeline {
      *
      * <p>强制使用 CHAT 载体，因为其他载体（BOSSBAR/SIDEBAR/TITLE/ACTIONBAR）都是玩家私有的，会互相覆盖</p>
      *
-     * @param rawMessage 原始消息
+     * @param rawMessage    原始消息
      * @param excludePlayer 要排除的玩家（触发者，当场景载体为CHAT时需要排除避免重复）
      */
     public void broadcast(String rawMessage, Player excludePlayer) {
@@ -198,18 +236,16 @@ public class AIResponsePipeline {
             return;
         }
 
-        // 格式化
         String formatted = formatMessage(rawMessage, true);
 
-        // 强制使用 CHAT 载体（公屏广播必须用 CHAT）
         OutputChannelEnum channel = OutputChannelEnum.CHAT;
 
-        // 输出到所有在线玩家
         for (Player onlinePlayer : plugin.getServer().getOnlinePlayers()) {
-            // 如果场景载体是 CHAT，跳过触发者避免重复输出
+            // 跳过触发者避免重复
             if (onlinePlayer.equals(excludePlayer)) {
                 continue;
             }
+            // 公屏广播走原生聊天框，不进 Mod 私人对话界面
             dispatcher.dispatch(onlinePlayer, formatted, channel);
         }
     }
@@ -243,6 +279,55 @@ public class AIResponsePipeline {
      */
     private OutputChannelEnum resolveChannel(OutputScenarioEnum scenario) {
         return config.getChannelForScenario(scenario);
+    }
+
+    /**
+     * 判断玩家是否已安装 Mod 且握手成功——输出分流的唯一判断点。
+     * Mod 桥接层未初始化时（如 reload 中途）安全返回 false，降级原生载体。
+     */
+    private boolean modReady(Player player) {
+        ModChannelHandler handler = plugin.getModChannelHandler();
+        return handler != null && plugin.getModConnectionManager() != null && plugin.getModConnectionManager().isModReady(player.getUniqueId());
+    }
+
+    /**
+     * 该玩家是否应走流式输出路径。Mod 玩家恒为流式（独立于全局 {@code stream.enabled}），
+     * 非 Mod 玩家遵循全局配置。
+     *
+     * <p>解耦动机：全局 {@code stream.enabled} 同时影响 Mod 玩家与非 Mod 玩家——非 Mod 玩家在
+     * CHAT 载体下开流式会刷屏（每个 chunk 追加一条聊天消息），服主通常关闭。但 Mod 玩家的
+     * 流式走专用通道（STREAM_CHUNK），不碰聊天框，理应始终享受逐字效果。本方法把两者解耦：
+     * 服主保持 {@code stream.enabled=false} 保护非 Mod 玩家，Mod 玩家照常流式。</p>
+     *
+     * <p><b>不带 scenario 的重载仅用于无场景上下文处</b>（如 UtilitySkill）。有 scenario 的
+     * 调用方应优先用 {@link #streamActiveFor(Player, OutputScenarioEnum)}，它会经
+     * {@link #shouldRouteToMod} 拦截被动推送场景。</p>
+     */
+    public boolean streamActiveFor(Player player) {
+        return modReady(player) || config.isStreamEnabled();
+    }
+
+    /**
+     * 场景感知的流式判定：玩家主动对话场景（{@link OutputScenarioEnum#isPlayerInitiated()}）
+     * 的 Mod 玩家恒流式；被动推送场景或非 Mod 玩家看全局配置。
+     * 供 PlayerResponseHandler / LLMOutputCoordinator 等通用 handler 在有 scenario 上下文时使用。
+     */
+    public boolean streamActiveFor(Player player, OutputScenarioEnum scenario) {
+        return shouldRouteToMod(player, scenario) || config.isStreamEnabled();
+    }
+
+    /**
+     * 该输出是否应路由到 Mod 通道。两个条件都满足才进 Mod：
+     * <ol>
+     *   <li>玩家装了 Mod 且握手成功</li>
+     *   <li>场景为玩家主动对话（{@link OutputScenarioEnum#isPlayerInitiated()}）——写内存历史的才进 Mod</li>
+     * </ol>
+     * <p>判定标准：写对话历史的进 Mod（Mod 窗口历史来自内存，不写内存的进 Mod 也加载不到，
+     * 反而让原生聊天框失去该消息），不写的走原生。场景归类集中在
+     * {@link OutputScenarioEnum#isPlayerInitiated()}，新增场景在此一处声明即可。</p>
+     */
+    private boolean shouldRouteToMod(Player player, OutputScenarioEnum scenario) {
+        return modReady(player) && scenario.isPlayerInitiated();
     }
 
     /**

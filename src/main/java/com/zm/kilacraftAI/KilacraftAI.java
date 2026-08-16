@@ -33,6 +33,11 @@ import com.zm.kilacraftAI.service.knowledge.EmbeddingService;
 import com.zm.kilacraftAI.service.knowledge.InternalEnumRegistry;
 import com.zm.kilacraftAI.service.knowledge.KnowledgeBaseManager;
 import com.zm.kilacraftAI.service.knowledge.KnowledgeRetriever;
+import com.zm.kilacraftAI.service.lifecycle.LifecycleEventDispatcher;
+import com.zm.kilacraftAI.service.mod.ModChannelHandler;
+import com.zm.kilacraftAI.service.mod.ModConnectionManager;
+import com.zm.kilacraftAI.service.mod.ModListener;
+import com.zm.kilacraftAI.service.mod.PlayerOptionManager;
 import com.zm.kilacraftAI.service.notification.NotificationService;
 import com.zm.kilacraftAI.service.output.AIResponsePipeline;
 import com.zm.kilacraftAI.service.output.SoundEffectManager;
@@ -53,21 +58,18 @@ import com.zm.kilacraftAI.skills.admin.AuditLogSkill;
 import com.zm.kilacraftAI.skills.admin.PlayerAnalysisSkill;
 import com.zm.kilacraftAI.skills.admin.ServerHealthSkill;
 import com.zm.kilacraftAI.skills.admin.VersionInfoSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitFXSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitPlayerInfoSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitPlayerInventorySkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitPlayerStatusSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitServerSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitStatsSkill;
-import com.zm.kilacraftAI.skills.bukkit.BukkitWorldSkill;
+import com.zm.kilacraftAI.skills.bukkit.*;
 import com.zm.kilacraftAI.skills.cmi.CMISkill;
 import com.zm.kilacraftAI.skills.command.CommandSkill;
 import com.zm.kilacraftAI.skills.framework.SkillIntentRecognizer;
 import com.zm.kilacraftAI.skills.framework.SkillManager;
 import com.zm.kilacraftAI.skills.framework.SkillRegistry;
 import com.zm.kilacraftAI.skills.framework.SkillSecurityFilter;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
+import com.zm.kilacraftAI.skills.framework.task.BatchReActLoop;
 import com.zm.kilacraftAI.skills.framework.task.LLMOutputCoordinator;
+import com.zm.kilacraftAI.skills.framework.task.VerdictService;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketActionSkill;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketQuerySkill;
 import com.zm.kilacraftAI.skills.playerwatch.PlayerWatchSkill;
@@ -107,51 +109,27 @@ public final class KilacraftAI extends JavaPlugin {
     @Getter
     private DatabaseManager databaseManager;
 
-    /**
-     * 玩家画像管理器
-     */
     @Getter
     private ProfileManager profileManager;
 
-    /**
-     * 服务器事件采集器
-     */
     @Getter
     private EventCollector eventCollector;
 
-    /**
-     * 社交关系管理器
-     */
     @Getter
     private SocialGraph socialGraph;
 
-    /**
-     * 社交关系智能提取器
-     */
     @Getter
     private SocialRelationExtractor socialRelationExtractor;
 
-    /**
-     * 市场事件采集器
-     */
     @Getter
     private MarketEventCollector marketEventCollector;
 
-    /**
-     * 对话持久化服务
-     */
     @Getter
     private ConversationPersistenceService persistenceService;
 
-    /**
-     * 事件数据清理服务
-     */
     @Getter
     private DataCleanupService dataCleanupService;
 
-    /**
-     * 离线事件聚合器
-     */
     @Getter
     private OfflineEventAggregator offlineEventAggregator;
 
@@ -161,9 +139,6 @@ public final class KilacraftAI extends JavaPlugin {
     @Getter
     private UpdateChecker updateChecker;
 
-    /**
-     * 画像分析服务
-     */
     @Getter
     private ProfileAnalysisService profileAnalysisService;
 
@@ -183,9 +158,6 @@ public final class KilacraftAI extends JavaPlugin {
     private LLMManager llmManager;
     private ItemTranslator itemTranslator;
 
-    /**
-     * 国际化服务
-     */
     @Getter
     private I18nService i18nService;
 
@@ -196,14 +168,29 @@ public final class KilacraftAI extends JavaPlugin {
     private AIResponsePipeline responsePipeline;
 
     /**
+     * 客户端 Mod 通道处理器（注册/收发/分片/入站路由）
+     */
+    @Getter
+    private ModChannelHandler modChannelHandler;
+
+    /**
+     * 客户端 Mod 连接状态管理器（握手/能力位/玩家连接标记）
+     */
+    @Getter
+    private ModConnectionManager modConnectionManager;
+
+    /**
+     * 玩家级 Mod 选项状态（联网搜索开关等）
+     */
+    @Getter
+    private PlayerOptionManager playerOptionManager;
+
+    /**
      * 流式输出管理器（管理流式状态和占位符窗口期）
      */
     @Getter
     private StreamOutputManager streamOutputManager;
 
-    /**
-     * AI 回复音效管理器
-     */
     @Getter
     private SoundEffectManager soundEffectManager;
 
@@ -212,6 +199,18 @@ public final class KilacraftAI extends JavaPlugin {
      */
     @Getter
     private LLMOutputCoordinator llmOutputCoordinator;
+
+    /**
+     * 裁决服务（ReAct-Batch 闭环组件：判断任务结果需求满足度）
+     */
+    @Getter
+    private VerdictService verdictService;
+
+    /**
+     * ReAct-Batch 闭环控制器（多轮迭代执行）
+     */
+    @Getter
+    private BatchReActLoop batchReActLoop;
 
     /**
      * 跨玩家上下线订阅服务（PlayerWatch）
@@ -243,9 +242,6 @@ public final class KilacraftAI extends JavaPlugin {
      */
     @Getter
     private SuggestionManager suggestionManager;
-    /**
-     * 对话推荐编排服务
-     */
     @Getter
     private SuggestionService suggestionService;
 
@@ -282,9 +278,6 @@ public final class KilacraftAI extends JavaPlugin {
     @Getter
     private NotificationService notificationService;
 
-    /**
-     * 管理员功能事件监听器
-     */
     private AdminListener adminListener;
 
     @Override
@@ -294,17 +287,18 @@ public final class KilacraftAI extends JavaPlugin {
 
         initializeManagers();
         initializeKnowledgeSystem();
-        initializeStreamOutput();      // 初始化流式输出管理器
-        initializeSoundEffect();       // 初始化音效管理器
-        initializeResponsePipeline();  // 初始化响应输出管线
-        initializeLLMOutputCoordinator();  // 初始化 LLM 输出协调器
+        initializeStreamOutput();
+        initializeSoundEffect();
+        initializeResponsePipeline();
+        initializeLLMOutputCoordinator();
+        initializeModSystem();
         initializeChatAndCommands();
         registerMythicMobsPlaceholders();
         initializeSkillsSystem();
-        initializeAdminSystem();   // 初始化服主管理功能
-        initializePlayerWatchSystem(); // 初始化跨玩家上下线订阅（依赖 skillManager 就绪）
-        initializeWatchSystem();      // 初始化玩家自定义监听（依赖 skillManager 就绪）
-        initializeSuggestionSystem(); // 初始化对话推荐（依赖 skillManager + llmManager 就绪）
+        initializeAdminSystem();
+        initializePlayerWatchSystem();
+        initializeWatchSystem();
+        initializeSuggestionSystem();
 
         // 设置 MetricsCollector 的 SkillManager 引用（用于动态获取 Skill 列表）
         MetricsCollector.getInstance().setSkillManager(skillManager);
@@ -351,7 +345,6 @@ public final class KilacraftAI extends JavaPlugin {
             profileManager.setEventCollector(eventCollector);
             socialGraph = new SocialGraph(this, databaseManager);
 
-            // 注册事件监听器
             getServer().getPluginManager().registerEvents(eventCollector, this);
             getServer().getPluginManager().registerEvents(new ProfileEventCollector(this, profileManager, eventCollector), this);
 
@@ -472,6 +465,22 @@ public final class KilacraftAI extends JavaPlugin {
      */
     private void initializeLLMOutputCoordinator() {
         llmOutputCoordinator = new LLMOutputCoordinator(this);
+        verdictService = new VerdictService(this);
+    }
+
+    /**
+     * 初始化客户端 Mod 通道系统。
+     *
+     * <p>依赖响应管线就绪（输出分流引用 modChannelHandler）；在聊天监听注册前完成通道注册。
+     * Mod 为可选增强——通道注册本身不影响未装 Mod 的玩家（原版客户端静默忽略未注册通道）。</p>
+     */
+    private void initializeModSystem() {
+        modConnectionManager = new ModConnectionManager(this);
+        playerOptionManager = new PlayerOptionManager();
+        modChannelHandler = new ModChannelHandler(this, modConnectionManager, playerOptionManager);
+        modChannelHandler.register();
+        getServer().getPluginManager().registerEvents(new ModListener(this, modChannelHandler, modConnectionManager, playerOptionManager), this);
+        PluginLoggerUtil.info("Mod通道", "客户端 Mod 通道系统已初始化");
     }
 
     /**
@@ -732,7 +741,6 @@ public final class KilacraftAI extends JavaPlugin {
     private void initializeChatAndCommands() {
         chatListener = new ChatListener(this);
 
-        // 注册命令
         var command = getCommand("kilacraft");
         if (command != null) {
             command.setExecutor(new KilacraftCommand(this));
@@ -741,7 +749,6 @@ public final class KilacraftAI extends JavaPlugin {
             PluginLoggerUtil.error("命令注册", "无法注册命令：kilacraft，请检查 plugin.yml 配置");
         }
 
-        // 注册事件监听器
         getServer().getPluginManager().registerEvents(chatListener, this);
 
         // 注册 AI 登录问候监听器（始终注册，运行时由 LoginGreetingHandler 检查条件）
@@ -811,6 +818,9 @@ public final class KilacraftAI extends JavaPlugin {
         // 意图识别器（依赖 configManager + intentPromptConfigManager + skillManager）
         intentRecognizer = new SkillIntentRecognizer(configManager, intentPromptConfigManager, skillManager);
 
+        // ReAct-Batch 闭环控制器（依赖 intentRecognizer + verdictService + skillManager + configManager）
+        batchReActLoop = new BatchReActLoop(this);
+
         // 延迟发现并注册第三方 SkillProvider 提供的 Skill
         FoliaCompat.runTaskLater(this, () -> new SkillRegistry(this, skillManager).discoverAndRegister(), 20L);
     }
@@ -872,7 +882,7 @@ public final class KilacraftAI extends JavaPlugin {
         skillManager.registerSkill(new VersionInfoSkill());
 
         // Web 搜索技能（条件注册：需 web.yml search.enabled=true）
-        if (webConfigManager != null && webConfigManager.isSearchEnabled()) {
+        if (webConfigManager != null && webConfigManager.isSearchEnabled() && webConfigManager.hasAnyProviderConfigured()) {
             skillManager.registerSkill(new WebSearchSkill());
         }
         if (webConfigManager != null && webConfigManager.isFetchEnabled()) {
@@ -896,8 +906,13 @@ public final class KilacraftAI extends JavaPlugin {
         syncSkill("player_analysis", true, () -> skillManager.registerSkill(new PlayerAnalysisSkill()));
         syncSkill("audit_log", true, () -> skillManager.registerSkill(new AuditLogSkill()));
 
-        syncSkill("web_search", webConfigManager != null && webConfigManager.isSearchEnabled(), () -> skillManager.registerSkill(new WebSearchSkill()));
+        syncSkill("web_search", webConfigManager != null && webConfigManager.isSearchEnabled() && webConfigManager.hasAnyProviderConfigured(), () -> skillManager.registerSkill(new WebSearchSkill()));
         syncSkill("web_fetch", webConfigManager != null && webConfigManager.isFetchEnabled(), () -> skillManager.registerSkill(new WebFetchSkill()));
+
+        // reload 后能力位可能变化（如服主新配了搜索 API key），重发 HELLO 让在线 Mod 玩家刷新控件状态
+        if (modChannelHandler != null && modConnectionManager != null) {
+            modChannelHandler.resendHelloToAllReady();
+        }
     }
 
     /**
@@ -1068,14 +1083,12 @@ public final class KilacraftAI extends JavaPlugin {
         boolean isActive = serverHealthGuardian != null;
 
         if (shouldBeActive && !isActive) {
-            // 创建并注册守护线程
             serverHealthGuardian = new ServerHealthGuardian(this, adminConfigManager);
             if (taskScheduler != null) {
                 taskScheduler.register(serverHealthGuardian);
                 PluginLoggerUtil.info("热重载", "健康守护线程已启动（间隔: {}s）", adminConfigManager.getGuardianInterval());
             }
         } else if (!shouldBeActive && isActive) {
-            // 关闭并注销守护线程
             serverHealthGuardian.shutdown();
             if (taskScheduler != null) {
                 taskScheduler.unregister(serverHealthGuardian);
@@ -1113,12 +1126,22 @@ public final class KilacraftAI extends JavaPlugin {
             responsePipeline.cleanup();
         }
 
+        // 清理客户端 Mod 通道（内存态：连接状态 + 选项状态 + 分片缓冲）
+        if (modChannelHandler != null) {
+            modChannelHandler.cleanup();
+        }
+        if (modConnectionManager != null) {
+            modConnectionManager.cleanup();
+        }
+        if (playerOptionManager != null) {
+            playerOptionManager.cleanup();
+        }
+
         // 清理流式输出管理器（释放状态映射）
         if (streamOutputManager != null) {
             streamOutputManager.cleanup();
         }
 
-        // 关闭 Embedding 服务
         if (embeddingService != null) {
             embeddingService.shutdown();
         }
@@ -1162,6 +1185,11 @@ public final class KilacraftAI extends JavaPlugin {
             profileManager.flushAllProfiles();
         }
 
+        // 关闭生命周期事件分发器（等待在队公开事件分发完成，第三方订阅者收尾）
+        if (LifecycleEventDispatcher.getInstance() != null) {
+            LifecycleEventDispatcher.getInstance().shutdown();
+        }
+
         // 等待 IO Pool 完成所有已提交的异步写入任务（flushPlayer 异步提交的 writeBatch 等）
         // 必须在 databaseManager.shutdown() 之前，否则异步写入因连接池已关闭而失败导致消息丢失
         FoliaCompat.shutdownIOPool();
@@ -1178,6 +1206,9 @@ public final class KilacraftAI extends JavaPlugin {
 
         // 清除全部待确认续体（纯内存态，不落盘；高风险待确认操作绝不跨重启复活）
         PendingResumeManager.getInstance().clearAll();
+        // 清空生命周期钩子注册表（内置消费者 ModLifecycleListener 已在 modChannelHandler.cleanup 注销，
+        // 此处兜底清除剩余如 RequestTraceCollector 等未显式 unregister 的监听器，防引用残留）
+        LifecycleHookRegistry.getInstance().clearAll();
         PluginLoggerUtil.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         PluginLoggerUtil.info("  Kilacraft-AI 已停止运行");
         PluginLoggerUtil.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━");

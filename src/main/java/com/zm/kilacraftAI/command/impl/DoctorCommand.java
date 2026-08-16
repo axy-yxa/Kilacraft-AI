@@ -21,6 +21,7 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * /kila doctor：执行配置自检并输出分层诊断报告。
@@ -212,8 +213,10 @@ public final class DoctorCommand {
         String model = plugin.getConfigManager() != null ? plugin.getConfigManager().getLlmModel() : "?";
         long start = System.currentTimeMillis();
         try {
-            // player 传 null：健康检查是连通性诊测，无玩家语义
-            String result = provider.processRequestWithCustomSystemPrompt(I18nService.tr("请回复 ok"), null, null, silentHandler(), I18nService.tr("你是健康检查助手，只回复 ok。"), false, false, false, null).join();
+            // player 传 null：健康检查是连通性诊测，无玩家语义。
+            // join 阻塞命令线程（主线程）——必须 orTimeout 防 LLM 挂起卡死服务端
+            String result = provider.processRequestWithCustomSystemPrompt(I18nService.tr("请回复 ok"), null, null, silentHandler(), I18nService.tr("你是健康检查助手，只回复 ok。"), false, false, false, null)
+                    .orTimeout(15, TimeUnit.SECONDS).join();
             long latency = System.currentTimeMillis() - start;
             if (LLMResponseUtil.isErrorResponse(result)) {
                 String hint = result.startsWith(LLMResponseUtil.ERROR_PREFIX) ? result.substring(LLMResponseUtil.ERROR_PREFIX.length()) : result;

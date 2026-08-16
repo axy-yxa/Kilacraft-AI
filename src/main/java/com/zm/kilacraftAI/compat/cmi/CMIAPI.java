@@ -4,7 +4,6 @@ import com.Zrips.CMI.CMI;
 import com.Zrips.CMI.Containers.CMIUser;
 import com.Zrips.CMI.Modules.Homes.CmiHome;
 import com.Zrips.CMI.Modules.Warps.CmiWarp;
-import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -152,7 +151,6 @@ public class CMIAPI {
         var kitsManager = getCMI().getKitsManager();
         if (kitsManager == null) return new ArrayList<>();
 
-        // 获取所有套装名称
         var kitMap = kitsManager.getKitMap();
         if (kitMap == null) return new ArrayList<>();
 

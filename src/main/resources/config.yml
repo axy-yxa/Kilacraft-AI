@@ -62,6 +62,12 @@ settings:
   # false: AI reply is visible only to the triggering player (private message mode)
   public_reply: false
 
+  # 是否开启对话分享（默认开启）
+  # 部分玩法服务器书本是高价值物品，服主可关闭防刷书
+  # Whether to enable conversation sharing (default: on)
+  # Books may be high-value items on some servers; server owners can disable to prevent book farming
+  share_enabled: true
+
   # 冷却时间（秒）
   # 防止玩家频繁调用 API 导致费用过高
   # 设置为 0 可禁用冷却

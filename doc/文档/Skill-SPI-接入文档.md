@@ -1,9 +1,7 @@
-# Kilacraft-AI — Skill SPI 接入文档
+# Kilacraft-AI Skill SPI 接入文档
 
-> **文档版本**: v2.2.0 ｜ **适用插件版本**: Kilacraft-AI ≥ 2.2.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.2.0.jar`
-> **说明**: 指导第三方插件开发者通过 Skill SPI 将自定义技能接入 Kilacraft-AI。
-
----
+> **最后更新**: 2026-08-16
+> **说明**: 指导第三方插件开发者通过 Skill SPI（`Kilacraft-Skill-API-3.0.0.jar`，适用 Kilacraft-AI ≥ 2.2.0）将自定义技能接入 Kilacraft-AI。
 
 ## 目录
 
@@ -27,8 +25,6 @@
 18. [API 参考](#18-api-参考)
 19. [发布与审查](#19-发布与审查)
 
----
-
 ## 1. 概述
 
 Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第三方 Minecraft 插件把自身功能封装为 **Skill（技能）** 注册到 AI Agent，使 AI 助手能自动识别用户意图并调用。
@@ -43,18 +39,6 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 - **二次确认**：`needInfo(...)` 让 Skill 结构化声明"需补全信息/需玩家确认"，框架自动管理续体恢复
 - **多步骤任务**：Skill 返回的 `data` 可被后续步骤用 `{step_x.field}` 占位符引用，实现跨技能编排
 
-### 适用场景
-
-| 场景 | 示例 |
-|------|------|
-| 经济系统 | 查询余额、转账、商店购买 |
-| 领地系统 | 查询领地信息、创建领地 |
-| 排行榜 | 查询在线排行、财富排行 |
-| RPG 系统 | 查询技能等级、任务进度 |
-| 世界管理 | 查询区块信息、传送管理 |
-
----
-
 ## 2. 核心契约速览
 
 接入前先建立整体认知：
@@ -64,46 +48,25 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 - **needInfo 续体**：Skill 返回 `needInfo(...)` 暂停后，框架自动快照参数、在玩家下轮回复（确认/补值/取消）后恢复执行；确认状态经 `context.isConfirmed()` 读取（见 [§7](#7-需补充信息--二次确认needinfo)）。
 - **多步骤数据**：`success(msg, data)` 的 `data` 可被后续步骤用 `{step_x.field}` 占位符引用（见 [§8](#8-多步骤任务数据传递)）。
 
-接入只需 `compileOnly` 引入 `Kilacraft-Skill-API-2.2.0.jar`（含 `Skill`/`SkillContext`/`SkillResult`/`SkillStatus`/`SkillIntent`/`SkillProvider`/`SkillEntityHelper` 共 7 个类），**不要打包进你的插件**，运行时由主插件提供。
-
----
+接入只需 `compileOnly` 引入 `Kilacraft-Skill-API-3.0.0.jar`（所含契约类与生命周期事件 DTO 清单见 [§15](#15-开发依赖配置)），**不要打包进你的插件**，运行时由主插件提供。
 
 ## 3. 架构总览与数据流
 
 ```
-┌──────────────────────────────────────────────────┐
-│                  第三方插件 JAR                    │
-│  ┌─────────────┐    ┌──────────────────────────┐  │
-│  │ MyPlugin    │    │ MyCustomSkill            │  │
-│  │ implements  │───>│ implements Skill          │  │
-│  │ SkillProvider│    │                          │  │
-│  └──────┬──────┘    └──────────────────────────┘  │
-│         │ onEnable() 注册 SkillProvider            │
-└─────────┼─────────────────────────────────────────┘
-          │ Bukkit ServicesManager
-          ▼
-┌──────────────────────────────────────────────────┐
-│              Kilacraft-AI 主插件                   │
-│  SkillRegistry 自动发现 → SkillManager 注册/执行   │
-│                                 │                  │
-│                     LLM 意图识别 (Phase1/Phase2)   │
-│                     用户消息 → Skill 调用          │
-└──────────────────────────────────────────────────┘
+第三方插件 JAR                                  Kilacraft-AI 主插件
+MyPlugin implements SkillProvider
+  └─ onEnable() 注册到 Bukkit ServicesManager ──▶ SkillRegistry 自动发现 → SkillManager 注册 / 执行
+MyCustomSkill implements Skill                       LLM 意图识别（Phase1 / Phase2）
+                                                     用户消息 → Skill 调用
 ```
 
 ### 数据流
 
 ```
-用户聊天消息
-  → ChatListener / KilacraftCommand 拦截
-  → SkillIntentRecognizer (LLM 两阶段意图识别)
-  → SkillManager.executeSkillByIntent()
-  → Skill.execute(context) → SkillResult(status, message, data)
-  → 归一化层 SkillResultFormatter 统一输出 [STATUS] message
-  → 返回给用户 / 注入回退 LLM / 传递给下一步骤
+用户聊天消息 → ChatListener / KilacraftCommand 拦截 → SkillIntentRecognizer（LLM 两阶段意图识别）
+  → SkillManager.executeSkillByIntent() → Skill.execute(context) → SkillResult(status, message, data)
+  → 归一化层 SkillResultFormatter 统一输出 [STATUS] message → 返回给用户 / 注入回退 LLM / 传递给下一步骤
 ```
-
----
 
 ## 4. 快速开始（5 分钟接入）
 
@@ -113,9 +76,9 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>3.0.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-3.0.0.jar</systemPath>
 </dependency>
 ```
 
@@ -135,17 +98,13 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 public class HelloWorldSkill implements Skill {
+    @Override public String getName() { return "hello_world"; }   // 全局唯一标识
 
-    @Override
-    public String getName() { return "hello_world"; }   // 全局唯一标识
-
-    @Override
-    public String getDescription() {
+    @Override public String getDescription() {
         return "向玩家打招呼。返回一个问候消息。";
     }
 
-    @Override
-    public Map<String, String> getActions() {
+    @Override public Map<String, String> getActions() {
         return Map.of("greet", "向指定玩家发送问候语");
     }
 
@@ -157,8 +116,7 @@ public class HelloWorldSkill implements Skill {
                 SkillResult.success("你好，" + name + "！欢迎使用 AI 助手！"));
     }
 
-    @Override
-    public String getRequiredPermission() { return "myplugin.hello"; }
+    @Override public String getRequiredPermission() { return "myplugin.hello"; }
 }
 ```
 
@@ -176,7 +134,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.List;
 
 public class MyPlugin extends JavaPlugin implements SkillProvider {
-
     @Override
     public void onEnable() {
         // Kilacraft-AI 会在服务器启动后自动扫描发现
@@ -185,10 +142,7 @@ public class MyPlugin extends JavaPlugin implements SkillProvider {
         getLogger().info("已注册 SkillProvider，等待 Kilacraft-AI 发现...");
     }
 
-    @Override
-    public List<Skill> getSkills() {
-        return List.of(new HelloWorldSkill());
-    }
+    @Override public List<Skill> getSkills() { return List.of(new HelloWorldSkill()); }
 }
 ```
 
@@ -215,43 +169,22 @@ permissions:
 
 ### 第五步：验证注册与调试
 
-注册成功后，用 Kilacraft-AI 自带命令即可快速验证你的 Skill：
+- **`/kila skills`**：确认注册成功（列表带「(第三方)」标记；只列出当前执行者有权触发的技能，请用持有对应权限的账号查看）
+- **`/kila run hello_world 你好`**：跳过意图识别直接执行，适合精确触发与调试；提示找不到技能 = 权限不足或注册未生效
 
-- **查看是否注册成功**：游戏内执行 `/kila skills`，列表中应能看到你的 Skill 名称与描述（带「(第三方)」标记）。该命令只列出当前执行者有权触发的技能，请用持有对应权限的账号查看
-- **直接执行验证逻辑**：`/kila run <技能名> <提示词>` 跳过意图识别、直接调用你的 Skill，适合精确触发与调试，例如 `/kila run hello_world 你好`。若提示找不到技能，说明权限不足或注册未生效
-
-> 这是排查「为什么我的技能没被 AI 触发」的最快路径：先用 `/kila skills` 确认注册与权限，再用 `/kila run` 验证执行逻辑本身。
-
----
+> 排查「为什么 AI 没触发我的技能」的最快路径：先用 `/kila skills` 确认注册与权限，再用 `/kila run` 验证执行逻辑本身。
 
 ## 5. 核心接口
 
 ### 5.1 Skill 接口
 
-```java
-public interface Skill {
-    /** 技能名称（全局唯一标识符，≤32 字符） */
-    String getName();
+7 个方法的完整签名表见 [§18 API 参考](#18-api-参考)。要点：
 
-    /** 技能描述（供 LLM 意图识别使用，非常重要） */
-    String getDescription();
-
-    /** 动作列表：key=动作名，value=动作描述（默认空） */
-    default Map<String, String> getActions() { return Collections.emptyMap(); }
-
-    /** 额外提示信息（使用示例、注意事项，默认空） */
-    default List<String> getHints() { return Collections.emptyList(); }
-
-    /** 执行技能（核心方法，异步） */
-    CompletableFuture<SkillResult> execute(SkillContext context);
-
-    /** 检查技能在当前上下文中是否可用（默认 true） */
-    default boolean isAvailable(SkillContext context) { return true; }
-
-    /** 使用此技能所需的权限节点（必须实现，不允许 null） */
-    String getRequiredPermission();
-}
-```
+- `getName()`：全局唯一标识（≤32 字符），命名规范见 [§9.1](#91-命名规范)
+- `getDescription()`：LLM 意图识别的核心依据，写法见 [§9.2](#92-description-编写要点)
+- `getActions()` / `getHints()` / `isAvailable()`：有默认实现，可省略
+- `execute(context)`：核心执行方法（异步）
+- `getRequiredPermission()`：必须实现、不允许 null，见 [§11](#11-权限与可用性控制)
 
 ### 5.2 SkillProvider 接口
 
@@ -275,39 +208,13 @@ public class SkillContext {
 }
 ```
 
-| 字段 | 说明 | 示例 |
-|------|------|------|
-| `player` | 触发对话的玩家 | 玩家实例 |
-| `action` | LLM 识别的动作 | `"query_price"`, `"greet"` |
-| `entities` | LLM 提取的参数 | `{"item": "钻石", "quantity": "10"}` |
-
 ### 5.4 SkillResult 与 SkillStatus（结构化响应）
 
-```java
-public class SkillResult {
-    boolean isSuccess();           // SUCCESS→true，FAILURE/NEED_INFO→false（控制流用它）
-    SkillStatus getStatus();        // 结构化状态（呈现层打标用）
-    String getMessage();            // 裸文本消息（不要自带 [STATUS] 前缀）
-    Object getData();               // 数据对象（约定为 Map，供多步骤传递）
-    Map<String, Object> getDataMap();
+工厂方法与实例方法的完整签名见 [§18 API 参考](#18-api-参考)。要点：
 
-    // 静态工厂方法
-    static SkillResult success(String message);
-    static SkillResult success(String message, Object data);
-    static SkillResult failure(String message);
-    static SkillResult failure(String message, Throwable error);
-    static SkillResult needInfo(String message);   // 需补充信息 / 二次确认
-}
-
-public enum SkillStatus {
-    SUCCESS, FAILURE, NEED_INFO;
-    String prefix();   // → "[SUCCESS]" 等，框架内部用于打标
-}
-```
-
-> 另有 `SKIPPED` 状态，仅供框架内部使用（多步骤依赖未满足 / 参数解析失败），第三方 Skill 不得产生。
-
----
+- 状态枚举：`SUCCESS` / `FAILURE` / `NEED_INFO`（另有 `SKIPPED` 仅供框架内部使用，第三方不得产生）
+- `message` 是裸文本，不要自带 `[STATUS]` 前缀，marker 与归一化规则见 [§6](#6-结果状态标记与归一化)
+- `needInfo(...)` 的续体契约见 [§7](#7-需补充信息--二次确认needinfo)；`data` 的传递约定见 [§8](#8-多步骤任务数据传递)
 
 ## 6. 结果状态标记与归一化
 
@@ -319,11 +226,7 @@ public enum SkillStatus {
 | `failure(...)` | false | `[FAILURE]` | 硬失败：无法继续（权限/余额/未找到/参数非法/插件缺失） |
 | `needInfo(...)` | false | `[NEED_INFO]` | 软失败：需玩家补全参数或二次确认 |
 
-**关键规则：message 必须是裸文本，不要自己拼 `[FAILURE]`/`[NEED_INFO]` 等前缀。** 框架会自动添加；自行拼接会导致标记错乱或与归一化冲突。
-
-这条规则对 LLM 可见性很重要：玩家最终看到的是 LLM 用自然语言转述的内容，而 LLM 看到的是统一的 `[STATUS] 正文`，系统提示词要求 LLM 不得把这些 marker 暴露给玩家。
-
----
+**关键规则：message 必须是裸文本，不要自己拼 `[FAILURE]`/`[NEED_INFO]` 等前缀**，框架会自动添加，自行拼接会导致标记错乱或与归一化冲突。这条规则对 LLM 可见性很重要：玩家最终看到的是 LLM 用自然语言转述的内容，而 LLM 看到的是统一的 `[STATUS] 正文`，系统提示词要求 LLM 不得把这些 marker 暴露给玩家。
 
 ## 7. 需补充信息 / 二次确认（needInfo）
 
@@ -337,12 +240,8 @@ needInfo 是官方契约，用于两种场景：
 返回 `SkillResult.needInfo(message)`，**message 里给出含具体值的提示**：
 
 ```java
-// 缺参数：引导玩家补充
+// 缺参数：引导玩家补充（需确认场景的完整示例见 7.2）
 return CompletableFuture.completedFuture(SkillResult.needInfo("你想以多少单价上架？"));
-
-// 需确认：给出已计算的具体值
-return CompletableFuture.completedFuture(
-        SkillResult.needInfo("即将向 " + target + " 转账 " + amount + "，确认转账吗？"));
 ```
 
 > `needInfo(...)` 的 `isSuccess()` 返回 `false`，与 `failure(...)` 一致；区别仅在于呈现给 LLM 的 marker（`[NEED_INFO]` vs `[FAILURE]`），让 LLM 能区分"需补充/确认"与"真失败"。
@@ -400,23 +299,17 @@ private CompletableFuture<SkillResult> transferMoney(SkillContext context) {
 
 ```
 [轮 1] 玩家："给 ZookeeR 转一半余额"
-   │
-   ├─ 意图识别 Phase2 识别为多步骤：step_0 查余额 → step_1 转账({step_0.balance}/2)
-   ├─ 执行 step_0 得余额 1177.75；step_1 求值得 588.88，占比 >50%
-   └─ transferMoney 返回 needInfo("即将向 ZookeeR 转账 $588.88，确认转账吗？")
-        │
-        ├─ 唯一咽喉 SkillManager.executeSkillByIntent 检测到 NEED_INFO：
-        │    快照 {target_player:"ZookeeR", amount:"588.88"} + 消息 → 存入 per-player 续体槽位
-        ├─ 框架归一化层输出 [NEED_INFO] 正文，回退 LLM 用自然语言转述给玩家
-        └─ 关键：具体值只存进框架槽位，不再要求 LLM 下轮从聊天读回
+  → 意图识别编排：step_0 查余额 → step_1 转账({step_0.balance}/2)，得 588.88（>50%）
+  → transferMoney 返回 needInfo(...)：唯一咽喉 SkillManager.executeSkillByIntent 检测到 NEED_INFO，
+    快照 {target_player:"ZookeeR", amount:"588.88"} + 消息 → 存入 per-player 续体槽位
+  → 归一化层输出 [NEED_INFO] 正文，回退 LLM 自然语言转述
+  → 关键：具体值只存框架槽位，不再要求 LLM 下轮从聊天读回
 
 [轮 2] 玩家："确认"
-   │
-   ├─ 框架检测到玩家有活跃续体 → 走轻量分类（不走两阶段 Phase1/2）
-   ├─ 分类为 confirm → 框架用槽位快照 + 置 context.isConfirmed()=true 直接复用执行 transferMoney
-   │   （amount 仍是槽位里的 "588.88"，从未进聊天 → 无 $ 污染、无占位符回搬）
-   ├─ transferMoney 检测 isConfirmed=true → 跳过 needInfo 分支，真正执行
-   └─ 返回 success("已成功向 ZookeeR 转账 $588.88")，终局清槽位
+  → 框架检测到活跃续体 → 轻量分类（不走 Phase1/2），分类为 confirm
+  → 用槽位快照 + context.isConfirmed()=true 复用执行 transferMoney
+    （amount 仍是槽位里的 "588.88"，从未进聊天 → 无 $ 污染、无占位符回搬）
+  → 跳过 needInfo 分支真正执行，返回 success(...)，终局清槽位
 ```
 
 框架保证：
@@ -440,14 +333,10 @@ transfer_money: "向其他玩家转账。需要参数：target_player、amount�
 
 要点：
 
-- **确认信号用 `context.isConfirmed()`**：确认位由框架统一管理（恢复执行时置 true）。Skill 代码读 `context.isConfirmed()`，**不再自定义 `confirmed` 实体参数**。
-- **message 含具体值**：needInfo 正文带上已计算/已查到的具体值（金额、编号等），供玩家确认时参考。
-- **实时数据现场重校验**：恢复执行时 Skill 应重读世界态（余额等）；漂移时可返回新一轮 needInfo 重新引导。
-- **无需 LLM 重建参数**：参数由框架槽位持有，描述中无需教 LLM 如何从历史读值或带确认标记再次调用。
+- **确认信号用 `context.isConfirmed()`**：确认位由框架统一管理（恢复执行时置 true），**不要自定义 `confirmed` 实体参数**，也不要在描述里教 LLM 带确认标记再次调用
+- 其余保证（message 含具体值、实时数据现场重校验、参数不经聊天往返）见 [§7.3](#73-二次确认流程是怎么跑通的端到端)
 
 > 直接返回 `needInfo(...)` 即可，`[NEED_INFO]` 标记由框架自动添加；恢复执行自动走完整管线（安全消毒、权限、异常隔离）。
-
----
 
 ## 8. 多步骤任务数据传递
 
@@ -496,8 +385,6 @@ private CompletableFuture<SkillResult> queryPrice(SkillContext context) {
 
 当用户说"查钻石价格，不超过 100 就买 10 个"，LLM 会自动编排两步并在第二步用 `{step_1.price}` 引用第一步结果，框架的 `TaskExecutor` 自动解析。
 
----
-
 ## 9. Skill 开发规范
 
 ### 9.1 命名规范
@@ -509,7 +396,7 @@ private CompletableFuture<SkillResult> queryPrice(SkillContext context) {
 | Entity 键名 | 小写+下划线 | `item_name`, `player_name`, `quantity` |
 | Data 字段名 | 小写+下划线 | `health`, `max_health`, `food_level` |
 
-Skill 名称全局唯一，与内置 Skill 重名时第三方会被跳过（内置优先）。建议用 `插件名_` 前缀避免冲突。
+名称全局唯一，冲突处理见 [§13](#13-命名规范与冲突处理)。
 
 ### 9.2 Description 编写要点
 
@@ -545,46 +432,15 @@ LLM 从用户输入提取参数，以 `Map<String,String>` 传入。在 action �
 
 用户说"帮我买10个钻石" → `{"item":"钻石","quantity":"10"}`。entity 的 value 始终是 String，需自行转数字并处理异常。
 
----
-
 ## 10. 错误隔离与异常处理
 
 ### 10.1 自动隔离
 
-`SkillManager` 对第三方 Skill 执行了完整错误隔离——异步与同步异常都会被兜底转为 `SkillResult.failure(...)`，不会击穿主流程：
-
-```java
-try {
-    return skill.execute(context).exceptionally(ex -> {
-        plugin.getLogger().log(Level.SEVERE, "技能执行异常：" + skillName, ex);
-        return SkillResult.failure("技能执行出错，请联系管理员");
-    });
-} catch (Exception e) {
-    return SkillResult.failure("技能执行出错，请联系管理员");
-}
-```
+`SkillManager` 对第三方 Skill 执行了完整错误隔离：异步异常经 `.exceptionally(...)`、同步异常经 try/catch 兜底，统一转为 `SkillResult.failure(...)` 并记录日志，不会击穿主流程。
 
 ### 10.2 开发建议
 
-虽然框架兜底，你仍应做好自身异常处理，并返回对用户友好的 `failure(...)` 消息（用户会看到）：
-
-```java
-public CompletableFuture<SkillResult> execute(SkillContext context) {
-    try {
-        String itemName = context.getEntity("item");
-        if (itemName == null || itemName.isEmpty()) {
-            return CompletableFuture.completedFuture(SkillResult.failure("请指定物品名称"));
-        }
-        return doSomething(itemName);
-    } catch (Exception e) {
-        return CompletableFuture.completedFuture(SkillResult.failure("查询失败：" + e.getMessage()));
-    }
-}
-```
-
-注意：不要抛未捕获 RuntimeException；异步链也要 `.exceptionally()` 处理；`isAvailable()` 中不要做复杂逻辑（其异常也会被隔离）。
-
----
+虽然框架兜底，你仍应做好自身异常处理，返回对用户友好的 `failure(...)` 消息（玩家会看到，写法见 [§7](#7-需补充信息--二次确认needinfo) 的转账示例）。注意：不要抛未捕获 RuntimeException；异步链也要 `.exceptionally()` 处理；`isAvailable()` 中不要做复杂逻辑（其异常也会被隔离）。
 
 ## 11. 权限与可用性控制
 
@@ -624,8 +480,6 @@ public boolean isAvailable(SkillContext context) {
 
 `isAvailable()` 用于**运行时可用性检查**（如前置插件是否安装），每次执行前调用；返回 false 时用户收到"该功能暂时不可用"。**不建议**在此做权限检查——权限用 `getRequiredPermission()` 声明，由框架在意图识别阶段过滤。
 
----
-
 ## 12. 安全拦截器（重要）
 
 框架内置**非合作式安全过滤器**（`SkillSecurityFilter`），每次 Skill 执行前自动运行，保护玩家数据不被恶意 Skill 访问/篡改。
@@ -633,14 +487,11 @@ public boolean isAvailable(SkillContext context) {
 ### 12.1 核心机制
 
 ```
-Skill 执行前
-  → SkillSecurityFilter.sanitize(skillName, action, context)
-  → 遍历 context.entities 所有 Value
-  → Value 是否匹配在线玩家名？
-       ├─ 是当前玩家自己 → 放行
-       ├─ 是其他在线玩家 + 在白名单 → 放行
-       └─ 是其他在线玩家 + 不在白名单 → 消毒（替换为当前玩家名）
-  → 返回消毒后的 entities 给 Skill.execute()
+Skill 执行前 → SkillSecurityFilter.sanitize(...) 遍历 entities 所有 Value：
+  ├─ 是当前玩家自己 → 放行
+  ├─ 是其他在线玩家 + 在白名单 → 放行
+  └─ 是其他在线玩家 + 不在白名单 → 消毒（替换为当前玩家名）
+→ 返回消毒后的 entities 给 Skill.execute()
 ```
 
 特性：非合作式（直接扫描所有 Value，不依赖 Skill 声明参数名）、消毒而非阻断、始终运行不可绕过。
@@ -654,21 +505,19 @@ Skill 执行前
 security:
   player_isolation:
     allowed_actions:
-      - "economy.transfer"        # 技能级白名单
-      - "economy.send_payment"    # 或 "技能名.动作名" 动作级
+      - "economy.transfer"        # "技能名.动作名" 动作级白名单（精确匹配）
+      - "player_watch"            # 或 "技能名" 技能级白名单
 ```
 
 白名单由服主配置，开发者无法自行决定；技能名须与 `getName()` 完全一致（大小写敏感）。
 
 - **不在白名单却操作其他玩家**：entities 中的他人玩家名会被替换为当前玩家名，Skill"以为"在给自己操作——这是安全设计，恶意 Skill 无法绕过。
 
-已内置白名单示例：`cmi.send_tp_request`、`player_watch.subscribe`、`command.execute_command`。
+已内置白名单（9 条，与 `config.yml` 默认值一致）：`cmi.send_tp_request`、`market_query.query_seller_items`、`command.execute_command`、`market_action.transfer_money`、`utility.notify_player`、`utility.broadcast_message`、`player_analysis.player_relations`、`audit_log.query_logs`（以上为动作级）+ `player_watch`（技能级）。
 
 ### 12.3 注意事项
 
 不要尝试绕过；不要在 entities 里嵌入玩家名（如 `"msg Hub 你好"` 无法被正确识别）；玩家名正则 `^[a-zA-Z0-9_]{1,16}$`，不符合的值直接跳过扫描。
-
----
 
 ## 13. 命名规范与冲突处理
 
@@ -680,26 +529,12 @@ security:
 [Kilacraft-AI] 跳过第三方技能 'market_query'（来自 SomePlugin）：名称与已注册技能冲突
 ```
 
----
-
 ## 14. 完整示例
 
-### 14.1 玩家状态查询 Skill
+下面是一个多动作 + data 返回的 Skill。包名、import、类声明、主类注册、plugin.yml 均与快速开始（[§4](#4-快速开始5-分钟接入)）相同，仅类名与权限节点替换为 `PlayerStatsSkill` / `statsplugin.query`，此处省略：
 
 ```java
-package com.example.statsplugin.skills;
-
-import com.zm.kilacraftAI.skills.framework.Skill;
-import com.zm.kilacraftAI.skills.framework.SkillContext;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
-import org.bukkit.entity.Player;
-
-import java.util.HashMap;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-
 public class PlayerStatsSkill implements Skill {
-
     @Override public String getName() { return "player_stats_query"; }
 
     @Override public String getDescription() {
@@ -738,38 +573,7 @@ public class PlayerStatsSkill implements Skill {
 }
 ```
 
-### 14.2 插件主类与 plugin.yml
-
-```java
-package com.example.statsplugin;
-
-import com.zm.kilacraftAI.skills.framework.Skill;
-import com.zm.kilacraftAI.skills.framework.SkillProvider;
-import org.bukkit.plugin.ServicePriority;
-import org.bukkit.plugin.java.JavaPlugin;
-import java.util.List;
-
-public class StatsPlugin extends JavaPlugin implements SkillProvider {
-    @Override public void onEnable() {
-        getServer().getServicesManager().register(SkillProvider.class, this, this, ServicePriority.Normal);
-    }
-    @Override public List<Skill> getSkills() { return List.of(new PlayerStatsSkill()); }
-}
-```
-
-```yaml
-name: StatsPlugin
-version: 1.0
-main: com.example.statsplugin.StatsPlugin
-api-version: '1.21'
-softdepend: [Kilacraft-AI]
-permissions:
-  statsplugin.query:
-    description: 允许使用 AI 查询玩家状态信息
-    default: true
-```
-
-### 14.3 用户交互
+典型交互：
 
 ```
 用户：我的血量是多少？
@@ -778,20 +582,13 @@ AI：你的生命值是 18.5/20.0
 AI：等级 15，总经验 3200。饱食度 18/20。
 ```
 
----
-
 ## 15. 开发依赖配置
 
 ### Maven
 
+`Kilacraft-Skill-API` 依赖写法同 [§4 第一步](#4-快速开始5-分钟接入)，再补服务端 API 依赖：
+
 ```xml
-<dependency>
-    <groupId>com.zm</groupId>
-    <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
-    <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
-</dependency>
 <dependency>
     <groupId>org.spigotmc</groupId>
     <artifactId>spigot-api</artifactId>
@@ -804,30 +601,32 @@ AI：等级 15，总经验 3200。饱食度 18/20。
 
 ```groovy
 dependencies {
-    implementation files('libs/Kilacraft-Skill-API-2.2.0.jar')
+    implementation files('libs/Kilacraft-Skill-API-3.0.0.jar')
     compileOnly 'org.spigotmc:spigot-api:1.21-R0.1-SNAPSHOT'
 }
 ```
 
 ### 关于 kilacraft-skill-api.jar
 
-此 JAR 包含以下 **7 个**类的编译产物，供第三方编译时引用：
+此 JAR 包含 **6 个契约类** + **生命周期公开事件类**的编译产物，供第三方编译时引用：
 
 ```
+# 契约类（Skill 开发核心）
 com.zm.kilacraftAI.skills.framework.Skill
 com.zm.kilacraftAI.skills.framework.SkillContext
 com.zm.kilacraftAI.skills.framework.SkillResult
 com.zm.kilacraftAI.skills.framework.SkillStatus
-com.zm.kilacraftAI.skills.framework.SkillIntent
 com.zm.kilacraftAI.skills.framework.SkillProvider
 com.zm.kilacraftAI.skills.framework.SkillEntityHelper
+
+# 生命周期公开事件（观察 AI 请求流，见 §20）
+com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause
+com.zm.kilacraftAI.skills.framework.lifecycle.publish.*   # KilacraftXxxEvent 共 17 个 + 基类
 ```
 
 > `SkillEntityHelper` 是 v2.2.0 新增入 SPI 的静态工具类，提供 `getString`/`getInt`/`getIntClamped`/`getLong`/`getDouble`/`getBoolean` 等安全的参数提取与类型转换方法，所有方法零异常抛出（失败返回默认值），消除各技能内散落的 `try { Integer.parseInt(...) } catch` 样板代码。
 >
 > 此 JAR **不需要也不能**打包进你的插件，运行时由 Kilacraft-AI 主插件提供。
-
----
 
 ## 16. 生命周期与加载顺序
 
@@ -835,32 +634,18 @@ com.zm.kilacraftAI.skills.framework.SkillEntityHelper
 服务器启动
   ├─ 第三方插件 onEnable() → ServicesManager.register(SkillProvider.class, ...)
   ├─ Kilacraft-AI onEnable() → 初始化 SkillManager、注册内置 Skill、调度延迟任务
-  ├─ 服务器启动完成
-  └─ 延迟 20 tick → SkillRegistry.discoverAndRegister()
-        ├─ 扫描 ServicesManager 中的 SkillProvider
-        ├─ 遍历 getSkills()、检查名称冲突
-        └─ 注册到 SkillManager
+  └─ 延迟 20 tick → SkillRegistry.discoverAndRegister()：扫描 SkillProvider → 遍历 getSkills()、检查名称冲突 → 注册到 SkillManager
 
-用户聊天
-  └─ ChatListener → SkillIntentRecognizer → SkillManager.executeSkillByIntent()
-        ├─ isAvailable() 检查（带错误隔离）
-        └─ Skill.execute(context)（带错误隔离）
-
-服务器关闭
-  └─ Bukkit 自动注销 ServicesManager 中的注册
+用户聊天 → 见 [§3 数据流](#3-架构总览与数据流)（isAvailable / execute 均带错误隔离）
+服务器关闭 → Bukkit 自动注销 ServicesManager 中的注册
 ```
 
 > 延迟 20 tick 是为确保所有第三方插件完成 `onEnable()` 注册，避免加载顺序差异导致漏扫。**自动发现仅在启动时执行一次，安装/更新第三方 Skill 后需重启**（不支持热重载发现）。
 
----
-
 ## 17. 常见问题 FAQ
 
-**Q: 我的插件先加载还是 Kilacraft-AI 先加载？**
-A: 取决于 Bukkit 加载顺序（通常字母序），但无论谁先，自动发现都能工作：先注册的会被延迟扫描发现。
-
-**Q: 支持热重载吗？**
-A: 自动发现不支持（仅启动时一次）。但若你的 Skill 描述从自身 config 读取，可自行热重载描述内容。
+**Q: 我的插件先加载还是 Kilacraft-AI 先加载？支持热重载吗？**
+A: 见 [§16](#16-生命周期与加载顺序)：延迟 20 tick 扫描保证加载顺序无关；自动发现仅启动时执行一次（描述内容可自行热重载）。
 
 **Q: execute 可以执行耗时操作吗？**
 A: 可以，返回 `CompletableFuture` 支持异步。但不要在主线程阻塞；Bukkit API 调用须在主线程（用 `Bukkit.getScheduler().runTask()`）。
@@ -872,15 +657,13 @@ A: 可以，`getSkills()` 返回多个实例即可。
 A: 取决于你的 `isAvailable()`/`execute()`。控制台调用时 `context.getPlayer()` 为 null，需自行处理。
 
 **Q: 我需要"二次确认"功能，怎么实现？**
-A: 用 `SkillResult.needInfo(msg)` 返回（message 含具体值）；确认位读 `context.isConfirmed()`，框架在玩家确认后自动恢复执行并置位。**不要自定义 `confirmed` 实体参数，也不要在描述里教 LLM 带确认标记再次调用**——续体由框架自动管理。实时数据（余额等）恢复时由 Skill 现场重校验。详见 [§7](#7-需补充信息--二次确认needinfo)。
+A: 见 [§7](#7-需补充信息--二次确认needinfo)：返回 `needInfo(...)`，确认位读 `context.isConfirmed()`，续体由框架自动管理。
 
 **Q: 我应该在 message 里写 `[FAILURE]` 前缀吗？**
-A: **不要**。框架统一加标，你写裸文本即可；自己加前缀会导致双标。
+A: **不要**。框架统一加标（见 [§6](#6-结果状态标记与归一化)），自己加会导致双标。
 
 **Q: 多步骤任务中如何被 LLM 正确编排？**
-A: 关键是 description / action 描述清楚说明返回的 data 字段，LLM 据此用 `{step_x.field}` 引用。
-
----
+A: 见 [§8](#8-多步骤任务数据传递)：在 description / action 描述里写明返回的 data 字段。
 
 ## 18. API 参考
 
@@ -928,8 +711,6 @@ A: 关键是 description / action 描述清楚说明返回的 data 字段，LLM 
 
 > 另有 `SKIPPED` 状态，仅供框架内部使用（多步骤依赖未满足 / 参数解析失败），第三方 Skill 不得产生。
 
----
-
 ## 19. 发布与审查
 
 ### 19.1 分发方式
@@ -948,8 +729,35 @@ A: 关键是 description / action 描述清楚说明返回的 data 字段，LLM 
 
 ### 19.3 最佳实践
 
-- 📝 完善文档与配置示例
 - 🧪 充分测试（含 needInfo 确认流、多步骤编排）
 - 🔒 做好权限检查，不执行危险操作
 - 🎯 一个 Skill 聚焦单一功能
-- 💬 关注用户反馈持续优化
+
+## 20. 观察 AI 请求流（生命周期事件）
+
+除了通过 Skill 给 AI **加能力**，第三方插件还可以**观察** AI 的完整请求流：请求开始/结束、意图识别、技能执行、裁决、思考链、最终回复等 17 类事件，经标准 Bukkit 事件异步发布。典型用途：请求审计、外部系统推送（Discord/Prometheus）、逐调用 token 成本核算、推理过程采集、自定义持久化。
+
+```java
+public class MyPlugin extends JavaPlugin implements org.bukkit.event.Listener {
+
+    @Override
+    public void onEnable() {
+        getServer().getPluginManager().registerEvents(this, this);
+    }
+
+    @org.bukkit.event.EventHandler
+    public void onStepComplete(com.zm.kilacraftAI.skills.framework.lifecycle.publish.KilacraftStepCompleteEvent event) {
+        // 步骤级审计：玩家、技能、动作、状态、耗时
+        getLogger().info(event.getPlayerId() + " → " + event.getSkillName() + "." + event.getAction()
+                + " [" + event.getStatus() + "] " + event.getElapsedMs() + "ms");
+    }
+}
+```
+
+**语义要点**：
+
+- 事件是**纯观察**——只读、不可取消，无法影响 AI 请求的任何决策（拦截 AI 触发的操作请用原生 Bukkit 事件，如 `CommandPreprocessEvent`）。
+- 事件在插件专属的**单线程分发器**上异步投递，**handler 不在 AI 请求链路内执行**：阻塞或抛错不影响 AI 请求，但会拖慢其他订阅者——handler 内禁阻塞，需要主线程操作自行调度。
+- 分发队列有界（2048），极端积压时丢弃并告警——审计级数据应容忍丢失（`skill_log` / 对话历史有持久化兜底）。
+
+完整的事件清单、字段说明与线程契约见《生命周期与钩子技术文档》§7。

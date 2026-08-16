@@ -18,12 +18,12 @@ public class BM25Scorer {
     /**
      * 计算 BM25 相关性得分
      *
-     * @param document         文档文本（原始大小写，方法内部自动转小写）
-     * @param keywords         查询关键词列表
-     * @param k1               词频饱和参数（建议 1.2-2.0）
-     * @param b                文档长度归一化参数（建议 0.5-0.8）
-     * @param avgDocLength     平均文档长度（用于归一化）
-     * @param totalDocs        知识库总 chunk 数（N，用于 IDF）
+     * @param document          文档文本（原始大小写，方法内部自动转小写）
+     * @param keywords          查询关键词列表
+     * @param k1                词频饱和参数（建议 1.2-2.0）
+     * @param b                 文档长度归一化参数（建议 0.5-0.8）
+     * @param avgDocLength      平均文档长度（用于归一化）
+     * @param totalDocs         知识库总 chunk 数（N，用于 IDF）
      * @param documentFrequency 关键词→文档频率（df，含该词的 chunk 数；可为 null 退化为无 IDF）
      * @return BM25 得分
      */
@@ -37,7 +37,7 @@ public class BM25Scorer {
 
         // 优化：对短文档降低长度惩罚，避免命令文档得分过低
         // 如果文档很短（< 50字符），使用最小的长度归一化
-        double effectiveLength = Math.max(docLength, 50);  // 最小按 50 字符计算
+        double effectiveLength = Math.max(docLength, 50);
         double lengthNorm = 1 - b + b * (effectiveLength / avgDocLength);
 
         double score = 0.0;
@@ -66,7 +66,7 @@ public class BM25Scorer {
      * <p>totalDocs ≤ 0（未统计）时返回 1.0，等价不做 IDF 加权。</p>
      *
      * @param totalDocs 总文档数 N
-     * @param docFreq    含该词的文档数 df（df ≤ 0 时按 1 处理）
+     * @param docFreq   含该词的文档数 df（df ≤ 0 时按 1 处理）
      * @return IDF 值（恒 ≥ 0）
      */
     private static double computeIdf(int totalDocs, int docFreq) {

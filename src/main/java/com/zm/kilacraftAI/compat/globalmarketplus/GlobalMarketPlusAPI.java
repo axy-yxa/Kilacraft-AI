@@ -1,12 +1,12 @@
 package com.zm.kilacraftAI.compat.globalmarketplus;
 
+import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MailItem;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketItem;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketItemDetail;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketStats;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import studio.trc.bukkit.globalmarketplus.api.GlobalMarket;
@@ -68,7 +68,6 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            // 使用 Merchant API 获取玩家余额
             Merchant merchant = Merchant.getMerchant(player);
             if (merchant != null) {
                 // 优先使用 Vault 经济系统
@@ -81,7 +80,6 @@ public class GlobalMarketPlusAPI {
                     // Vault 未安装或不可用，回退到默认货币
                 }
 
-                // 使用默认货币
                 return merchant.getDefaultBalance();
             }
             return -1;
@@ -108,13 +106,11 @@ public class GlobalMarketPlusAPI {
                 return new ArrayList<>();
             }
 
-            // 获取所有市场商品
             List<Merchandise> allItems = market.getMerchandises();
             if (allItems == null || allItems.isEmpty()) {
                 return new ArrayList<>();
             }
 
-            // 查找匹配的物品（按名称模糊匹配）
             String lowerItemName = itemName.toLowerCase();
             List<Merchandise> matchedItems = allItems.stream().filter(merch -> merch != null && merch.getItem() != null).filter(merch -> {
                 String displayName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName().toLowerCase() : merch.getItem().getType().name().toLowerCase();
@@ -133,10 +129,8 @@ public class GlobalMarketPlusAPI {
                 return displayName.equals(lowerItemName) || displayName.equals(lowerItemName + "s");
             }).toList();
 
-            // 如果有精确匹配，只使用精确匹配的结果
             List<Merchandise> finalMatches = !exactMatches.isEmpty() ? exactMatches : matchedItems;
 
-            // 转换为 MarketItem 列表
             List<MarketItem> result = new ArrayList<>();
             for (Merchandise merch : finalMatches) {
                 String rawItemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
@@ -147,7 +141,6 @@ public class GlobalMarketPlusAPI {
                 result.add(new MarketItem(rawItemName, rawItemName, merch.getPrice(), amount));
             }
 
-            // 按价格从低到高排序
             result.sort(Comparator.comparingDouble(MarketItem::getPrice));
             return result;
         } catch (Exception e) {
@@ -233,19 +226,16 @@ public class GlobalMarketPlusAPI {
         double totalPrice = 0.0;
         int remaining = quantityNeeded;
 
-        // 从便宜到贵依次购买（已排序）
         for (MarketItem item : items) {
             if (remaining <= 0) {
                 break;
             }
 
-            // 此 listing 可以购买的数量
             int canBuy = Math.min(remaining, item.getAmount());
             totalPrice += canBuy * item.getPrice();
             remaining -= canBuy;
         }
 
-        // 如果还有剩余需求，说明库存不足
         if (remaining > 0) {
             return -1;
         }
@@ -268,13 +258,11 @@ public class GlobalMarketPlusAPI {
                 return null;
             }
 
-            // 获取所有市场商品
             List<Merchandise> allItems = market.getMerchandises();
             if (allItems == null || allItems.isEmpty()) {
                 return new ArrayList<>();
             }
 
-            // 转换为字符串列表
             return allItems.stream().filter(merch -> merch != null && merch.getItem() != null).map(merch -> {
                 String itemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
                 return itemName + ": $" + String.format("%.2f", merch.getPrice());
@@ -303,7 +291,6 @@ public class GlobalMarketPlusAPI {
                 return new ArrayList<>();
             }
 
-            // 获取玩家的商品
             List<Merchandise> myItems = merchant.getMerchandises();
             if (myItems == null || myItems.isEmpty()) {
                 return new ArrayList<>();
@@ -316,7 +303,6 @@ public class GlobalMarketPlusAPI {
                 result.add(new MarketItemDetail(rawItemName, rawItemName, merch.getPrice(), amount, merch.getOwnerName(), merch.getMerchandiseUID()));
             }
 
-            // 按价格排序
             result.sort(Comparator.comparingDouble(MarketItemDetail::getPrice));
             return result;
         } catch (Exception e) {
@@ -385,13 +371,11 @@ public class GlobalMarketPlusAPI {
                 return new ArrayList<>();
             }
 
-            // 获取邮箱
             Mailbox mailbox = merchant.getMailbox();
             if (mailbox == null) {
                 return new ArrayList<>();
             }
 
-            // 获取所有邮件
             List<ItemMail> mails = mailbox.getItemMails();
             if (mails == null || mails.isEmpty()) {
                 return new ArrayList<>();
@@ -429,7 +413,6 @@ public class GlobalMarketPlusAPI {
                 return new MarketStats(0, 0);
             }
 
-            // 获取所有商品
             List<Merchandise> allItems = market.getMerchandises();
             if (allItems == null || allItems.isEmpty()) {
                 return new MarketStats(0, 0);
@@ -437,7 +420,6 @@ public class GlobalMarketPlusAPI {
 
             int totalItems = allItems.size();
 
-            // 统计卖家数量
             Set<UUID> sellers = new HashSet<>();
             for (Merchandise merch : allItems) {
                 if (merch.getOwnerUUID() != null) {

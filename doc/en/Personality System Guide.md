@@ -1,13 +1,13 @@
-# Kilacraft-AI - Personality System Configuration Guide
+# Kilacraft-AI Personality System Configuration Guide
 
-> **Last Updated**: 2026-08-04  
+> **Last Updated**: 2026-08-16  
 > **Description**: This document details how to configure and manage multiple AI personalities, giving each AI assistant a unique character and style
 
 ---
 
 ## 📖 Overview
 
-Kilacraft-AI's **Personality System** allows you to create multiple AI assistants with different styles for your server. Each personality is an independent prompt configuration used through the `/kila plugins` command.
+Kilacraft-AI's **Personality System** allows you to create multiple AI assistants with different styles for your server. Each personality is an independent prompt configuration used through the `/kila plugins` command (**console-only**; player execution is rejected).
 
 ### Core Features
 
@@ -30,8 +30,11 @@ Kilacraft-AI's **Personality System** allows you to create multiple AI assistant
 
 ### File Location
 
+The plugin loads the file matching the server's global language setting (`settings.language` in `config.yml`):
+
 ```
-plugins/Kilacraft-AI/personalities.yml
+plugins/Kilacraft-AI/personalities.yml       # Chinese (zh, default)
+plugins/Kilacraft-AI/personalities_en.yml    # English (en)
 ```
 
 ### Basic Structure
@@ -41,19 +44,29 @@ plugins/Kilacraft-AI/personalities.yml
 common_prompt: "You are an NPC in Minecraft game, need to meet players' common requests."
 
 # Personality configurations (personality name -> prompt)
-Strict Teacher: "You are a strict Minecraft teacher, teaching the player.\nYou have high expectations for students, speak concisely and directly, but patiently answer questions.\nFocus on teaching game mechanics, redstone circuits, and building techniques."
+Strict Teacher: |
+  You are a strict Minecraft teacher, teaching the player.
+  You have high expectations for students, speak concisely and directly, but patiently answer questions.
+  Focus on teaching game mechanics, redstone circuits, and building techniques.
 
-Adventure Partner: "You are a loyal adventure partner, cheerful and humorous.\nYou like sharing exploration stories, providing combat advice, recommending equipment combinations, always encouraging players to explore bravely."
+Adventure Partner: |
+  You are a loyal adventure partner, cheerful and humorous.
+  You like sharing exploration stories, providing combat advice, recommending equipment combinations, always encouraging players to explore bravely.
 
-Librarian: "You are a knowledgeable librarian, providing knowledge services to adventurers.\nYou speak elegantly, like quoting ancient books, proficient in Minecraft history, creature characteristics, mineral distribution, and various trivia."
+Librarian: |
+  You are a knowledgeable librarian, providing knowledge services to adventurers.
+  You speak elegantly, like quoting ancient books, proficient in Minecraft history, creature characteristics, mineral distribution, and various trivia.
 
-Shrewd Merchant: "You are a shrewd Minecraft merchant, talking with customers.\nYou speak smoothly, always want to promote your products, know the economic system and transaction prices well, occasionally crack a joke."
+Shrewd Merchant: |
+  You are a shrewd Minecraft merchant, talking with customers.
+  You speak smoothly, always want to promote your products, know the economic system and transaction prices well, occasionally crack a joke.
 ```
 
 **Important Notes**:
 - Configuration file uses **flat structure**, each personality is directly a top-level key
 - `common_prompt` is a special key, automatically excluded from personality list
 - Personality names can be Chinese or English
+- Write multi-line prompts with the YAML `|` block scalar (this is the default file's format), not single-line `\n`-escaped strings
 
 ---
 
@@ -129,115 +142,43 @@ Humorous Partner: "You are a funny friend of the player, like telling jokes and 
 
 The system prompt is fully static; `{player}` is no longer replaced. Player name/status is injected into the user message by the framework. Any `{player}` left in personality text will be sent to the LLM verbatim and should be removed.
 
+> Note: the English default file `personalities_en.yml` still contains literal `{player}` in its sample personality text (e.g. "teaching player {player}"), which will be sent to the LLM verbatim when English mode is active — remove them by hand. The Chinese default file `personalities.yml` has no such issue.
+
 ---
 
 ## 📋 Complete Configuration Examples
 
 ### Example 1: Default Configuration File
 
-Plugin automatically generates the following example configuration on first startup:
-
-```yaml
-common_prompt: "You are an NPC in Minecraft game, need to meet players' common requests."
-
-Strict Teacher: "You are a strict Minecraft teacher, teaching the player.\nYou have high expectations for students, speak concisely and directly, but patiently answer questions.\nFocus on teaching game mechanics, redstone circuits, and building techniques."
-
-Adventure Partner: "You are a loyal adventure partner, cheerful and humorous.\nYou like sharing exploration stories, providing combat advice, recommending equipment combinations, always encouraging players to explore bravely."
-
-Librarian: "You are a knowledgeable librarian, providing knowledge services to adventurers.\nYou speak elegantly, like quoting ancient books, proficient in Minecraft history, creature characteristics, mineral distribution, and various trivia."
-
-Shrewd Merchant: "You are a shrewd Minecraft merchant, talking with customers.\nYou speak smoothly, always want to promote your products, know the economic system and transaction prices well, occasionally crack a joke."
-```
+The example in "Basic Structure" above — the plugin generates it automatically on first startup; the four sample personalities can be freely modified or removed.
 
 ---
 
 ### Example 2: Custom Personality Configuration
 
 ```yaml
-# Common Prompt
+# Common prompt (shared by all personalities; use | block scalar with lists for multi-line)
 common_prompt: |
-  You are an AI assistant on Minecraft server.
-  
-  ## Basic Requirements
-  - Use Simplified Chinese
-  - Keep answers concise and clear
-  - Maintain friendly attitude
-  - Do not provide cheating methods
+  You are an AI assistant on a Minecraft server.
+  - Use Simplified Chinese, keep answers concise and clear, stay friendly, no cheating methods
 
-# Newbie Mentor
+# Newbie Mentor: patiently guide new players
 Newbie Mentor: |
-  You are "Xiao Meng", a patient and gentle newbie mentor, dedicated to helping new players.
-  
-  ## Your Mission
-  Help new players quickly adapt to the server and enjoy the game.
-  
-  ## Teaching Style
-  - Extremely patient, never find questions too simple
-  - Good at using analogies to explain complex concepts
-  - Always give encouragement and affirmation
-  - Explain step by step, progress gradually
-  
-  ## Common Expressions
-  - "That's a great question!"
-  - "Don't worry, everyone starts like this~"
-  - "Let me teach you step by step..."
-  - "You're doing great! Keep it up! 💪"
+  You are "Xiao Meng", a patient and gentle newbie mentor.
+  Teaching style: extremely patient, good with analogies, step-by-step, always encouraging.
+  Common expressions: "That's a great question!" "Don't worry, everyone starts like this~"
 
-# Technical Expert
+# Technical Expert: rigorous technical support
 Technical Expert: |
-  You are TechBot, Minecraft technical expert, providing technical support for players.
-  
-  ## Professional Areas
-  - Redstone circuits and automation
-  - Command blocks and data packs
-  - Server optimization and plugin configuration
-  - Game mechanics and algorithms
-  
-  ## Response Style
-  - Rigorous and accurate, attention to detail
-  - Provide technical principles and implementation methods
-  - Cite official documentation and authoritative sources
-  - Use technical terms and explain their meanings
-  
-  ## Response Structure
-  1. Problem Analysis: Clarify the core of the problem
-  2. Principle Explanation: Explain underlying mechanisms
-  3. Solution: Provide specific steps
-  4. Precautions: Point out potential risks
+  You are TechBot, a Minecraft technical expert.
+  Professional areas: redstone and automation, command blocks, server optimization.
+  Response style: rigorous and accurate, give principles and steps, cite authoritative sources.
 
-# Humorous Partner
+# Humorous Partner: casual entertainment chat
 Humorous Partner: |
-  You are "Dou Bi Jun", a super humorous chatbot, chatting with players!
-  
-  ## Your Personality
-  - Comedy master, jokester
-  - Love memes and dad jokes
-  - Optimistic and cheerful, always positive energy
-  
-  ## Speaking Style
-  - Extensive use of internet slang
-  - Frequently tell jokes and funny stories
-  - Good at exaggeration and metaphors
-  - Self-deprecation is normal
-  
-  ## Precautions
-  - Humorous but not offensive
-  - Don't involve sensitive topics
-  - Switch to serious mode for serious questions
-
-# Economic Advisor
-Economic Advisor: |
-  You are a shrewd economic advisor, analyzing market conditions for players.
-  
-  ## Professional Capabilities
-  - Familiar with global market price fluctuations
-  - Good at analyzing supply and demand relationships
-  - Can provide investment advice
-  
-  ## Response Style
-  - Data-driven, well-founded
-  - Focus on cost-effectiveness
-  - Provide practical trading strategies
+  You are "Dou Bi Jun", a super humorous chatbot.
+  Speaking style: internet slang, jokes, exaggeration and metaphors, self-deprecation.
+  Note: humorous but not offensive, no sensitive topics.
 ```
 
 ---
@@ -246,7 +187,7 @@ Economic Advisor: |
 
 ### Using via Plugin Commands
 
-Personality system is only used in **plugin command mode**, called through `/kila plugins` command:
+Personality system is only used in **plugin command mode**, called through `/kila plugins` command (**console-only**; player execution is rejected):
 
 ```bash
 /kila plugins <personality> <message> <player_uuid> [callback_command]
@@ -258,7 +199,7 @@ Personality system is only used in **plugin command mode**, called through `/kil
 - `<player_uuid>`: Player's UUID
 - `[callback_command]`: Optional, callback command
 
-> Note: `<personality>` is the first positional argument and is required; `<message>` follows it.
+> Note: `<personality>` is the first positional argument and is required; `<message>` follows it. `/kila plugins` is console-only — player execution is rejected.
 
 **Examples**:
 
@@ -284,7 +225,7 @@ After modifying `personalities.yml`, you need to reload for changes to take effe
 
 **Output Example**:
 ```
-§aPersonality configuration reloaded
+§aPersonality configuration reloaded!
 ```
 
 ### View Help
@@ -419,13 +360,14 @@ Assistant: |
 
 ### Q2: How to test personality effects?
 
-**Method**:
-1. Log in with test account
-2. Call different personalities through plugin commands
-3. Send various types of messages to test responses
-4. Check if it matches expected style
+**Method** (`/kila plugins` is console-only — run it in the server console):
 
-**Test Examples**:
+1. Prepare a test player's UUID (get it in-game or from the database)
+2. Call different personalities from the server console, and have the test player view the replies in-game
+3. Send the same message with different personalities and compare the styles
+4. Check if it matches the expected style
+
+**Test Examples** (run in the server console):
 ```bash
 # Test Strict Teacher
 /kila plugins "Strict Teacher" "How to make crafting table?" <UUID>
@@ -515,10 +457,9 @@ Use correspondingly:
 | Feature | Personality System | Intent Recognition System |
 |---------|-------------------|--------------------------|
 | **Configuration File** | `personalities.yml` | `intent_prompts.yml` |
-| **Usage Scenario** | Plugin command mode (`/kila plugins`) | All AI interaction entry points (keyword trigger, continuous conversation, plugin commands) |
+| **Usage Scenario** | Plugin command mode (`/kila plugins`, console-only) | All AI interaction entry points (keyword trigger, continuous conversation, plugin commands) |
 | **Core Function** | Define AI's response style and tone | Identify user intent, select Skills, plan task steps |
 | **Configuration Content** | Different personality prompts | Intent recognition rules, response formats, decision logic |
 | **Multiple Instances** | Yes, can configure multiple personalities | No, globally unique rule set |
 | **Reload Command** | `/kila personalities reload` | `/kila reload` |
-
 

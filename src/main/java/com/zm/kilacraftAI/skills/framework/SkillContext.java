@@ -47,6 +47,13 @@ public class SkillContext {
     private boolean confirmed;
 
     /**
+     * 循环执行的轮数（1 起算，最小 1，不存在 0）：
+     * 1 = 单轮（maxRounds&lt;=1，不走裁决直接转述）；2+ = 裁决循环的修正轮（maxRounds&gt;=2）。
+     * 默认 1（单次执行即 1 轮）；BatchReActLoop 按轮次 withRound(round) 覆盖（1,2,3...）。
+     */
+    private int round = 1;
+
+    /**
      * 创建 SkillContext
      */
     public SkillContext(Player player, String action, Map<String, String> entities) {
@@ -74,6 +81,21 @@ public class SkillContext {
     public SkillContext withConfirmed(boolean confirmed) {
         this.confirmed = confirmed;
         return this;
+    }
+
+    /**
+     * 设置循环轮数（链式，框架内部使用；1 起算，最小 1）。
+     */
+    public SkillContext withRound(int round) {
+        this.round = round;
+        return this;
+    }
+
+    /**
+     * 获取循环轮数（1 起算；供 synthesizeResults 为裁决输入标注步骤执行轮次）。
+     */
+    public int getRound() {
+        return round;
     }
 
     /**

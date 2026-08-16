@@ -3,18 +3,10 @@ package com.zm.kilacraftAI.skills.bukkit;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.skills.framework.ProbeSource;
-import com.zm.kilacraftAI.skills.framework.Skill;
-import com.zm.kilacraftAI.skills.framework.SkillConfig;
-import com.zm.kilacraftAI.skills.framework.SkillContext;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
+import com.zm.kilacraftAI.skills.framework.*;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -24,8 +16,8 @@ import java.util.concurrent.CompletableFuture;
  * 承载 skill-creator-kilacraft 标准结构：常量区、构造器自注册配置、getConfig 实时读、标准 getter、
  * execute 固定执行序（玩家空检 → 权限复查 → action 派发）。</p>
  *
- * <p><b>线程模型（零回归核心）</b>：{@link #execute} 直接在调用方 IO 线程执行，不包 {@code runTask}——
- * 与原 {@code GenericBukkitAPISkill} 一致。58 个异步安全的只读 API 由子类 handler 直接在 IO 线程调用；
+ * <p><b>线程模型</b>：{@link #execute} 直接在调用方 IO 线程执行，不包 {@code runTask}。
+ * 58 个异步安全的只读 API 由子类 handler 直接在 IO 线程调用；
  * 13 个触及 chunk/inventory/world 状态的 API 由 handler 内部按 target 类型选
  * {@code FoliaCompat.callSync}/{@code callSyncOnEntity}（阻塞 5s）。<br>
  * 不引入「整体上主线程」的调度——那会把 58 个并发查询串行化，改变并发模型。</p>
@@ -101,7 +93,7 @@ public abstract class AbstractBukkitQuerySkill implements Skill, ProbeSource {
         }
 
         try {
-            // 直接在调用方 IO 线程执行（与原 GenericBukkitAPISkill 一致，不包 runTask）。
+            // 直接在调用方 IO 线程执行，不包 runTask。
             // 主线程/区域线程调度由各 handler 按需在内部决定。
             SkillResult result = executeActions(action, player, context.getEntities());
             return CompletableFuture.completedFuture(result);

@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.config.LanguageManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.suggestion.SuggestionManager;
@@ -21,7 +22,9 @@ public final class SuggestionCommand {
     }
 
     public static void handle(KilacraftAI plugin, CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
+        // Player 门禁：Mod 面板（ModCommandSender）解包为真实玩家，与游戏内执行等价
+        Player player = ModCommandSender.playerOf(sender);
+        if (player == null) {
             sender.sendMessage("§c" + I18nService.tr("对话推荐仅玩家可用。"));
             return;
         }

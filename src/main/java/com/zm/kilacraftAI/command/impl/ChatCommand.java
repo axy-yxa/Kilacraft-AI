@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.config.LanguageManager;
@@ -28,7 +29,9 @@ public final class ChatCommand {
             return;
         }
 
-        if (!(sender instanceof Player player)) {
+        // Mod 面板命令通道包装 ModCommandSender（不实现 Player 接口），统一经 playerOf 解包真实玩家
+        Player player = ModCommandSender.playerOf(sender);
+        if (player == null) {
             sender.sendMessage(lm.getFeatureChatModePlayerOnly());
             return;
         }

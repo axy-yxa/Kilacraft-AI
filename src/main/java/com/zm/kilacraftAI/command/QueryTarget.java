@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command;
 
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.db.dao.PlayerProfileDao;
 import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.Bukkit;
@@ -12,8 +13,7 @@ import java.util.UUID;
 
 /**
  * 查询类命令（usage/history/memory）的目标解析：按权限区分自己 / 指定玩家 / 全服。
- * self 路径（无参）需 selfPerm；指定玩家名或 all 需 otherPerm。
- * 在线玩家 UUID 同步可得；离线玩家 UUID 留给调用方在异步块用 resolveOfflineUuid 反查。
+ * <p>self 路径（无参）需 selfPerm；指定玩家名或 all 需 otherPerm；在线玩家 UUID 同步可得，离线玩家 UUID 留给调用方在异步块用 resolveOfflineUuid 反查。
  *
  * @author Zm_Mmm
  * @since 2026-06-25
@@ -42,7 +42,9 @@ public final class QueryTarget {
      */
     public static Resolved resolve(CommandSender sender, String arg, PluginPermissionEnum selfPerm, PluginPermissionEnum otherPerm, boolean allowAll) {
         if (arg == null || arg.isEmpty()) {
-            if (!(sender instanceof Player player)) {
+            // Mod 面板命令通道包装 ModCommandSender（不实现 Player 接口），统一经 playerOf 解包真实玩家
+            Player player = ModCommandSender.playerOf(sender);
+            if (player == null) {
                 sender.sendMessage(I18nService.tr("§c控制台需指定玩家名或 all。"));
                 return null;
             }

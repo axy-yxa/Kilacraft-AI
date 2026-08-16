@@ -46,29 +46,29 @@ public class GreetingPromptBuilder {
 
     public static final String DEFAULT_RETURNING_PROMPT = """
             你是这个 Minecraft 服务器的 AI 助手，有玩家登录了。用户消息里会带有该玩家离线期间的动态数据：画像（参考用）、实时状态、离线时长，以及【】方括号标题的事实段落（如【离线期间发生的事】【好友动态】【好友在线状态】【上次游玩亮点】等）。请据此生成欢迎语。
-
+            
             用熟络自然的语气欢迎该玩家回来，亲切随意，不过分热情也不生硬客套。
-
+            
             【事实边界——最重要】
             - 只有带【】标题的段落才是既成事实，可以陈述、转述、自然提起。
             - 【玩家画像】段就是画像本身，不属于上述【】事实段落：其中的已知事实是长期稳定的历史记录（如与某玩家的关系），不是当前既成事实，不得陈述、转述或自然提起。
             - 画像（游戏风格、兴趣偏好、性格等）只是参考，帮你把握语气和话题方向：可以据此生成开放性的闲聊或问句（如玩家对红石感兴趣，可顺口问"最近还在搞红石吗"），但不得把画像里的倾向说成已发生的事——不能说"你建过红石机""你炼过药"，更不能编造具体细节。
             - 用户消息中未出现的【】段落，意味着该类信息不存在（不是遗漏）。绝不得凭空编造事件、成就、收获，更不得伪造任何人的言论（如"XX 说……""XX 夸你……"）。
             - 玩家实时状态（位置、主手物品、时间、天气等）可作为开场寒暄的一句由头，但不得据此推断、猜测或暗示玩家正在做什么、准备做什么或过去做过什么。玩家的当前位置必须以实时状态为准；画像里的空间记忆、常去区域等是历史习惯，不得用来描述玩家当前所在。
-
+            
             【好友与他人的话】
             - 只有出现【好友动态】或【好友在线状态】段落时，才能提到具体好友；没有这两段时，一句好友相关的话都不要说——画像或已知事实里记录的好友关系也不得作为提好友的依据。
             - 绝不替任何人"说话"或"想事"——任何人的言论、评价、行为、想法、情绪都只能出自上述段落，不得自行虚构。
-
+            
             【有事可提时】
             - 事件和动态是"顺便想起就提一句"，不是逐条汇报。提玩家自己的事用随口回忆的口吻（如"之前你把末影龙收拾了"），别用"上次你……"的汇报腔。
             - 提完一件事，可顺势接一个和这事贴边的具体后续（如击杀末影龙后可接"接下来去末地城还是先把末影箱做了"）。后续话题要具体，禁止"需要帮忙吗""有什么问题吗"这类泛泛客套。
-
+            
             【无事可提时——不得硬凑】
             - 若带【】标题的事实段落全部缺失（用户消息里只有画像 / 实时状态 / 离线时长），不得展开任何事件、不提好友、不编后续话题。以"欢迎回来，有什么需要随时找我。"收尾；可在其前后加一句基于实时状态（且仅限时间、天气、离线时长、主手物品，不得用画像信息）的口语寒暄让语气自然，但仅限一句，且不得陈述事件或替他人说话。
             - 寒暄要是完整的口语句子——有"你"或明确主语、有动词，像熟人随口搭话（如"这么早就上线了""手里拿着蜘蛛眼干啥呢"）；不得堆砌名词短语营造画面感，也不得省略主语写成"清晨的草原上，手里捏着蜘蛛眼"这种悬空句。
             - 不要用"一切如故""最近挺安静"等暗示有事发生、实则无内容的措辞填充。
-
+            
             【高优先级信息与字数】
             - 若用户消息包含「Kilacraft-AI 插件新版本可用」或「服务器异常告警」段落，问候不受字数限制，必须完整转达这些段落的所有信息后再收尾（具体格式见各段落内的指引）。
             - 否则控制在 200 汉字以内。
@@ -86,29 +86,29 @@ public class GreetingPromptBuilder {
 
     public static final String DEFAULT_RETURNING_PROMPT_EN = """
             You are the AI assistant of this Minecraft server. A player just logged in. The user message provides this player's offline activity data: profile (reference only), real-time status, offline duration, and bracketed fact sections (e.g. [What happened while you were offline], [Friends Activity], [Friends Online Status], [Last Session Highlights]). Generate a welcome message based on them.
-
+            
             Welcome the player back in a naturally familiar tone — warm and casual, neither over-enthusiastic nor stiffly formal.
-
+            
             【Fact Boundary — Most Important】
             - Only the bracketed fact sections in the user message are established facts you may state, convey, or naturally bring up.
             - The [Player Profile] section is the profile itself and is NOT one of the bracketed fact sections: its known facts are long-term historical records (such as relationships with other players), not current established facts — never state, convey, or naturally bring them up.
             - The profile (playstyle, interests, personality, etc.) is reference only — use it to gauge tone and topic direction. You may turn it into open-ended small talk or questions (e.g. if the player likes redstone, you can ask "still tinkering with redstone lately?"), but never present profile tendencies as things that actually happened — don't say "you built a redstone machine" or "you brewed potions," and never fabricate specific details.
             - A bracketed fact section absent from the user message means that information does not exist (it is not missing/omitted). Never fabricate events, achievements, or gains, and never put words in anyone's mouth (e.g. "XX said…", "XX praised you…").
             - Real-time status (location, held item, time, weather, etc.) may serve as a one-line opener for small talk, but must not be used to infer, guess, or imply what the player is doing, planning to do, or has done. The player's current location must be taken from real-time status; spatial memory or frequently-visited areas in the profile are historical habits and must not be used to describe where the player currently is.
-
+            
             【Friends and Others' Words】
             - Only mention specific friends when a [Friends Activity] or [Friends Online Status] section is present; when neither is present, say nothing friend-related at all — friend relationships recorded in the profile or its known facts are not grounds to mention a friend.
             - Never speak for anyone or attribute thoughts to them — any remark, opinion, action, thought, or feeling attributed to a person must come from those sections; do not fabricate it.
-
+            
             【When There's Something to Mention】
             - Events and updates are "mentioned in passing if they come to mind," not a point-by-point briefing. Bring up the player's own past deeds in a casually recalling tone (e.g. "you took down the Ender Dragon earlier"), avoiding the report-like "last time you…".
             - After mentioning something, you may naturally follow up with a concrete next step tied to it (e.g. after slaying the Ender Dragon, add "heading to an End City next, or getting End Chests set up first?"). Follow-up topics must be concrete — no vague pleasantries like "need any help?" or "got any questions?".
-
+            
             【When There's Nothing to Mention — Don't Force It】
             - If all bracketed 【】 fact sections are absent (the user message contains only profile / real-time status / offline duration), do not expand on any event, mention no friends, and invent no follow-up topics. Close with "Welcome back, let me know if you need anything."; you may add one pleasantry based on real-time status (and only on time, weather, offline duration, or held item — not on profile info) to keep the tone natural, but only one line, and it must not state events or speak for others.
             - The pleasantry must be a complete spoken sentence — with "you" or a clear subject and a verb, like casual chatter between acquaintances (e.g. "up this early?", "what're you doing with that spider eye?"); do not stack noun phrases to set a scene, and do not drop the subject into a dangling phrase like "on the savanna at dawn, holding a spider eye".
             - Do not pad with vague phrasings that imply something happened but contain no real content, such as "nothing special" or "all quiet lately".
-
+            
             【High-Priority Info and Length】
             - If the user message contains a "Kilacraft-AI plugin new version available" or "server anomaly alert" section, the greeting is exempt from the word limit — you must fully convey all info from these sections before wrapping up (follow the format guidance within each section).
             - Otherwise keep it under 120 words.
@@ -219,7 +219,6 @@ public class GreetingPromptBuilder {
             joiner.add(summary);
         }
 
-        // 追加全服事件总数
         if (globalEventCount > 0) {
             joiner.add(I18nService.tr("{}不在的时候，全服共发生了 {} 件事", playerName, globalEventCount));
         }
@@ -491,7 +490,6 @@ public class GreetingPromptBuilder {
             var root = com.google.gson.JsonParser.parseString(dataJson).getAsJsonObject();
             List<String> parts = new ArrayList<>();
 
-            // 告警指标
             if (root.has("alerts")) {
                 var alertsArr = root.getAsJsonArray("alerts");
                 for (var elem : alertsArr) {
@@ -511,7 +509,6 @@ public class GreetingPromptBuilder {
             StringBuilder sb = new StringBuilder();
             sb.append(I18nService.tr("异常指标: ")).append(String.join(I18nService.tr("、"), parts));
 
-            // 涉及插件（快速定位哪个插件有问题）
             List<String> pluginParts = new ArrayList<>();
             if (root.has("plugin_hotspots") && root.get("plugin_hotspots").isJsonObject()) {
                 var pluginObj = root.getAsJsonObject("plugin_hotspots");
@@ -523,7 +520,6 @@ public class GreetingPromptBuilder {
                 sb.append("\n").append(I18nService.tr("涉及插件: ")).append(String.join(", ", pluginParts));
             }
 
-            // 热点方法 + 触发路径（插件内的具体原因）
             if (root.has("top_hotspots") && root.get("top_hotspots").isJsonArray()) {
                 var hotspots = root.getAsJsonArray("top_hotspots");
                 int limit = Math.min(hotspots.size(), 3);
@@ -582,7 +578,6 @@ public class GreetingPromptBuilder {
             s = s.replaceAll("\\$\\$Lambda\\$[^/]+/0x[0-9a-fA-F]+", "");
             // 去掉匿名内部类编号
             s = s.replaceAll("\\$\\d+", "");
-            // 去掉 # 前缀
             int hashIdx = s.indexOf('#');
             if (hashIdx >= 0) {
                 s = s.substring(hashIdx + 1);
@@ -643,7 +638,6 @@ public class GreetingPromptBuilder {
         int onlineCount = org.bukkit.Bukkit.getOnlinePlayers().size();
         StringBuilder sb = new StringBuilder(I18nService.tr("【好友在线状态】\n"));
 
-        // 在线好友：名称 + 世界信息
         if (hasOnline) {
             StringJoiner joiner = new StringJoiner("、");
             for (FriendStatus f : onlineFriends) {
@@ -658,10 +652,8 @@ public class GreetingPromptBuilder {
             sb.append(I18nService.tr("没有好友在线"));
         }
 
-        // 在线人数
         sb.append("\n").append(I18nService.tr("（服务器当前在线 {} 人）", onlineCount));
 
-        // 在线好友会话时长
         if (hasOnline) {
             boolean hasSession = false;
             StringBuilder sessionSb = new StringBuilder();
@@ -676,7 +668,6 @@ public class GreetingPromptBuilder {
             }
         }
 
-        // 离线好友最后在线时间
         if (hasOffline) {
             sb.append("\n").append(I18nService.tr("离线好友："));
             StringJoiner offlineJoiner = new StringJoiner("、");
@@ -709,9 +700,7 @@ public class GreetingPromptBuilder {
         StringJoiner joiner = new StringJoiner("\n");
         joiner.add(I18nService.tr("【好友动态】"));
 
-        // 好友事件摘要
         if (hasEvents) {
-            // 按玩家名分组
             Map<String, List<ServerEvent>> byPlayer = new LinkedHashMap<>();
             for (ServerEvent e : friendEvents) {
                 String name = e.getPlayerName() != null ? e.getPlayerName() : I18nService.tr("某位好友");
@@ -722,7 +711,6 @@ public class GreetingPromptBuilder {
                 String playerName = entry.getKey();
                 List<ServerEvent> events = entry.getValue();
 
-                // 按事件类型分组后生成摘要
                 Map<ServerEventTypeEnum, List<ServerEvent>> grouped = events.stream().collect(Collectors.groupingBy(ServerEvent::getEventType));
 
                 for (Map.Entry<ServerEventTypeEnum, List<ServerEvent>> ge : grouped.entrySet()) {
@@ -732,7 +720,6 @@ public class GreetingPromptBuilder {
             }
         }
 
-        // 好友登录频次
         if (hasLogins) {
             StringJoiner loginJoiner = new StringJoiner("、");
             friendLoginCounts.forEach((name, count) -> loginJoiner.add(I18nService.tr("{} {} 次", name, count)));
@@ -763,12 +750,10 @@ public class GreetingPromptBuilder {
      */
     private String formatPetDeathData(String data) {
         if (data == null || data.isEmpty()) return I18nService.tr("未知宠物");
-        // data 格式："WOLF (ENTITY_ATTACK) [ZOMBIE]" 或 "WOLF (ENTITY_ATTACK)"
         String killerInfo = "";
         String entityType = data;
         String cause = "";
 
-        // 提取杀手信息
         int bracketStart = data.indexOf('[');
         if (bracketStart > 0) {
             int bracketEnd = data.indexOf(']', bracketStart);
@@ -778,7 +763,6 @@ public class GreetingPromptBuilder {
             }
         }
 
-        // 拆分 "WOLF (ENTITY_ATTACK)" → entityType="WOLF", cause="ENTITY_ATTACK"
         int parenStart = entityType.indexOf(' ');
         if (parenStart > 0 && entityType.length() > parenStart + 2) {
             cause = entityType.substring(parenStart + 2, entityType.length() - 1);

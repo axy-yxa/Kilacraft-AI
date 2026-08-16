@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.skills.framework.task;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
+import com.zm.kilacraftAI.common.util.LLMResponseUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
@@ -17,6 +18,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * LLM 分析服务 - 统一 Skill 执行结果的 LLM 二次分析逻辑
@@ -35,6 +37,11 @@ public class LLMAnalysisService {
      * 经验阈值：分析提示词较长时（通常意味着技能结果已含较完整文本），跳过知识库检索以减少噪音与延迟。
      */
     private static final int KNOWLEDGE_DISABLE_THRESHOLD = 2000;
+    /**
+     * 二次分析总超时（秒）——基于深度思考最坏场景（思考 60-90s + 长回复 60-90s ≈ 180s）；
+     * 网络卡死/供应商挂起时兜底，不无限等待。深度思考关闭时正常远快于此值
+     */
+    private static final int ANALYSIS_TIMEOUT_SECONDS = 180;
 
     public LLMAnalysisService() {
         this.plugin = KilacraftAI.getInstance();
@@ -64,7 +71,7 @@ public class LLMAnalysisService {
             Player player = context.getPlayer();
             String systemPrompt = configManager.getAgentSystemPrompt();
 
-            // 每次都获取最新的实例
+            // 不缓存 Provider，每次取最新（支持热切换）
             LLMProvider llmProvider = plugin.getLlmManager().getCurrentProvider();
             if (llmProvider == null) {
                 return CompletableFuture.completedFuture(SkillResult.failure("LLM Provider 未初始化"));
@@ -84,9 +91,7 @@ public class LLMAnalysisService {
 
                 @Override
                 public void showResponse(String response) {
-                    // 调用原始 Handler 的输出逻辑
                     handler.showResponse(response);
-                    // 完成 Future（让调用链继续）
                     responseFuture.complete(response);
                 }
 
@@ -114,7 +119,6 @@ public class LLMAnalysisService {
                 }
             };
 
-            // 调用 LLM，传入包装后的 Handler
             // 当分析提示词已包含完整技能执行结果时（如诊断报告全文），知识库检索是纯噪音
             boolean enableKnowledge = analysisPrompt.length() < KNOWLEDGE_DISABLE_THRESHOLD;
             if (!enableKnowledge) {
@@ -130,7 +134,26 @@ public class LLMAnalysisService {
             while (recentHistory.size() > analysisMaxMessages) {
                 recentHistory.pollFirst();
             }
-            llmProvider.processRequestWithCustomSystemPrompt(analysisPrompt, player, recentHistory, wrapperHandler, systemPrompt, enableKnowledge, true, false, cacheCallTypeEnum);
+            llmProvider.processRequestWithCustomSystemPrompt(analysisPrompt, player, recentHistory, wrapperHandler, systemPrompt, enableKnowledge, true, false, cacheCallTypeEnum)
+                    .orTimeout(ANALYSIS_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .thenAccept(response -> {
+                        // 回退完成：流式正常路径 showResponse 已 complete；但 STOP_GENERATION 等静默路径
+                        // 不调 showResponse/handleError，用 LLM future 的完成兜底，防止 responseFuture 挂起。
+                        // §c 错误响应（如 STOP 的 "stopped"）走 exceptional 完成——上游 handleTaskPlan
+                        // 的 exceptionally 会处理（sendError + 清槽位），不走 isSuccess 的 saveToHistory。
+                        if (!responseFuture.isDone()) {
+                            if (LLMResponseUtil.isErrorResponse(response)) {
+                                responseFuture.completeExceptionally(new RuntimeException(response));
+                            } else {
+                                responseFuture.complete(response);
+                            }
+                        }
+                    }).exceptionally(throwable -> {
+                        if (!responseFuture.isDone()) {
+                            responseFuture.completeExceptionally(throwable);
+                        }
+                        return null;
+                    });
         } catch (RuntimeException e) {
             // 前置阶段异常（非 LLM 调用本身）：记完整堆栈 + 通知 handler + 完成 Future，确保调用链不挂起
             PluginLoggerUtil.error("LLM分析", I18nService.tr("二次分析前置阶段异常: {}", e.getMessage()), e);

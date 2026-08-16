@@ -1,44 +1,47 @@
-# Kilacraft-AI - Intent Recognition Prompt Configuration Guide
+# Kilacraft-AI Intent Recognition Prompt Configuration Guide
 
-> **Last Updated**: 2026-08-04  
-> **Corresponding Version**: v2.2.0 (Two-Phase Intent Recognition Architecture)  
-> **Description**: This document details the two-phase intent recognition architecture and how to configure intent recognition prompts via `intent_prompts.yml` to guide the LLM in understanding user input and recognizing skill intents.
+> **Last Updated**: 2026-08-16  
+> **Description**: This document explains the two-phase intent recognition architecture in detail, and how to configure the intent recognition prompts via `intent_prompts.yml` to guide the LLM in understanding user input and recognizing skill intents.
 
 ---
 
 ## 📖 Overview
 
-Kilacraft-AI's intent recognition uses a **two-phase architecture (Phase 1 + Phase 2)**, splitting the original "single full skill list to LLM" into two lightweight calls. This significantly reduces Token consumption while maintaining recognition accuracy.
+Kilacraft-AI's intent recognition uses a **two-phase architecture (Phase 1 + Phase 2)**, splitting the original "send the full skill list to the LLM at once" into two lightweight calls, significantly reducing token consumption while maintaining recognition accuracy.
 
 ```
-User Input
+User input
    │
    ▼
 ┌─────────────────────────────────────────┐
-│  Phase 1 (Coarse Selection)              │
-│  Sends only one line of name + desc      │
-│  LLM determines which skill categories   │
+│  Phase 1 (coarse selection)              │
+│  Sends only one line per skill:          │
+│  name + description                      │
+│  LLM judges which skill categories are   │
+│  needed                                  │
 └─────────────────────────────────────────┘
    │
-   ├── skill_names = null (pure small talk) ──▶ go directly to normal AI conversation (no Phase 2)
+   ├── skill_names = null (pure chat) ──▶ Straight to normal AI chat (no Phase 2)
    │
    ▼ skill_names = ["SkillA", "SkillB", ...]
 ┌─────────────────────────────────────────┐
-│  Phase 2 (Precise Selection)             │
-│  Sends full details only for matched     │
-│  skills (actions + hints)                │
-│  LLM selects action + extracts params    │
+│  Phase 2 (refined selection)             │
+│  Sends full info (actions+hints) only    │
+│  for matched skills                      │
+│  LLM selects actions + extracts params   │
 └─────────────────────────────────────────┘
    │
    ▼
-Single Intent / Multi-Step Task / Invalid Intent
+Task orchestration (1 step or N steps) / invalid intent
 ```
 
-**Why two phases?** Before the refactor, every recognition stuffed the full details of all skills (including BukkitAPI's full action definitions) into the prompt at once. After the refactor, pure small talk only goes through one ultra-lightweight Phase 1, and skill scenarios only carry the full details of matched skills. See [📊 Performance Evaluation](#-performance-evaluation).
+**Why two phases?** Before the redesign, every recognition stuffed the full information of all skills (including all BukkitAPI action definitions) into the prompt at once. After the split, pure chat only runs one extremely lightweight Phase 1, and skill scenarios only carry the full info of matched skills. See [📊 Performance Evaluation](#-performance-evaluation).
+
+**Path unification (v3.0.0)**: earlier versions had two parallel paths — single intent (SkillIntent) and multi-step task (TaskPlan). They are now unified into the **TaskPlan-only orchestration format** — a single-step task is a TaskPlan with 1 step, a multi-step task is a TaskPlan with N steps, and both share the same execution chain (including the ReAct-Batch verdict closed loop).
 
 ---
 
-## 📁 File Location
+## 📁 File Locations
 
 ```
 plugins/Kilacraft-AI/
@@ -46,249 +49,221 @@ plugins/Kilacraft-AI/
 ├── intent_prompts_en.yml       # Intent recognition prompts (English mode, used when language: en)
 ├── llm.yml                     # LLM API config (model, temperature, API key, etc.)
 ├── config.yml                  # Main config (language settings.language, debug mode, etc.)
-└── skills/                     # Skill descriptions and action definitions
-    ├── bukkit/*.yml            # BukkitAPI action definitions (5 files, 71 total)
+└── skills/                     # Descriptions and action definitions of each Skill
+    ├── bukkit/*.yml            # 5 API skills (71 read-only actions) + sound_fx + player_stats
     ├── watch/WatchSkill.yml
     └── ...
 ```
 
-On first startup the plugin copies default configs from the JAR. The prompt file is auto-selected by current language (`zh` → `intent_prompts.yml`, `en` → `intent_prompts_en.yml`). After editing, hot-reload with `/kila reload` — no restart needed.
+On first startup the plugin copies the default configs from the JAR. The prompt file is selected automatically by language (`zh` → `intent_prompts.yml`, `en` → `intent_prompts_en.yml`). After editing, run `/kila reload` to hot-reload — no restart needed.
 
 ---
 
-## 🏗️ Two-Phase Architecture Details
+## 🏗️ Two-Phase Architecture in Detail
 
 ### Phase 1 Prompt Composition
 
-Phase 1 is assembled by `IntentPromptConfigManager.buildPhase1SystemPrompt()` and is **ultra-lightweight**:
+Phase 1 is assembled by `IntentPromptConfigManager.buildPhase1SystemPrompt()` and is **extremely lightweight**:
 
 ```
-[phase1.role_definition]          ← coarse-selection positioning (favor recall) + matching criteria
-[Available Skills]
+[phase1.role_definition]          ← coarse-selection positioning (better too many than missing) + matching criteria
+【Available skills list】
   1. SkillA - one-line description
   2. SkillB - one-line description
-  ... (each skill only name + description, no actions/hints)
+  ...（each skill only name + description, no actions/hints）
 [phase1.output_format]            ← {"skill_names": [...]} or null
 ```
 
-Phase 1's goal is **classification** — it does not need to select specific actions or extract parameters.
+Phase 1's goal is **classification** — no need to select concrete actions or extract parameters.
 
 ### Phase 2 Prompt Composition
 
-Phase 2 is assembled by `IntentPromptConfigManager.buildSystemPrompt()` and contains the full decision and constraint rules, but the **skill list only includes the full details of skills matched in Phase 1**:
+Phase 2 is a **single-string configuration, WYSIWYG** — `phase2.system_prompt` is one complete rule block (role definition, three non-negotiables, question-sentence recognition, security red line, decision flow, two-conclusion formats, orchestration rules, output standards & self-check, quick reference all written inside). The Java side does exactly one thing when assembling: **appends 【Available skills list】 at the end** (matched skills' name + description + all actions + all hints), maximizing the system-prefix cache hit rate.
 
 ```
-[Role Definition] role_definition (includes "Three Inviolable Rules")
-[Available Skills] matched skills' name + description + all actions + all hints (+ optional dynamic context)
-[Response Format Spec] single_intent / invalid_intent / multi_step_task (3 JSON templates)
-[output_format_rules]              ← JSON output requirements
-[Decision Rules] when_use_single_intent / when_use_multi_step / when_return_invalid
-[Critical Rules] player_security / placeholder_usage / continuous_conversation / entity_format / multi_step_mandatory
-[Special Scenarios] conflicting_intents / missing_parameters / skill_name_restriction
-[Output Quality Requirements] output_quality_requirements
+[phase2.system_prompt]            ← complete rules (single string)
+【Available skills list】          ← dynamically appended by Java (full info of matched skills)
 ```
 
-> **afk_task_rules removed (v2.2.0)**: An earlier version had `afk_task_rules` conditionally injected only when Phase 1 matched AFKTask. The AFK task system was removed in v2.2.0 and this section was deleted — the relevant decision capabilities are now handled by WatchSkill routing. The current Phase 2 prompt has no conditional injection sections.
-
-> **Skill-level dynamic context injection**: Beyond the yml-section conditional injection above, there is a **skill-level dynamic content entry point**. When assembling each matched skill's info in Phase 2, the code checks `instanceof DynamicContextProvider` — skills implementing this interface may append a runtime-assembled dynamic block (typical case: WatchSkill injects the available probe list, which is defined in Java code and cannot be written into static yml). This is an **internal enhancement interface** (`skills/framework/DynamicContextProvider`), not included in the SPI jar; third parties cannot access it. Built-in skills needing dynamic content simply implement the interface — no change to the `Skill` contract required.
+> **Skill-level dynamic context injection**: when Phase 2 assembles each matched skill's info, the code checks `instanceof DynamicContextProvider` — a skill implementing this interface can append a runtime-assembled dynamic block (typical case: WatchSkill injects the available probe list; probes are defined in Java code and cannot be written into static yml). This is an **internal enhancement interface** (`skills/framework/DynamicContextProvider`), not in the SPI jar, inaccessible to third parties; built-in skills that need dynamic content just implement the interface — no changes to the `Skill` contract.
 
 ---
 
-## 📋 Config Structure Overview
+## 📋 Configuration Structure Overview
 
-`intent_prompts.yml` has **9 top-level sections** (7 for Phase 2 + 1 dedicated to Phase 1 + 1 for pending resume):
+`intent_prompts.yml` has **3 top-level keys, 4 prompt strings**:
 
-| # | Section | Sub-items | Purpose | Used by |
-|---|---------|-----------|---------|---------|
-| 1 | `role_definition` | — | Phase 2 role definition + Three Inviolable Rules | Phase 2 |
-| 2 | `response_format` | `single_intent` / `invalid_intent` / `multi_step_task` | Three JSON response templates | Phase 2 |
-| 3 | `output_format_rules` | — | JSON output requirements + "use multi-step when uncertain" | Phase 2 |
-| 4 | `decision_rules` | `when_use_single_intent` / `when_use_multi_step` / `when_return_invalid` | Single/multi-step/invalid decision rules | Phase 2 |
-| 5 | `critical_rules` | `player_security` / `placeholder_usage` / `continuous_conversation` (incl. Rule 10 meta-operation relative adjustment) / `entity_format` / `multi_step_mandatory` | 5 critical constraints (incl. arithmetic placeholder rules) | Phase 2 |
-| 6 | `special_scenarios` | `conflicting_intents` / `missing_parameters` (incl. Scenario 7 meta-op missing-param handling) / `skill_name_restriction` | Conflict handling, missing params, skill name restriction | Phase 2 |
-| 7 | `output_quality_requirements` | — | Output quality + confidence calibration + quick decision cheat sheet | Phase 2 |
-| 8 | `phase1` | `role_definition` / `output_format` | Phase 1 coarse-selection positioning and output format | Phase 1 |
-| 9 | `pending_resume` | `classify_prompt` | Pending-resume classification guidance (lightweight classification of confirm/cancel/provide-value) | Resume recovery |
+| Config key | Purpose | Used by |
+|--------|------|------|
+| `pending_resume.classify_prompt` | Resume-classification guidance (lightweight classification of player confirm/cancel/provide-value) | Resume recovery |
+| `phase1.role_definition` | Phase 1 coarse-selection positioning (better too many than missing) + matching criteria | Phase 1 |
+| `phase1.output_format` | Phase 1 output format (`{"skill_names": [...]}` or null) | Phase 1 |
+| `phase2.system_prompt` | Phase 2 complete rules (single string, see below) | Phase 2 |
 
-> **v2.2.0 changes**: Removed the old row 8 `afk_task_rules` (conditional injection for AFK tasks, deleted with the system); added `pending_resume.classify_prompt` section; `critical_rules.continuous_conversation` gained "Rule 10: Meta-operation relative adjustment" (handling "make it bigger", "make it longer" etc.); `special_scenarios.missing_parameters` gained "Scenario 7: Meta-operation missing parameter handling".
+`phase2.system_prompt` is internally organized into the following blocks (fixed order, for reference when locating content):
 
----
-
-## 🔧 Config Sections Detail
-
-### 1. `role_definition` (Role Definition)
-
-Defines the Phase 2 intent recognition assistant's identity, core responsibilities, and the most important "Three Inviolable Rules".
-
-```yaml
-role_definition: |
-  You are an intelligent skill intent recognition assistant, analyzing the user's natural language input...
-  You are processing Phase 2 (precise recognition). The [Available Skills] below was produced by Phase 1's coarse selection...
-
-  [Three Inviolable Rules — priority above every other rule in this prompt]
-  1. Never fabricate skill/action names: only use names that exist in [Available Skills]
-  2. Never return null required params: when missing, switch to multi-step to query first, never set null
-  3. Never force-match: the skill/action description must directly serve the user's intent
-```
-
-**Note**: This is the intent recognition assistant's role, not an in-game NPC personality (personality system is configured separately via `personalities.yml`).
-
-### 2. `response_format` (Response Format Spec)
-
-Defines three standard JSON templates:
-
-```yaml
-response_format:
-  single_intent: |        # Single intent (simple task)
-    {"skill_name": "...", "action": "...", "entities": {...}, "confidence": 0.95, "reasoning": "..."}
-  invalid_intent: |       # Invalid intent (small talk / no match)
-    {"skill_name": null, "action": null, "entities": {}, "confidence": 0.0, "reasoning": "..."}
-  multi_step_task: |      # Multi-step task (complex task)
-    {"goal": "...", "steps": [{"id": "step_0", "skill_name": "...", "action": "...", "entities": {...}, "depends_on": []}], "reasoning": "..."}
-```
-
-### 3. `output_format_rules` (Output Format Requirements)
-
-```yaml
-output_format_rules: |
-  [Output Format Requirements]
-  JSON forced output mode is enabled...
-  2. **Always use multi-step when uncertain.** Structural reason: the multi-step path is not gated by confidence and a missing required param auto-degrades to single intent — it almost never fails; whereas single intent with insufficient confidence is silently demoted to normal conversation...
-```
-
-**Key design**: "default to multi-step when uncertain" is the core strategy to reduce intent recognition failure rate — multi-step costs at most one extra step but almost never fails.
-
-### 4. `decision_rules` (Decision Rules)
-
-Three sub-items define when to use single intent, multi-step, or invalid. See [🎯 Core Rules](#-core-rules).
-
-### 5. `critical_rules` (Critical Rules)
-
-Five critical constraints, where `multi_step_mandatory` contains the full multi-step decision tree and arithmetic placeholder rules (the `entity_format` "item:quantity" format is also in this section).
-
-### 6. `special_scenarios` (Special Scenarios)
-
-- `conflicting_intents`: conflict handling (how to choose when multiple skills/actions match)
-- `missing_parameters`: parameter missing handling (**query-then-act**, with detailed arithmetic placeholder rules)
-- `skill_name_restriction`: strict skill name restriction (anti-hallucination)
-
-### 7. `output_quality_requirements` (Output Quality Requirements)
-
-Includes reasoning conciseness, dependency validation, `delay_wait`/`notify_player` orchestration rules, **confidence calibration** (single intent must explicitly include `confidence`; < 0.5 is silently demoted), and the "quick decision cheat sheet" at the end.
-
-### 8. `phase1` (Phase 1 Config)
-
-Phase 1 role definition and output format, emphasizing "err on the side of including more" — better to select a few extra skills for Phase 2 refinement than to miss the needed one. See [Phase 1 Prompt Composition](#phase-1-prompt-composition) above.
-
-### 9. `pending_resume.classify_prompt` (Pending Resume Classification, since v2.1.1)
-
-When a Skill returns `needInfo` (missing params / confirmation needed), the framework snapshots the parameters into a per-player resume slot. After the player's next reply, the system uses this prompt for a **lightweight classification** (skipping the full Phase 1/2): determining whether the player is "confirming", "canceling", or "providing a new value".
-
-- Obvious confirm/cancel keywords ("yes/no/confirm/cancel") go through **keyword short-circuit**, avoiding an LLM call.
-- Only ambiguous or value-providing replies go through LLM classification with this prompt's guidance.
-
-> Resume config (toggle/TTL/max rounds) is in `config.yml`'s `pending_resume` section: `enabled` (default true), `ttl_seconds` (default 300), `max_rounds` (default 5). Resume is purely in-memory, per-player single slot; cleared on conclusion/cancel/timeout/logout/unload.
+1. **Role definition & three non-negotiables**: refined-recognition positioning + no fabricated names / no null required parameters / no forced matching
+2. **Question-sentence recognition**: sentences starting with "how to" ask for a method, not for execution (exception: the player explicitly requests web search)
+3. **Player data security red line**: private data may only be queried/operated on for the player themselves; legal cross-player operations are determined by the skill description text
+4. **Decision flow**: problem decomposition → match skills one by one → choose conclusion
+5. **Two-conclusion formats**: invalid intent `{"goal": null, "steps": [], "reasoning": "..."}` / task orchestration `{"goal": "...", "steps": [...]}` — no confidence field, no single-intent branch
+6. **Conclusion-format strong binding**: the conclusion sentence uniquely determines the JSON structure; contradiction between reasoning and JSON is a fatal error
+7. **Orchestration rules**: step ordering & timing intervals, temporal semantics, step count & degradation, derived values (arithmetic placeholders)
+8. **Continuous conversation principles**: reference resolution, history reuse rules, pending resume (framework-managed), meta-operation relative adjustments
+9. **Output standards & self-check**: reasoning conclusion-sentence requirement, capability-gap declaration, placeholder rules, entity formats, pre-output self-check
+10. **Quick decision reference**: one-line verdicts for common scenarios
 
 ---
 
-## 🎯 Core Rules
+## 🔧 Config Sections in Detail
 
-### "Three Inviolable Rules" (Highest Priority)
+### 1. `pending_resume.classify_prompt` (pending-resume classification guidance)
 
-Located at the end of `role_definition`, priority above all other rules in the prompt:
+When a Skill returns `needInfo` (missing parameters / confirmation required), the framework snapshots the parameters into the player's dedicated resume slot. After the player's next reply, the system runs **one lightweight classification** with this prompt (not the full Phase 1/2): determine whether the player confirms, cancels, provides new values, or is talking about something unrelated. Existing parameters are held by the framework automatically — the prompt requires the LLM to **never rebuild or guess any parameter value**, only to classify intent.
 
-1. **Never fabricate skill/action names** — only use names that exist in [Available Skills]
-2. **Never return null required params** — when missing, switch to multi-step to query first, never set null
-3. **Never force-match** — the description must directly serve the user's intent
+- Obvious confirm/cancel words in Chinese or English ("确认/取消/yes/no") take the **keyword short-circuit**, skipping the LLM call.
+- Only ambiguous or value-providing replies use LLM classification, guided by `classify_prompt`.
 
-### Single Intent vs Multi-Step: Three-Condition Check
+> Resume config (enabled/TTL/max rounds) is in the `pending_resume` section of `config.yml`: `enabled` (default true), `ttl_seconds` (default 300), `max_rounds` (default 5). Resume state is memory-only, one slot per player, cleared on terminal state/cancel/timeout/disconnect/shutdown.
 
-`decision_rules.when_use_single_intent` is explicit: use single intent **only when ALL three conditions hold**:
+### 2. `phase1.role_definition` (Phase 1 coarse-selection positioning)
 
-1. The request can be completed by **one action**
-2. All required params of that action are **explicitly provided** by the user
-3. No dependency on other actions' return values
+Role definition for the coarse-selection stage, centered on "**better too many than missing**":
 
-**Any one not satisfied → must use multi-step.** The most common failure is "required param not provided by the user" — even if obtainable via another query action of the same skill, you must query first then act.
+- Match strictly based on each skill's description text in 【Available skills list】; no association reasoning from your own external knowledge
+- "Data obtained may help answer" does not constitute a match reason; if no skill description directly serves the user's intent, return null
+- **Strict skill-name restriction**: only copy names from the list verbatim (including underscores); never fabricate, guess, or misspell
+- **Combined-intent recognition**: ratio/percentage parameters, cross-category operation chains, implicit data dependencies of execution actions, and generalized requests broken down by dimension — all must include the corresponding skills
+- Special handling of external-knowledge topics: information-retrieval skills are "an external source that supplements and verifies your own knowledge", not the default answer source — match them only when the player explicitly requests web search, the information is time-sensitive, or your own knowledge is uncertain and needs fact-checking
 
-### Arithmetic Placeholders (Derived-Value Params)
-
-Rule 6 of `special_scenarios.missing_parameters` defines arithmetic placeholders, enabling relative needs like "transfer half the balance" or "5 below current":
+### 3. `phase1.output_format` (Phase 1 output format)
 
 ```
-amount / quantity / price (scalar params) and condition_plan.threshold
-all support {step_X.field} operator number, single binary operation (+ - * /), auto-evaluated at execution.
-
-Example: transfer one-third of balance → amount="{step_0.balance}/3"
-         entire balance             → amount="{step_0.balance}"
-         10% off                    → amount="{step_0.price}*0.9"
+Skills needed: {"skill_names": ["SkillName1", "SkillName2"]}
+No skills needed: {"skill_names": null}
 ```
 
-**Limitations**: single binary operation only — no compound (e.g. `/2+100`), parentheses, or percent signs. If a ratio cannot be expressed as a single operation, query first, inform the user, and ask for a concrete value.
+### 4. `phase2.system_prompt` (Phase 2 complete rules, single string)
 
-### Parameter Missing Handling: Query-Then-Act
+All Phase 2 rules live in this single string (see the 10 internal blocks in "Configuration Structure Overview"). Highlights:
 
-The core principle of `missing_parameters`: **prefer one extra step to fetch a param, never return a null param.**
+- **Two-conclusion formats** (block 5):
 
 ```json
-// ✅ Correct: cross-skill query-then-act
-{"goal":"Query A data then perform B based on result",
+Invalid intent: {"goal": null, "steps": [], "reasoning": "reason why no relevant skill was recognized"}
+
+Task orchestration: {"goal": "overall goal description",
+                    "steps": [{"id": "step_0", "skill_name": "SkillName", "action": "Action",
+                               "entities": {"paramName": "paramValue"}, "depends_on": []}],
+                    "reasoning": "recognition rationale (optional)"}
+```
+
+- **Single-step / multi-step are two forms inside task orchestration**: single-step = 1 action + all parameters provided (explicitly by the user) + no dependency on other actions' return values; multi-step (dependency chain) = parameters missing and must be queried first; multi-step (independent queries) = multiple independent queries / comprehensive evaluation. There is no separate "single intent" JSON format.
+- **Key boundary**: matched a skill but missing required parameters ≠ invalid intent — if parameters can be obtained via skill queries, use multi-step (dependency chain) to query first, then act; if parameters can only be provided by the user but the operation itself is clear, still orchestrate the action (parameter left empty) and let the skill guide completion via NEED_INFO; only return invalid intent when the request is too vague to even determine what operation to perform.
+
+---
+
+## 🎯 Core Rules Explained
+
+### The "Three Non-Negotiables" (highest priority)
+
+Located at the start of `phase2.system_prompt`, with priority above all other rules in the prompt:
+
+1. **No fabricated skill/action names** — only use names that actually exist in 【Available skills list】, copied verbatim (including underscores)
+2. **No null required parameters** — when missing, switch to multi-step and query first; never set null
+3. **No forced matching** — the description text must directly serve the user's intent
+
+### Single-Step vs Multi-Step Orchestration: the Three Conditions
+
+Single-step orchestration requires **all three conditions at once**:
+
+1. The user's request can be completed with exactly **one action**
+2. All required parameters of that action have been **explicitly provided** by the user (or the skill description explicitly declares a default behavior that fills the gap)
+3. No dependency on another action's return value
+
+**Any failure → multi-step orchestration is mandatory**. The most common failure is "required parameters not provided by the user" — even if another query action of the same skill can obtain them, you must query first, then act.
+
+### Arithmetic Placeholders (derived-value parameters)
+
+When a parameter value is "a ratio or difference based on some real-time data" (e.g. "transfer half my balance", "one third", "10% off", "5 less than current"), numeric scalar parameters (amount, quantity, price, etc.) support arithmetic placeholders:
+
+```
+{step_X.field} operator number, single binary operation (+ - * /), evaluated automatically at execution.
+
+Example: transfer one third of balance → amount="{step_0.balance}/3"
+         all of balance              → amount="{step_0.balance}"
+         10% off                     → amount="{step_0.price}*0.9"
+```
+
+**Limitations**: single binary operation only; no compound expressions (like `/2+100`), parentheses, or percent signs; no arithmetic evaluation when the field value is mixed into text. For ratios that cannot be expressed in one operation, query first and inform the user, then ask for a concrete value. Never fabricate a concrete number (the data does not exist at planning time).
+
+### Missing Parameters: Query First, Then Act
+
+Core principle: **rather take one extra step to obtain the parameter than ever return a null parameter**.
+
+```json
+// ✅ Correct: cross-skill query-first-then-act
+{"goal":"Query A data and execute B based on the result",
  "steps":[
-   {"id":"step_0","skill_name":"SkillA","action":"query_action","entities":{},"depends_on":[]},
-   {"id":"step_1","skill_name":"SkillB","action":"exec_action","entities":{"param":"{step_0.return_field}"},"depends_on":["step_0"]}
+   {"id":"step_0","skill_name":"SkillA","action":"queryAction","entities":{},"depends_on":[]},
+   {"id":"step_1","skill_name":"SkillB","action":"executeAction","entities":{"paramName":"{step_0.returnField}"},"depends_on":["step_0"]}
  ]}
 
-// ❌ Wrong: single intent + null param (causes execution failure)
-{"skill_name":"Skill","action":"exec_action","entities":{"required_param":null}}
+// ❌ Wrong: null required parameter (execution will fail)
+{"goal":"...","steps":[{"id":"step_0","skill_name":"SkillName","action":"executeAction","entities":{"requiredParam":null},"depends_on":[]}]}
 ```
+
+### Conclusion-Sentence Mechanism (reasoning-JSON strong binding)
+
+The last sentence of `reasoning` must be an explicit decision conclusion: "结论：返回无效意图" or "结论：任务编排" (the English prompt carries the corresponding English conclusion sentences). This conclusion sentence is injected into the secondary-analysis prompt, letting the AI see the user's original message and the intent-recognition decision during analysis, thereby avoiding hallucinated output. **Reasoning and conclusion must be consistent**: a negative judgment already made in the reasoning chain is the final stance — the conclusion sentence must not reverse it; the conclusion sentence and JSON structure must also match (task orchestration = non-empty steps; invalid intent = empty steps and null goal). Contradiction is a fatal error.
 
 ---
 
 ## 📊 Performance Evaluation
 
-This section estimates the Token savings of the two-phase architecture vs the pre-refactor (single-phase full) approach using **real prompt character counts**. All data is measured from the current built-in skill configs; the estimation basis is consistent and reproducible.
+This section estimates the token savings of the two-phase architecture versus the pre-redesign single phase using **real prompt character counts**. All data comes from measurements of the current built-in skill configs, with a consistent, reproducible methodology.
 
 ### Estimation Method
 
 - **Data source**: real character counts of `intent_prompts.yml` and the `skills/` directory (`wc -m` measured, comments and blank lines excluded)
-- **Pre-refactor baseline**: code confirms the pre-refactor (single-phase) iterates over **all** skills sending full `actions + hints`, line-for-line identical to the current Phase 2 logic, only with scope "all" instead of "matched" — so the comparison basis is consistent
-- **Token conversion**: intent recognition prompts are Chinese-dominated mixed content; empirically ~**0.6 token/char** (Chinese is higher, English/symbols lower, mixed takes the median). **Savings ratios are based on character counts, independent of the token coefficient, and most robust**
+- **Pre-redesign baseline**: code confirms the old (single-phase) flow iterated over **all** skills sending full `actions + hints`, line-by-line identical to the current Phase 2 logic except the scope shrank from "all" to "matched" — so the comparison is apples-to-apples
+- **Token conversion**: intent prompts are mostly Chinese mixed content; ~0.6 token/character is used as a rule of thumb (Chinese is actually higher, English/symbols lower, so the mixed median is used). **The saving ratio is character-based and independent of the token coefficient — most robust**
 
 ### Three-Scenario Comparison
 
-| Scenario | Prompt composition | Chars | vs baseline |
-|----------|-------------------|-------|-------------|
-| **Pre-refactor baseline** (single-phase, per recognition) | main rules ~26K + all skills full ~80K (incl. BukkitAPI 77 actions ~38K) | **≈ 106K** | — |
-| **Pure small talk** | only Phase 1 (returns `null`, no Phase 2) | **≈ 8K** | **↓ ~92%** |
-| **Normal skill** (1 built-in skill hit, median full size ~3.1K chars) | Phase 1 + Phase 2 | **≈ 38K** | **↓ ~65%** |
-| **Complex skill** (hit incl. BukkitAPI 77 actions) | Phase 1 + Phase 2 | **≈ 73K** | **↓ ~32%** |
+> The numbers below are measured stats from the v2.1.x era, used to illustrate the saving magnitude of the two-phase architecture. The current version has 20 built-in skills and 71 BukkitAPI read-only actions (split into 5 skills), so absolute character counts have shifted, but **the saving-ratio conclusion is unchanged** (two-phase still saves significantly over single-phase on the heavy skills).
+
+| Scenario | Prompt composition | Characters | vs baseline |
+|------|-----------|--------|--------|
+| **Pre-redesign baseline** (single phase, every recognition) | Main rules + all skills in full (BukkitAPI action definitions dominate) | **≈ 106K** | — |
+| **Pure chat** | Phase 1 only (returns `null`, no Phase 2) | **≈ 8K** | **↓ ~92%** |
+| **Ordinary skill** (1 matched built-in skill, full-size median) | Phase 1 + Phase 2 | **≈ 38K** | **↓ ~65%** |
+| **Complex skill** (match includes full BukkitAPI actions) | Phase 1 + Phase 2 | **≈ 73K** | **↓ ~32%** |
 
 **Token conversion** (~0.6 token/char): baseline ≈ 64K → three scenarios ≈ 4.8K / 22.6K / 43.5K
 
 ### Data Basis
 
-> The table above reflects v2.1.x benchmark measurements. Current stats (v2.2.0): **20 built-in skills**, BukkitAPI **71 read-only query actions** (split across 5 independent skills).
-
-- Built-in skills total **12** (11 Skill yml + GenericBukkitAPI, measured at v2.1.x)
-- BukkitAPI (`skills/bukkit/*.yml`, 5 split files) has **71 read-only query action definitions**, full size is the bulk of the full prompt
-- Phase 1 sends only one line of `name + description` per skill; 12 skills total about **5K chars**
-- Normal skill full-size median taken as **3.1K chars** (ServerHealthSkill)
+- There are currently **20 built-in skills** (12 at the time of the v2.1.x measurement), each with its own Skill yml
+- BukkitAPI (`skills/bukkit/*.yml`, 5 API skills totaling **71 read-only actions**; the same directory also contains the two non-query skills sound_fx / player_stats) dominates the full-prompt size
+- Phase 1 sends only one line `name + description` per skill
+- The ordinary-skill full-size median is at the ServerHealthSkill magnitude
 
 ### Estimation Limitations
 
-- **Characters ≠ tokens**: actual token counts vary by tokenizer (DeepSeek/GLM, etc.). For precise values, count the actual prompt with the target model's tokenizer and replace the table
-- **Excludes conversation history**: intent recognition also appends history (`intent_history_count`, default 7 rounds), but the history part is identical before and after refactor, so it does not affect savings ratios
-- **Response speed cannot be statically estimated**: two-phase adds one ultra-lightweight Phase 1 call, but each recognition no longer carries the full skill list; net latency depends on model and network and requires real measurement
+- **Character count ≠ tokens**: the actual token count varies with the concrete tokenizer (DeepSeek/GLM etc.). For an exact value, count the actual prompts with the target model's tokenizer and replace the table above
+- **Conversation history excluded**: intent recognition also appends conversation history (`intent_history_count`, default 7 rounds), but that part is identical before and after the redesign and does not affect the saving ratio
+- **Response speed cannot be estimated statically**: two-phase adds one extremely lightweight Phase 1 call, but each recognition no longer carries the full skill list; net latency depends on model and network and must be measured live
 
-### How to Reproduce the Estimation
+### How to Reproduce the Estimate
 
 ```bash
-# Full skill scale (pre-refactor skill list)
+# Full skill size (pre-redesign skill list)
 cd plugins/Kilacraft-AI/skills
-grep -h -vE '^\s*#|^\s*$' bukkit/*.yml | wc -m          # BukkitAPI 77 actions (measured at v2.1.x)
+grep -h -vE '^\s*#|^\s*$' bukkit/*.yml | wc -m            # All actions in bukkit dir (5 API skills, 71 actions + sound_fx/player_stats)
 find . -name "*.yml" ! -name "*_en.yml" -path "*/bukkit/*" -prune -o -name "*.yml" -print | xargs grep -hvE '^\s*#|^\s*$' | wc -m
 
-# Prompt rule section scale
+# Prompt rules size
 grep -vE '^\s*#|^\s*$' intent_prompts.yml | wc -m
 ```
 
@@ -298,105 +273,109 @@ grep -vE '^\s*#|^\s*$' intent_prompts.yml | wc -m
 
 ### Hot Reload
 
-After editing `intent_prompts.yml`, no restart needed:
+After editing `intent_prompts.yml`, no server restart is needed:
 
 ```
 /kila reload
 ```
 
-The log will output "Intent recognition prompt config reload complete".
+The log will output "意图识别提示词配置重载完成" (intent recognition prompt config reloaded).
 
 ### Language Switching
 
 - `settings.language: zh` in `config.yml` → uses `intent_prompts.yml`
 - `settings.language: en` → uses `intent_prompts_en.yml`
 
-In English mode, `intent_prompts_en.yml` is auto-generated on first startup.
+In English mode, `intent_prompts_en.yml` is generated automatically on first startup.
 
 ### Customizing Prompts
 
-All prompt sections can be freely modified. **But note**:
+All 4 prompt strings can be freely edited. **Please note**:
 
-- The **key names** of config items (e.g. `role_definition`, `decision_rules.when_use_single_intent`) cannot be changed — the code reads them by fixed paths
+- The **key names** (`pending_resume.classify_prompt`, `phase1.role_definition`, `phase1.output_format`, `phase2.system_prompt`) cannot be changed — the code reads fixed paths; renaming a key means discarding that block
 - The **values** (prompt text) can be adjusted freely
-- Deleting a section makes it fall back to the code's built-in default, but may degrade recognition quality
+- Deleting a key makes that block fall back to the code's built-in default, but may degrade recognition quality
+- `phase2.system_prompt` is a single string: the internal block order is by design (rules first, quick reference last). When editing, keep the two-conclusion JSON formats and the conclusion-sentence mechanism consistent — the parser judges by the goal/steps structure and does not recognize the legacy confidence field or single-intent format
 
 ---
 
 ## 💡 Optimization Strategies
 
-- **Keep rules abstract**: do not hardcode specific skill names in global rule sections, or prompts break when skills are added/removed
-- **Leverage dynamic context**: long, skill-specific content (like WatchSkill's probe list) should be injected via `DynamicContextProvider`, not stacked in global prompt sections
-- **Confidence calibration**: single intent must carry `confidence` ≥ 0.8, otherwise it's silently demoted to normal conversation; when uncertain, just use multi-step
-- **Prefer arithmetic placeholders**: relative-value needs (half, one-third, 10% off) should use arithmetic placeholders rather than letting the LLM fabricate concrete values
+- **Keep rules abstract**: never hard-code concrete skill names in the global prompts, otherwise the prompt breaks when skills are added or removed
+- **Use skill-level injection**: skill-specific dynamic content (e.g. the probe list injected by `DynamicContextProvider`) is implemented by the skill itself, not piled into the global prompt blocks
+- **Never mix the two conclusions**: task orchestration and invalid intent are mutually exclusive JSON structures; do not introduce a third structure when editing (the code only recognizes goal+steps)
+- **Prefer arithmetic placeholders**: for relative-value needs (half, one third, 10% off), prefer arithmetic placeholders over letting the LLM fabricate concrete numbers
 
 ---
 
 ## 🧪 Testing & Debugging
 
-- **DEBUG logs**: with debug mode on, the console outputs Phase 1 classification results, Phase 2 selected skills and actions, and the parsing process
-- **Exception layering**: Phase 1/Phase 2 JSON parse exceptions are logged at DEBUG, unexpected exceptions at WARN — a WARN means the LLM returned an unexpected format
-- **Null skill name diagnostics**: Phase 2 distinguishes "skill_name not returned" from "returned invalid skill_name", logging each separately
+- **DEBUG logs**: with debug mode on, the console outputs Phase 1 classification results, Phase 2 selected skills & actions, and the parsing process
+- **Exception tiers**: JSON parse failures of Phase 1/Phase 2 log at WARN, unexpected exceptions at ERROR — a WARN means the LLM returned an unexpected format; an ERROR means a code-level exception needs investigation
+- **Invalid-intent diagnostics**: judged by the steps array — original steps non-empty but all skill names invalid → logged as "invalid skill name"; no steps at all → "non-skill request". The two cases are logged separately, distinguishing "the LLM fabricated a skill name" from "the LLM judged no skill needed"
 
 ---
 
 ## 📝 Best Practices
 
-1. **Back up before editing**: back up `intent_prompts.yml` before modifying
-2. **Small steps**: change one section at a time, observe recognition with DEBUG logs
-3. **Keep the Three Inviolable Rules**: the three rules at the end of `role_definition` are the baseline of recognition quality — do not remove them
-4. **Don't hardcode skills**: referencing concrete skill names in global sections is a maintenance nightmare
+1. **Back up before editing**: back up `intent_prompts.yml` before modifying prompts
+2. **Small-step verification**: change one block at a time, observe the effect with DEBUG logs
+3. **Keep the three non-negotiables**: the three rules at the start of `phase2.system_prompt` are the quality floor — do not delete them
+4. **No skill hard-coding**: referencing concrete skill names in the global blocks is a maintenance nightmare
 
 ---
 
 ## ⚠️ Notes
 
-- Prompts are updated across versions. After upgrading, to get the latest prompt effects, delete the old `intent_prompts.yml` (and `_en.yml`) and restart to regenerate
-- All prompt sections have code-level default fallbacks — **the plugin runs normally even if the entire file is deleted** (uses built-in default prompts)
-- Third-party SPI skill descriptions are also dynamically injected into [Available Skills], and prompt rules apply to them as well
+- Prompts evolve with versions. After upgrading, if you want the latest prompt effects, delete the old `intent_prompts.yml` (and `_en.yml`) and restart to regenerate
+- All prompt blocks have code-level defaults — **even deleting the whole file the plugin runs normally** (using the built-in default prompts)
+- Third-party SPI skill descriptions are also injected into 【Available skills list】 dynamically; the prompt rules apply to them equally
 
 ---
 
 ## ❓ FAQ
 
-**Q: Why didn't my `intent_prompts.yml` edit take effect?**  
-A: Confirm you ran `/kila reload`; confirm `settings.language` matches the file suffix (Chinese uses `intent_prompts.yml`, English uses `_en.yml`).
+**Q: Why didn't my edits to `intent_prompts.yml` take effect?**  
+A: Check whether you ran `/kila reload`; check that `settings.language` matches the file suffix (Chinese uses `intent_prompts.yml`, English uses `_en.yml`); check that you edited one of the 4 valid keys (editing a nonexistent legacy key name is silently ignored by the code).
 
 **Q: How to improve intent recognition accuracy?**  
-A: Prioritize optimizing each skill's own `description` (Phase 1 only reads this one line), then adjust `decision_rules`. If accuracy is below 80%, focus on multi-step task recognition.
+A: First optimize each skill's own `description` (Phase 1 only reads this one line), then adjust the matching criteria and decision flow in `phase2.system_prompt`. If accuracy is low, focus on how multi-step tasks are recognized.
 
-**Q: What happens if the prompt is too long?**  
-A: It increases Token consumption and response time. The two-phase architecture already mitigates this significantly, but single sections should still be kept concise (keep the entire `intent_prompts.yml` rule section at a reasonable scale).
+**Q: What does an overly long prompt affect?**  
+A: It increases token consumption and response time. The two-phase architecture already mitigates this greatly, but `phase2.system_prompt` is sent as one whole string — keep it concise and remove redundant wording when editing.
 
-**Q: Can I use only single-phase?**  
-A: Two-phase is the core architecture of v2.1.1 and cannot fall back to single-phase. If you worry about Phase 1 mis-filtering, strengthen the "favor recall over precision" principle in `phase1.role_definition`.
+**Q: Can I use a single phase only?**  
+A: Two-phase has been the core architecture since v2.1.1; rolling back to single-phase is not supported. If you worry about Phase 1 mis-filtering, strengthen the "better too many than missing" principle in `phase1.role_definition`.
+
+**Q: Where did the `confidence` field and single-intent format from the old docs go?**  
+A: After the v3.0.0 path unification, the single-intent (SkillIntent) path was removed and all orchestration is unified into the TaskPlan format; the confidence-gating mechanism was also removed (decision correctness is now guaranteed by the conclusion-sentence mechanism and the ReAct-Batch verdict loop). The legacy single-intent JSON template is no longer recognized by the parser.
 
 ---
 
-## 🆚 vs Personality System
+## 🆚 Difference from the Personality System
 
 | | Intent Recognition Prompts | Personality System |
 |---|---|---|
 | Config file | `intent_prompts.yml` | `personalities.yml` |
-| Purpose | Guides LLM to recognize skill intents, select actions, extract params | Defines AI's tone, style, persona in normal conversation |
-| Effective stage | Intent recognition stage | Normal conversation reply stage |
-| Independent | The intent recognition assistant is not an in-game NPC personality | Personality does not affect skill intent recognition |
+| Purpose | Guides the LLM to recognize skill intents, select actions, extract parameters | Defines the AI's tone, style and persona in normal conversation |
+| Active stage | Intent recognition stage | Normal-conversation reply stage |
+| No interference | The intent recognizer is not a game NPC persona | Persona does not affect skill intent recognition |
 
 ---
 
 ## 🔗 Related Files
 
-- `llm.yml` — LLM API config (model, temperature, API key, max_tokens)
-- `config.yml` — Main config (language, debug mode)
-- `skills/` — Each skill's description, actions, hints
-- `skills/bukkit/*.yml` — BukkitAPI action definitions (5 split files, 71 total)
-- Changelog — Version change records
+- `llm.yml` — LLM API config (model, temperature, API key, max_tokens); the `agent` section holds intent-history rounds and related parameters
+- `config.yml` — main config (language, debug mode, `pending_resume` section)
+- `skills/` — each skill's description, actions and hints
+- `skills/bukkit/*.yml` — 5 API skills (71 read-only actions) + sound_fx / player_stats
+- Changelog `更新日志.md` — version change records
 
 ---
 
 ## 📞 Support & Feedback
 
-For prompt configuration issues:
-- Check the console DEBUG logs to locate the problem
+For prompt configuration issues, you can:
+- Check console DEBUG logs to locate the problem
 - Refer to the FAQ section
-- Contact developers via the Discord community in the README
+- Contact the developer via the Discord community linked in the README

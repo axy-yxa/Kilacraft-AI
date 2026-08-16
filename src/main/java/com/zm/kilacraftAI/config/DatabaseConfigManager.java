@@ -1,10 +1,10 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.db.model.DatabaseConfig;
 import com.zm.kilacraftAI.common.enums.DatabaseTypeEnum;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.db.model.DatabaseConfig;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -26,9 +26,6 @@ public class DatabaseConfigManager {
 
     private final KilacraftAI plugin;
     private File configFile;
-    /**
-     * 数据库配置
-     */
     @Getter
     private DatabaseConfig config;
 
@@ -36,7 +33,6 @@ public class DatabaseConfigManager {
         this.plugin = plugin;
         this.configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
 
-        // 确保默认配置文件存在
         ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
 
         loadConfig();

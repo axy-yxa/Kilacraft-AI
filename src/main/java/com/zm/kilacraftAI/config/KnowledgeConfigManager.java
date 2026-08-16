@@ -128,7 +128,7 @@ public class KnowledgeConfigManager {
 
         // 检索结果过滤（软阈值）与融合
         this.retrievalNoiseFloor = yaml.getDouble("knowledge.retrieval.noise_floor", 25.0);
-        this.retrievalRelativeThreshold = yaml.getDouble("knowledge.retrieval.relative_threshold", 0.3);
+        this.retrievalRelativeThreshold = yaml.getDouble("knowledge.retrieval.relative_threshold", 0.2);
         this.retrievalRrfK = yaml.getDouble("knowledge.retrieval.rrf_k", 60.0);
 
         // Embedding 配置

@@ -122,28 +122,45 @@ public class VersionInfoSkill implements Skill {
                 dataMap.put("published_at", latest.publishedAt());
                 dataMap.put("changelog", latest.body());
 
-                StringBuilder msg = new StringBuilder();
-                if (hasUpdate) {
-                    msg.append(I18nService.tr("当前版本 v{} 不是最新版。", current)).append("\n");
-                } else {
-                    msg.append(I18nService.tr("当前版本 v{} 已是最新版。", current)).append("\n");
-                }
-                msg.append(I18nService.tr("最新版本: {}", latest.tagName())).append("\n");
-                if (!latest.publishedAt().isEmpty()) {
-                    msg.append(I18nService.tr("发布日期: {}", latest.publishedAt())).append("\n");
-                }
-                if (!latest.htmlUrl().isEmpty()) {
-                    msg.append(I18nService.tr("下载地址: {}", latest.htmlUrl())).append("\n");
-                }
-                if (!latest.body().isEmpty()) {
-                    msg.append(I18nService.tr("更新内容:\n{}", latest.body()));
-                }
-                return SkillResult.success(msg.toString().trim(), dataMap);
+                return SkillResult.success(buildCheckUpdateMessage(current, latest), dataMap);
             } catch (Exception e) {
                 PluginLoggerUtil.warn(LOG_PREFIX, "check_update 失败: {}", e.getMessage());
                 return SkillResult.failure(I18nService.tr("版本检查失败: {}", e.getMessage()));
             }
         }, FoliaCompat.getIOPool());
+    }
+
+    /**
+     * 组装 check_update 结果消息。
+     *
+     * <p>三分支：当前版落后于最新发布 / 与最新发布一致 / 抢先于最新发布。
+     * 第三分支（current &gt; latest，如本地构建的未发布版本）明确标注为抢先体验版、
+     * 仍属最新版范畴——避免消息同时出现「已是最新版」与「最新版本: vX（更低版本号）」
+     * 的语义矛盾，让下游裁决/转述无需为版本号倒挂纠结。</p>
+     */
+    static String buildCheckUpdateMessage(String current, UpdateChecker.ReleaseInfo latest) {
+        boolean hasUpdate = UpdateChecker.isNewerVersion(current, latest.tagName());
+        boolean aheadOfLatest = !hasUpdate && UpdateChecker.isNewerVersion(latest.tagName(), current);
+
+        StringBuilder msg = new StringBuilder();
+        if (aheadOfLatest) {
+            msg.append(I18nService.tr("当前版本 v{} 高于最新正式发布版 {}，属抢先体验版（未正式发布，部分用户经特殊渠道获得试用资格），仍属最新版范畴。", current, latest.tagName())).append("\n");
+        } else if (hasUpdate) {
+            msg.append(I18nService.tr("当前版本 v{} 不是最新版。", current)).append("\n");
+        } else {
+            msg.append(I18nService.tr("当前版本 v{} 已是最新版。", current)).append("\n");
+        }
+        msg.append(I18nService.tr("最新版本: {}", latest.tagName())).append("\n");
+        if (!latest.publishedAt().isEmpty()) {
+            msg.append(I18nService.tr("发布日期: {}", latest.publishedAt())).append("\n");
+        }
+        if (!latest.htmlUrl().isEmpty()) {
+            msg.append(I18nService.tr("下载地址: {}", latest.htmlUrl())).append("\n");
+        }
+        if (!latest.body().isEmpty()) {
+            msg.append(I18nService.tr("更新内容:\n{}", latest.body()));
+        }
+        return msg.toString().trim();
     }
 
     /**

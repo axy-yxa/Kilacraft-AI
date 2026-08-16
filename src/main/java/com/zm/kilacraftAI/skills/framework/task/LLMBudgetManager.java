@@ -64,12 +64,8 @@ public class LLMBudgetManager {
      */
     public static Priority priorityOf(OutputScenarioEnum scenario) {
         if (scenario == null) return Priority.PASSIVE;
-        return switch (scenario) {
-            // 玩家主动发起的请求产生的回复——永不熔断
-            case NORMAL_CHAT, SKILL_RESULT, TASK_RESULT -> Priority.PLAYER_ACTIVE;
-            // 被动输出（问候/推荐/错误）——熔断时统一拒绝
-            case GREETING, SUGGESTION, ERROR -> Priority.PASSIVE;
-        };
+        // 玩家主动对话永不熔断；被动输出（问候/通知/推荐/错误）熔断时统一拒绝
+        return scenario.isPlayerInitiated() ? Priority.PLAYER_ACTIVE : Priority.PASSIVE;
     }
 
     /**

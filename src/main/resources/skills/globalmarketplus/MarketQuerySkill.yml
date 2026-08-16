@@ -7,7 +7,7 @@
 
 description: |
   全球市场查询技能。支持：查询玩家账户余额（query_balance）、查询指定物品市场价格（query_price）、查询市场上架商品列表（query_items）、查询指定物品是否在售及卖家信息（query_availability）、查询玩家自己在售商品（query_my_items）、查询指定卖家在售商品（query_seller_items）、查询玩家邮箱待领取邮件（query_mailbox）、查询市场统计信息（query_market_stats）。
-  覆盖场景：用户询问金钱、余额、物价、商品价格、市场上有什么、某物品有没有在卖、我在卖什么、我的商品、邮箱、邮件、市场统计时使用。
+  覆盖场景：用户询问金钱、余额、物价、商品价格、市场上有什么、某物品有没有在卖、我在卖什么、我的商品、邮箱、邮件、市场统计时使用。查找市场上在售的某商品（未表达购买意图）也属于本技能——用 query_items 查询在售商品列表；仅当用户明确要购买或打开购买页面时才路由到 MarketActionSkill 的 search_item。
   反向边界：此技能仅支持只读查询，不支持购买、出售、上架、下架、转账等写入操作（写操作由 MarketActionSkill 负责）。
 
 action_descriptions:

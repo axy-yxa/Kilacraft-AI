@@ -7,16 +7,16 @@
 # ═══════════════════════════════════════════════════════════
 
 description: |
-  Global market WRITE-operations skill (interfaces with the GlobalMarketPlus plugin). Performs write operations against the market: search an item and open its purchase page (search_item), list the main-hand item for sale (sell_item), pickup mailbox items (pickup_mail), create a buy order (buy_item), cancel a listing (cancel_listing), transfer money to another player (transfer_money), start an auction (auction_item), bulk sell inventory items of one kind (sell_inventory), bulk buy inventory items of one kind (buy_inventory).
-  Trigger: use when the user expresses a write intent — "sell/buy/list/delist/auction/transfer/pickup mail".
-  Reverse boundary: this skill only performs write operations. Read-only queries (balance, prices, item lists, stats) are handled by MarketQuerySkill — do NOT use this skill to check prices or balance.
+  Global market WRITE-operations skill (interfaces with the GlobalMarketPlus plugin). Performs write operations against the market: open an item's purchase page (search_item), list the main-hand item for sale (sell_item), pickup mailbox items (pickup_mail), create a buy order (buy_item), cancel a listing (cancel_listing), transfer money to another player (transfer_money), start an auction (auction_item), bulk sell inventory items of one kind (sell_inventory), bulk buy inventory items of one kind (buy_inventory).
+  Trigger: use when the user expresses a write intent — "sell/buy/list/delist/auction/transfer/pickup mail". Merely looking up an item's availability on the market (without a purchase intent) is a query and goes to the query skill.
+  Reverse boundary: this skill only performs write operations. Read-only queries (balance, prices, item lists, stats) are handled by MarketQuerySkill — do NOT use this skill to check prices or balance. search_item is used only when the user intends to purchase or open the purchase page, not for merely looking up items.
 
 action_descriptions:
   search_item: |
-    Function: search and open the purchase page (GUI) for a specified item; opens the search results GUI for the player to click and purchase.
+    Function: open the purchase page (GUI) for a specified item; opens the search results GUI for the player to click and purchase.
     Parameters:
       - item (required, item name): item name; Chinese or English accepted.
-    Trigger: user says "search diamond", "open market to find xxx", "check if xxx is on the market".
+    Trigger: the user expresses an intent to purchase an item or asks to open its purchase page.
 
   sell_item: |
     Function: list the player's main-hand item on the global market.
@@ -81,6 +81,8 @@ hints:
     Price parameter: sell_item/buy_item/auction_item/sell_inventory/buy_inventory price must be a pure number (e.g. "100" or "50.5"), no currency symbols. quantity must be an integer.
   - |
     Search ≠ Purchase: search_item only opens a GUI for the player to click and purchase. AI cannot complete purchases. Inform the player to select items in the opened page.
+  - |
+    Correct response to purchase requests: when the player expresses a purchase intent, plan search_item to open the item's purchase page (the direct action AI can take for "buy"), or buy_item to create a buy order — both are legitimate actions serving the purchase intent; never return an invalid intent just because "AI cannot click for the player". After execution, tell the player to select the item in the opened page.
   - |
     Parameter authenticity principle: you must NOT fabricate or guess any parameter values. All parameters must come from the user's explicit statements. Absolutely forbidden to self-fill amounts or self-price. Parameters and confirmation for pending operations are managed automatically by the framework continuation — you do NOT need to reconstruct parameters or fill a confirmation flag.
   - |

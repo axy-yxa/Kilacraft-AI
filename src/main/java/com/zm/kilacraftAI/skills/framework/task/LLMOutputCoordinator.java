@@ -6,12 +6,14 @@ import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.config.OutputConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
+import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.output.AIResponsePipeline;
 import com.zm.kilacraftAI.skills.framework.SkillContext;
 import com.zm.kilacraftAI.skills.framework.SkillResult;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.ResponseEvent;
 import lombok.Getter;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -47,7 +49,6 @@ import java.util.concurrent.CompletableFuture;
 public class LLMOutputCoordinator {
 
     private final KilacraftAI plugin;
-    private final OutputConfigManager config;
     private final AIResponsePipeline pipeline;
     private final LLMAnalysisService analysisService;
     /**
@@ -58,7 +59,6 @@ public class LLMOutputCoordinator {
 
     public LLMOutputCoordinator(KilacraftAI plugin) {
         this.plugin = plugin;
-        this.config = plugin.getConfigManager().getOutputConfigManager();
         this.pipeline = plugin.getResponsePipeline();
         this.analysisService = new LLMAnalysisService();
         int budget = plugin.getConfigManager().getLlmBudgetPerHour();
@@ -95,31 +95,36 @@ public class LLMOutputCoordinator {
         LLMBudgetManager.Priority priority = LLMBudgetManager.priorityOf(scenario);
         if (!budgetManager.tryAcquire(player.getUniqueId(), priority)) {
             PluginLoggerUtil.warn("预算熔断", "LLM 预算熔断中，跳过本次输出（玩家 {}，场景 {}）", player.getName(), scenario);
-            return CompletableFuture.completedFuture(SkillResult.failure("LLM 预算熔断"));
+            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("LLM 预算熔断")));
         }
 
-        // 如果启用流式输出，启动流式状态机
-        if (config.isStreamEnabled()) {
+        // 流式判定：Mod 玩家的主动对话场景恒流式（独立于全局 stream.enabled）；被动推送/非 Mod 看全局。
+        // 场景归类与 Mod 路由判定统一收敛在 streamActiveFor → shouldRouteToMod → isPlayerInitiated。
+        boolean streamActive = pipeline.streamActiveFor(player, scenario);
+        if (streamActive) {
             OutputChannelEnum channel = pipeline.getChannelForScenario(scenario);
-            // 根据 showPlaceholder 决定是否显示占位符
             boolean silent = !showPlaceholder;
             pipeline.startStream(player, channel, silent);
         } else if (showPlaceholder) {
-            // 非流式模式：显示"正在思考"消息
             MessageUtil.sendThinkingMessage(player);
         }
 
-        // 创建支持流式的 Handler
-        AIResponseHandler handler = createStreamHandler(player, scenario);
+        // 创建支持流式的 Handler（streamActive 决定 chunk 是否走流式/Mod 通道）
+        AIResponseHandler handler = createStreamHandler(player, scenario, streamActive);
 
-        // 调用 LLM 分析（使用自定义 Handler）
+        // 生命周期钩子：回复生成开始（二次分析路径）
+        LifecycleHookRegistry.getInstance().fireResponseStart(new ResponseEvent(
+                player.getUniqueId(), scenario, null, null));
+
         return analysisService.analyzeResultWithHandler(summary, context, history, handler, cacheCallTypeEnum);
     }
 
     /**
-     * 创建支持流式输出的 Handler
+     * 创建支持流式输出的 Handler。
+     *
+     * @param streamActive 是否走流式路径（Mod 主动对话 true，其余看全局配置）
      */
-    private AIResponseHandler createStreamHandler(Player player, OutputScenarioEnum scenario) {
+    private AIResponseHandler createStreamHandler(Player player, OutputScenarioEnum scenario, boolean streamActive) {
         return new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
@@ -133,19 +138,16 @@ public class LLMOutputCoordinator {
 
             @Override
             public void showResponse(String response) {
-                // 流式模式：通过管线完成流式输出
-                if (config.isStreamEnabled()) {
+                if (streamActive) {
                     pipeline.completeStream(player, response, scenario);
                 } else {
-                    // 非流式模式：通过管线输出
                     pipeline.send(player, response, scenario);
                 }
             }
 
             @Override
             public void showStreamChunk(String chunk, String currentMessage) {
-                // 流式更新：使用场景对应的载体
-                if (config.isStreamEnabled()) {
+                if (streamActive) {
                     OutputChannelEnum channel = pipeline.getChannelForScenario(scenario);
                     pipeline.updateStream(player, chunk, currentMessage, channel);
                 }
@@ -153,17 +155,15 @@ public class LLMOutputCoordinator {
 
             @Override
             public void handleError(String errorMessage) {
-                // 取消流式
-                if (config.isStreamEnabled()) {
+                if (streamActive) {
                     pipeline.cancelStream(player);
                 }
-                // 错误消息也通过管线输出
                 pipeline.sendError(player, errorMessage);
             }
 
             @Override
             public boolean isStreamOutputEnabled() {
-                return config.isStreamEnabled();
+                return streamActive;
             }
         };
     }

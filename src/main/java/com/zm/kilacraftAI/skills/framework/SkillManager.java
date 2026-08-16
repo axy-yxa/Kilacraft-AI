@@ -8,12 +8,15 @@ import com.zm.kilacraftAI.db.dao.SkillLogDao;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.metrics.SkillInfo;
+import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.SkillLogEvent;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -111,6 +114,11 @@ public class SkillManager {
             if (perm != null && caller != null && !caller.hasPermission(perm)) {
                 continue;
             }
+            // web_search 受玩家级开关控制（Mod UI）：Mod 玩家未开启不进候选；非 Mod 玩家与
+            // caller==null 不过滤（无 UI 开关可操作，默认 false 会让他们永远用不了）。
+            if (caller != null && "web_search".equals(skill.getName()) && plugin.getModConnectionManager() != null && plugin.getModConnectionManager().isModReady(caller.getUniqueId()) && plugin.getPlayerOptionManager() != null && !plugin.getPlayerOptionManager().isWebSearchEnabled(caller.getUniqueId())) {
+                continue;
+            }
             result.add(skill);
         }
         return result;
@@ -153,36 +161,35 @@ public class SkillManager {
      * <p>第三方 Skill 的异常会被 try-catch 捕获，不会影响 KilacraftAI 核心流程。</p>
      * <p>执行前会通过 {@link SkillSecurityFilter} 对entities进行安全消毒。</p>
      *
-     * @param intent  识别出的意图
-     * @param context 执行上下文
+     * @param skillName 技能名称
+     * @param context   执行上下文（含 action/entities/player/audit）
      * @return 执行结果
      */
-    public CompletableFuture<SkillResult> executeSkillByIntent(SkillIntent intent, SkillContext context) {
-        if (intent == null || !intent.isValid()) {
-            return CompletableFuture.completedFuture(SkillResult.failure("无法识别你的意图，请详细描述你的需求"));
+    public CompletableFuture<SkillResult> executeSkill(String skillName, SkillContext context) {
+        String action = context.getAction();
+        if (skillName == null || skillName.isEmpty()) {
+            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("无法识别你的意图，请详细描述你的需求")));
         }
 
-        String skillName = intent.getSkillName();
         Skill skill = skills.get(skillName);
 
         if (skill == null) {
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("抱歉，我没有找到名为 '{}' 的技能", skillName)));
         }
 
-        // 检查技能是否可用（带错误隔离）
         try {
             if (!skill.isAvailable(context)) {
-                return CompletableFuture.completedFuture(SkillResult.failure("抱歉，该功能暂时不可用"));
+                return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("抱歉，该功能暂时不可用")));
             }
         } catch (Exception e) {
             PluginLoggerUtil.warn("技能管理", I18nService.tr("检查技能可用性时异常：{} - {}", skillName, e.getMessage()), e);
-            return CompletableFuture.completedFuture(SkillResult.failure("抱歉，该功能暂时不可用"));
+            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("抱歉，该功能暂时不可用")));
         }
 
         // 安全消毒：扫描entities中所有Value，在线玩家名不是自己则替换
-        Map<String, String> sanitizedEntities = SkillSecurityFilter.sanitize(skillName, intent.getAction(), context);
+        Map<String, String> sanitizedEntities = SkillSecurityFilter.sanitize(skillName, action, context);
         if (sanitizedEntities == null) {
-            return CompletableFuture.completedFuture(SkillResult.failure("执行上下文异常"));
+            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("执行上下文异常")));
         }
 
         // 如果entities被消毒过，需要重建SkillContext
@@ -193,17 +200,17 @@ public class SkillManager {
             executionContext.withAudit(context.getTriggerMessage(), context.getExecutionSource());
             // 保留确认位（消毒重建不得丢失）
             executionContext.withConfirmed(context.isConfirmed());
+            // 保留 ReAct 轮次标记（消毒重建不得丢失）
+            executionContext.withRound(context.getRound());
         }
         // executionContext 可能被重新赋值（非 effectively final），lambda 需 final 局部捕获
         final SkillContext execContext = executionContext;
 
-        PluginLoggerUtil.debug("技能管理", "开始执行技能：{}, action={}", skillName, intent.getAction());
+        PluginLoggerUtil.debug("技能管理", "开始执行技能：{}, action={}", skillName, action);
 
-        // 统计埋点：记录技能调用
-        MetricsCollector.getInstance().recordSkillAction(skillName, intent.getAction());
+        MetricsCollector.getInstance().recordSkillAction(skillName, action);
         MetricsCollector.getInstance().recordSkillSource(skill);
 
-        // 审计埋点：记录技能执行
         String playerUuid = context.getPlayer() != null ? context.getPlayer().getUniqueId().toString() : null;
         String triggerMessage = context.getTriggerMessage();
         String executionSource = context.getExecutionSource() != null ? context.getExecutionSource() : "agent";
@@ -212,20 +219,20 @@ public class SkillManager {
         // 执行技能（带错误隔离，第三方 Skill 异常不影响核心流程）
         try {
             return skill.execute(execContext).thenApply(result -> {
-                submitSkillLog(playerUuid, skillName, intent.getAction(), sanitizedEntities, result, System.currentTimeMillis() - startTime, triggerMessage, executionSource);
+                submitSkillLog(playerUuid, skillName, action, sanitizedEntities, result, System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
                 // needInfo 时捕获续体快照（此为单意图/多步骤 step 的统一咽喉）
                 if (result.getStatus() == SkillStatus.NEED_INFO && execContext.getPlayer() != null) {
-                    PendingResumeManager.getInstance().save(execContext.getPlayer().getUniqueId(), skillName, intent.getAction(), sanitizedEntities, result.getMessage());
+                    PendingResumeManager.getInstance().save(execContext.getPlayer().getUniqueId(), skillName, action, sanitizedEntities, result.getMessage());
                 }
                 return result;
             }).exceptionally(ex -> {
                 PluginLoggerUtil.error("技能管理", I18nService.tr("技能执行异常（可能为第三方技能）：{} - {}", skillName, ex.getMessage()), ex);
-                submitSkillLog(playerUuid, skillName, intent.getAction(), sanitizedEntities, SkillResult.failure(ex.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource);
+                submitSkillLog(playerUuid, skillName, action, sanitizedEntities, SkillResult.failure(ex.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
                 return SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员"));
             });
         } catch (Exception e) {
             PluginLoggerUtil.error("技能管理", I18nService.tr("技能执行失败：{} - {}", skillName, e.getMessage()), e);
-            submitSkillLog(playerUuid, skillName, intent.getAction(), sanitizedEntities, SkillResult.failure(e.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource);
+            submitSkillLog(playerUuid, skillName, action, sanitizedEntities, SkillResult.failure(e.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员")));
         }
     }
@@ -233,17 +240,21 @@ public class SkillManager {
     /**
      * 提交技能执行审计日志（异步写入 DB）
      */
-    private void submitSkillLog(String playerUuid, String skillName, String action, Map<String, String> entities, SkillResult result, long elapsedMs, String triggerMessage, String executionSource) {
+    private void submitSkillLog(String playerUuid, String skillName, String action, Map<String, String> entities, SkillResult result, long elapsedMs, String triggerMessage, String executionSource, int round) {
         if (plugin.getDatabaseManager() == null || playerUuid == null) return;
 
         try {
             String entitiesJson = entities != null ? GSON.toJson(entities) : null;
 
+            // 生命周期钩子：skill 审计写入
+            LifecycleHookRegistry.getInstance().fireSkillLog(new SkillLogEvent(
+                    UUID.fromString(playerUuid), skillName, action, entitiesJson, result, executionSource, round));
+
             FoliaCompat.getIOPool().submit(() -> {
                 try (var conn = plugin.getDatabaseManager().getConnection()) {
                     var skillLogDao = new SkillLogDao(plugin.getDatabaseManager().getTablePrefix());
                     String serverId = plugin.getDatabaseManager().getConfig().getServerId();
-                    skillLogDao.insert(conn, playerUuid, skillName, action, entitiesJson, result.isSuccess(), result.getMessage(), triggerMessage, elapsedMs, executionSource, serverId != null ? serverId : "");
+                    skillLogDao.insert(conn, playerUuid, skillName, action, entitiesJson, result.isSuccess(), result.getMessage(), triggerMessage, elapsedMs, executionSource, round, serverId != null ? serverId : "");
                 } catch (Exception e) {
                     PluginLoggerUtil.debug("技能管理", "写入审计日志失败: {}", e.getMessage());
                 }

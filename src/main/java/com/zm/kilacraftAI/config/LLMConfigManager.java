@@ -41,6 +41,10 @@ public class LLMConfigManager {
     @Getter
     private volatile String systemPromptEn;
 
+    // 深度思考（玩家 Mod UI 开关开放的前提——服主确认模型与 max_tokens 预算支持后开启）
+    @Getter
+    private volatile boolean deepThinkingEnabled;
+
     // Agent 配置
     @Getter
     private volatile boolean agentEnabled;
@@ -56,8 +60,18 @@ public class LLMConfigManager {
     private volatile String agentSystemPrompt;
     @Getter
     private volatile String agentSystemPromptEn;
+    @Getter
+    private volatile String verdictPrompt;
+    @Getter
+    private volatile String verdictPromptEn;
 
-    // 全局预算/熔断（D6/D13）：正常使用绝对达不到，仅防 runaway。≤0 禁用治理。
+    // ReAct-Batch 闭环配置
+    @Getter
+    private volatile int reactBatchMaxRounds;
+    @Getter
+    private volatile int reactBatchTimeoutSeconds;
+
+    // 全局预算/熔断：正常使用绝对达不到，仅防 runaway。≤0 禁用治理。
     @Getter
     private volatile int budgetPerPlayerPerHour;
 
@@ -80,6 +94,7 @@ public class LLMConfigManager {
         this.model = LLMCompatibilityResolver.resolveModel(yaml.getString("llm.model", "deepseek-v4-flash"));
         this.temperature = yaml.getDouble("llm.temperature", 0.7);
         this.maxTokens = yaml.getInt("llm.max_tokens", 600);
+        this.deepThinkingEnabled = yaml.getBoolean("llm.deep_thinking_enabled", false);
         this.systemPrompt = yaml.getString("llm.system_prompt", "");
         this.systemPromptEn = yaml.getString("llm.system_prompt_en", "");
 
@@ -91,8 +106,12 @@ public class LLMConfigManager {
         this.agentAnalysisHistoryCount = yaml.getInt("agent.analysis_history_count", 3);
         this.agentSystemPrompt = yaml.getString("agent.prompts.system_prompt", "");
         this.agentSystemPromptEn = yaml.getString("agent.prompts.system_prompt_en", "");
+        this.verdictPrompt = yaml.getString("agent.prompts.verdict_prompt", "");
+        this.verdictPromptEn = yaml.getString("agent.prompts.verdict_prompt_en", "");
+        this.reactBatchMaxRounds = Math.max(1, yaml.getInt("agent.react_batch.max_rounds", 3));
+        this.reactBatchTimeoutSeconds = Math.max(1, yaml.getInt("agent.react_batch.timeout_seconds", 240));
 
-        // 全局预算/熔断（D6/D13）。默认 200：正常使用绝对达不到，仅防 runaway。
+        // 全局预算/熔断。默认 200：正常使用绝对达不到，仅防 runaway。
         this.budgetPerPlayerPerHour = yaml.getInt("llm.budget_per_player_per_hour", 200);
     }
 
@@ -129,6 +148,13 @@ public class LLMConfigManager {
      */
     public String getAgentSystemPromptByLanguage(boolean isChinese, String fallbackDefault) {
         return getByLanguage(isChinese, agentSystemPrompt, agentSystemPromptEn, fallbackDefault);
+    }
+
+    /**
+     * 按语言获取裁决提示词
+     */
+    public String getVerdictPromptByLanguage(boolean isChinese, String fallbackDefault) {
+        return getByLanguage(isChinese, verdictPrompt, verdictPromptEn, fallbackDefault);
     }
 
     /**

@@ -46,6 +46,8 @@ import java.util.stream.Collectors;
 
 /**
  * 服务器健康守护线程
+ * <p>
+ * 轮询 Spark 指标，异常时自动/手动触发 Profiler 采样、热点分析与推理模型诊断，生成报告并通知管理员。
  *
  * @author Zm_Mmm
  * @since 2026-05-10
@@ -62,15 +64,15 @@ public class ServerHealthGuardian implements ManagedTask {
 
     private static final String DEFAULT_DIAGNOSTIC_PROMPT_ZH = """
             你是一位 Minecraft 服务器性能诊断专家，服务于 Kilacraft-AI 插件的服主管理功能。
-
+            
             == 运行环境 ==
             - 所有性能数据均来源于 Spark 插件（不是 Timings）
             - 服务端: {server_platform}
             - 你看到的「调用栈热点分析」数据来自 Spark Profiler 的 Protobuf 原始采样数据，是准确的，按 self time（自身耗时，不含子调用）分析，与 Spark 的 Plugins View 一致
-
+            
             == 你的职责 ==
             {mode_instruction}
-
+            
             == 数据分析原则 ==
             你将收到以下数据，请按优先级综合分析：
             1. 异常告警：触发本次诊断的具体指标和阈值
@@ -82,19 +84,19 @@ public class ServerHealthGuardian implements ManagedTask {
             7. Kilacraft-AI 自监控：IO 线程池和 DB 连接池状态——如果调用栈热点中出现了 Kilacraft-AI (自身)，结合自监控数据判断是否因 IO/DB 负载过高导致
             8. CPU 采样只能反映线程的 CPU 占用，无法捕获 I/O 等待、磁盘读写、网络传输等非 CPU 活动。如果调用栈热点占比极低但仍触发了 MSPT 异常，应结合"服务器活动指标"中的玩家移动距离和区块加载变化进行推断——玩家移动距离大 + 低 CPU 热点是非 CPU 瓶颈（如区块 I/O）的典型信号
             优先分析插件层面的性能问题；如果数据不足以得出结论，基于已有数据给出最可能的推断，并建议延长采样时间
-
+            
             == 分析注意事项 ==
             1. 触发路径是可靠证据：热点方法的触发路径精确显示调用链路。分析性能问题时以触发路径的调用关系为准
             2. 不要猜测插件功能：不要根据插件名称推断其实际行为。名称可能具有误导性，以触发路径为准
             3. 相关性≠因果性：数据点同时出现不意味着存在因果关系。需要触发路径中的调用链路作为证据
             4. self time 含义：self time 表示该方法自身的 CPU 时间（不含子调用）。高 self time 指向该方法本身在持续消耗 CPU
-
+            
             == 回答规范 ==
             1. 使用中文回答，面向服主（非开发者），避免过度技术化
             2. 先给出结论（是否异常、严重程度），再展开分析
             3. 如果定位到具体插件或方法导致卡顿，给出明确的插件名和原因
             4. 优化建议要具体可操作，服主能直接执行
-
+            
             == 禁止事项 ==
             - 禁止在回答中引导服主去访问任何外部链接或网站（如“请打开xxx链接”“请访问xxx查看xxx”），所有分析必须由你自己完成
             - 如果提供了外部链接（如 Spark Viewer URL），你可以自行访问获取补充信息，但不得在回答中要求服主去查看
@@ -104,15 +106,15 @@ public class ServerHealthGuardian implements ManagedTask {
 
     private static final String DEFAULT_DIAGNOSTIC_PROMPT_EN = """
             You are a Minecraft server performance diagnostics expert, serving the Kilacraft-AI plugin admin management feature.
-
+            
             == Runtime Environment ==
             - All performance data originates from the Spark plugin (not Timings)
             - Server: {server_platform}
             - The "Call Stack Hotspot Analysis" data is from Spark Profiler's raw Protobuf sampling data, extracted via streaming parsing, analyzed by self time (excluding child calls), consistent with Spark's Plugins View
-
+            
             == Your Responsibility ==
             {mode_instruction}
-
+            
             == Data Analysis Principles ==
             You will receive the following data — analyze comprehensively by priority:
             1. Alert triggers: specific metrics and thresholds that triggered this diagnosis
@@ -124,19 +126,19 @@ public class ServerHealthGuardian implements ManagedTask {
             7. Kilacraft-AI self-monitoring: IO thread pool and DB connection pool status — if Kilacraft-AI (self) appears in call stack hotspots, combine with self-monitoring data to determine if excessive IO/DB load is the cause
             8. CPU sampling only reflects thread CPU usage — it cannot capture I/O waits, disk reads/writes, network transfers, or other non-CPU activities. If call stack hotspots are extremely low yet MSPT anomalies were triggered, combine with "Server Activity Metrics" (player movement distance, chunk load changes) to make inferences — large player movement distance + low CPU hotspots are a typical signal of non-CPU bottlenecks (e.g., chunk I/O)
             Prioritize analyzing plugin-level performance issues; if data is insufficient for a conclusion, provide the most likely inference based on available data and recommend retrying with a longer sampling duration
-
+            
             == Analysis Guidelines ==
             1. Trigger paths are reliable evidence: a hotspot method's trigger path precisely shows the call chain. Base your performance analysis on trigger path call relationships
             2. Do not guess plugin functionality: do not infer a plugin's behavior from its name. Names can be misleading — rely on the trigger path
             3. Correlation ≠ Causation: coincidental data points do not imply a causal relationship. A call chain in the trigger path is required as evidence
             4. Self time meaning: self time is the method's own CPU time (excluding child calls). High self time means the method itself is continuously consuming CPU
-
+            
             == Response Guidelines ==
             1. Respond in English, targeted at server owners (not developers), avoiding excessive technical jargon
             2. Start with conclusions (abnormal or not, severity level), then elaborate on the analysis
             3. If a specific plugin or method is identified as causing lag, provide the exact plugin name and reason
             4. Optimization suggestions should be specific and actionable, directly executable by server owners
-
+            
             == Prohibitions ==
             - NEVER direct server owners to visit any external links in your response (e.g. "please open xxx link", "please visit xxx to view xxx"); all analysis must be completed by yourself
             - If external links (e.g. Spark Viewer URL) are provided, you may access them yourself for supplementary information, but must NEVER ask the server owner to check them
@@ -220,10 +222,8 @@ public class ServerHealthGuardian implements ManagedTask {
      */
     @Override
     public int execute() {
-        // 清理超时的 ManualSession
         manualSession.checkAndCleanupTimeout();
 
-        // 轮询 Spark API，检测异常
         SparkDataCollector.HealthSnapshot snapshot = sparkCollector.collectSnapshot();
         if (!snapshot.hasData()) {
             return 0;
@@ -234,10 +234,9 @@ public class ServerHealthGuardian implements ManagedTask {
 
         List<String> alerts = sparkCollector.checkThresholds(snapshot, configManager.getAlertThresholds(), configManager.getMsptConsecutiveThreshold(), configManager.getCpuConsecutiveThreshold());
         if (alerts.isEmpty()) {
-            return 0; // 正常，无告警
+            return 0;
         }
 
-        // 检查关闭标志
         if (shutdown) {
             return 0;
         }
@@ -250,7 +249,6 @@ public class ServerHealthGuardian implements ManagedTask {
             return 0;
         }
 
-        // 滑动时间窗口全局上限检查
         int maxPerWindow = configManager.getMaxAutoAnalysisPerWindow();
         long windowMs = configManager.getAutoAnalysisWindowMinutes() * 60 * 1000L;
         long windowStart = now - windowMs;
@@ -260,7 +258,6 @@ public class ServerHealthGuardian implements ManagedTask {
             return 0;
         }
 
-        // 尝试获取分析锁，失败则立即中断
         if (!analysisLock.tryLock()) {
             PluginLoggerUtil.warn(LOG_PREFIX, "检测到异常，但已有分析任务在运行，跳过本次告警");
             return 0;
@@ -271,11 +268,8 @@ public class ServerHealthGuardian implements ManagedTask {
             // Folia 兼容：通过 callSync 切主线程获取 Bukkit API 数据（runAsyncTimer 回调在异步线程）
             final Set<String> plugins = FoliaCompat.callSync(plugin, () -> Arrays.stream(plugin.getServer().getPluginManager().getPlugins()).map(Plugin::getName).collect(Collectors.toSet()), 5);
             final String serverPlatform = FoliaCompat.callSync(plugin, AdminSkillUtil::getServerPlatform, 5);
-            // 执行分析任务（同步阻塞）
             performAnalysis(snapshot, alerts, MODE_AUTO, null, plugins, serverPlatform);
-            // 更新冷却时间
             lastAnalysisTime = System.currentTimeMillis();
-            // 记录到滑动窗口
             autoAnalysisTimestamps.add(lastAnalysisTime);
             return 1;
         } finally {
@@ -484,7 +478,6 @@ public class ServerHealthGuardian implements ManagedTask {
 
         File profilerDataFile = null;
         try {
-            // 关闭检查
             if (shutdown) {
                 PluginLoggerUtil.debug(LOG_PREFIX, "守护线程已关闭，中断分析");
                 return;
@@ -507,13 +500,11 @@ public class ServerHealthGuardian implements ManagedTask {
                 return;
             }
 
-            // 拉取元数据（JSON，几KB，直接读取内存）
             String metadataJson = null;
             if (profilerUrl != null) {
                 metadataJson = fetchMetadata(profilerUrl);
             }
 
-            // 流式下载完整 Profiler 数据到临时文件（Protobuf，最大可能几十MB）
             if (profilerUrl != null) {
                 profilerDataFile = downloadProfilerData(profilerUrl);
                 if (profilerDataFile != null) {
@@ -536,23 +527,18 @@ public class ServerHealthGuardian implements ManagedTask {
                 PluginLoggerUtil.debug(LOG_PREFIX, "调用栈解析完成：热点 {} 个，Server thread 占比 {}", processedResult.hotspots().size(), String.format("%.1f%%", processedResult.serverThreadRatio()));
             }
 
-            // auto 模式：采样结束，通知管理员
             if (MODE_AUTO.equals(mode)) {
                 notifyAutoSamplingComplete();
             }
 
-            // 调用推理模型进行 AI 诊断
             String aiDiagnosis = callThinkingModel(snapshot, alerts, profilerUrl, metadataJson, processedResult, mode, serverPlatform, activityBefore, activityAfter);
 
-            // 生成报告文件
             File reportFile = reportGenerator.generateReport(snapshot, profilerUrl, metadataJson, aiDiagnosis, processedResult, mode, alerts, serverPlatform, activityBefore, activityAfter);
 
-            // 写入 HEALTH_ALERT 事件（仅 auto 模式）
             if (MODE_AUTO.equals(mode) && reportFile != null) {
                 writeHealthAlertEvent(snapshot, alerts, reportFile.getName(), processedResult);
             }
 
-            // 外部通知推送（仅 auto 模式且通知服务可用时）
             if (MODE_AUTO.equals(mode)) {
                 pushExternalNotification(alerts, snapshot, aiDiagnosis);
             }
@@ -563,12 +549,10 @@ public class ServerHealthGuardian implements ManagedTask {
                 PluginLoggerUtil.info(LOG_PREFIX, "{}模式分析完成", mode);
             }
 
-            // 通知在线管理员
             notifyAdmins(mode, reportFile);
         } catch (Exception e) {
             PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("深度分析异常: {}", e.getMessage()), e);
         } finally {
-            // 清理临时文件
             if (profilerDataFile != null && profilerDataFile.exists()) {
                 if (!profilerDataFile.delete()) {
                     PluginLoggerUtil.warn(LOG_PREFIX, "无法删除 Profiler 临时文件: {}", profilerDataFile.getAbsolutePath());
@@ -715,7 +699,6 @@ public class ServerHealthGuardian implements ManagedTask {
 
             try (Response response = client.newCall(request).execute()) {
                 if (response.isSuccessful() && response.body() != null) {
-                    // Content-Length 预检：超过阈值时根据 download_when_exceeded 配置决定是否下载
                     long maxBytes = configManager.getMaxProfilerDownloadBytes();
                     long contentLength = response.body().contentLength();
                     if (contentLength > maxBytes) {
@@ -728,7 +711,6 @@ public class ServerHealthGuardian implements ManagedTask {
                         }
                     }
 
-                    // 流式写入临时文件
                     tempFile = File.createTempFile("spark-profiler-", ".bin");
                     // 兜底清理：JVM 退出时自动清理。正常流程由 performAnalysis() 的 finally 块手动删除
                     tempFile.deleteOnExit();
@@ -763,7 +745,6 @@ public class ServerHealthGuardian implements ManagedTask {
             return I18nService.tr("AI 诊断未执行：未配置可用的模型");
         }
 
-        // 获取支持推理模型的 Provider
         LLMProvider provider = plugin.getLlmManager().getCurrentProvider();
         if (!(provider instanceof ThinkingModelCapable capable)) {
             PluginLoggerUtil.warn(LOG_PREFIX, "当前 LLM Provider 不支持推理模型，跳过 AI 诊断");
@@ -779,11 +760,9 @@ public class ServerHealthGuardian implements ManagedTask {
 
             LLMResponse response = capable.processRequestWithThinkingModel(systemPrompt, userMessage, config, client, CacheCallTypeEnum.SERVER_DIAGNOSTICS);
 
-            // 记录推理过程（如有）
             if (response.hasReasoning()) {
                 PluginLoggerUtil.debug(LOG_PREFIX, "推理模型思考过程（{} 字符）", response.reasoningContent().length());
 
-                // 根据配置决定是否在报告中包含推理过程
                 if (configManager.isIncludeReasoning()) {
                     return "<details><summary>" + I18nService.tr("AI 推理过程") + "</summary>\n\n" + response.reasoningContent() + "\n\n</details>\n\n" + response.content();
                 }
@@ -805,10 +784,8 @@ public class ServerHealthGuardian implements ManagedTask {
     private String buildSystemPrompt(String mode, String serverPlatform) {
         boolean isChinese = I18nService.isZh();
 
-        // 获取模式职责描述（按语言）
         String modeInstruction = MODE_AUTO.equals(mode) ? configManager.getAutoModeInstructionByLanguage(isChinese, "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议") : configManager.getManualModeInstructionByLanguage(isChinese, "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
 
-        // 优先使用配置文件中的提示词（按语言）
         String configPrompt = configManager.getDiagnosticSystemPromptByLanguage(isChinese, null);
         if (configPrompt != null && !configPrompt.isBlank()) {
             return configPrompt.replace("{server_platform}", serverPlatform).replace("{mode_instruction}", modeInstruction);
@@ -864,7 +841,6 @@ public class ServerHealthGuardian implements ManagedTask {
             }
         }
 
-        // 添加 Protobuf 解析后的热点方法数据
         if (processedResult != null && !processedResult.hotspots().isEmpty()) {
             sb.append(I18nService.tr("== 调用栈热点分析（Server thread） ==")).append("\n");
             sb.append(I18nService.tr("Server thread 采样占比: {}", String.format("%.2f%%", processedResult.serverThreadRatio()))).append("\n\n");
@@ -1008,7 +984,6 @@ public class ServerHealthGuardian implements ManagedTask {
 
     private void writeHealthAlertEvent(SparkDataCollector.HealthSnapshot snapshot, List<String> alerts, String reportFile, StackTraceProcessor.ProcessedResult processedResult) {
         try {
-            // 构造告警事件数据
             JsonObject data = new JsonObject();
 
             // 结构化告警列表：从 alerts 文本中提取 metric/value/threshold
@@ -1071,7 +1046,6 @@ public class ServerHealthGuardian implements ManagedTask {
                 data.add("top_hotspots", hotspotsArray);
             }
 
-            // 通过 ServerEventDao 写入（IO 线程池中执行）
             FoliaCompat.getIOPool().execute(() -> {
                 try (Connection conn = plugin.getDatabaseManager().getConnection()) {
                     ServerEvent alertEvent = ServerEvent.of(ServerEventTypeEnum.HEALTH_ALERT, null, data.toString());
@@ -1150,7 +1124,6 @@ public class ServerHealthGuardian implements ManagedTask {
         // 在调度主线程任务前捕获 operatorName，避免 manualSession.reset() 后丢失
         String operatorName = (!MODE_AUTO.equals(mode)) ? manualSession.getOperatorName() : null;
 
-        // 切回主线程发送消息
         FoliaCompat.runTask(plugin, () -> {
             if (MODE_AUTO.equals(mode)) {
                 // 自动检测：通知所有有权限的在线管理员

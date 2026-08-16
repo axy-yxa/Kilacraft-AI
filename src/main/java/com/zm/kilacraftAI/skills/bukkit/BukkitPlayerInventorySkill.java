@@ -4,8 +4,8 @@ import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.skills.framework.SkillResult;
 import com.zm.kilacraftAI.service.bukkit.BukkitAPIResultFormatter;
+import com.zm.kilacraftAI.skills.framework.SkillResult;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryType;
@@ -18,9 +18,8 @@ import java.util.Set;
 /**
  * 玩家物品栏与装备查询 Skill（player.inventory 域，8 个 action）
  *
- * <p>承载原 {@code GenericBukkitAPISkill} 中权限 {@code kilacraft.api.player.inventory} 下的全部 API：
- * 主手/副手物品、背包占用、背包物品摘要、末影箱、盔甲、当前界面、打开的容器内容。
- * 入参/反参/字段名/线程模型/Folia 兼容逐项沿用原实现，零行为回归。</p>
+ * <p>提供权限 {@code kilacraft.api.player.inventory} 下的全部 API：
+ * 主手/副手物品、背包占用、背包物品摘要、末影箱、盔甲、当前界面、打开的容器内容。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-03
@@ -80,9 +79,6 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
     /**
      * 主手物品（method_chain: getInventory→getItemInMainHand，异步安全，IO 线程直接调）
-     *
-     * <p>Folia 路径：ItemStack 经 extractThreadSafeData 提取为 Map，formatItemStackFromMap 格式化；
-     * Spigot 路径：ItemStack 经 putItemStackFields 提取字段，formatSingleItemStack 格式化。</p>
      */
     private SkillResult getHandItem(Player player) {
         String label = I18nService.tr("主手物品");
@@ -100,8 +96,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
     }
 
     /**
-     * 主手/副手物品的通用结果构建（双路径复现原 extractThreadSafeData + formatItemStackFromMap /
-     * extractDataFromResult + formatSingleItemStack）。
+     * 主手/副手物品的通用结果构建（Folia 路径提取为 Map 后格式化，Spigot 路径直接提取字段格式化）
      */
     private SkillResult buildSingleItemResult(ItemStack item, String label, String apiId) {
         Map<String, Object> dataMap = new HashMap<>();
@@ -110,20 +105,19 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
         String message;
         if (FoliaCompat.isFolia()) {
-            // Folia 路径：extractThreadSafeData(ItemStack) 提取为 Map
+            // Folia 路径：ItemStack 提取为 Map
             if (item == null || item.getType() == Material.AIR) {
                 message = label + I18nService.tr("：空手");
             } else {
                 Map<String, Object> itemMap = new HashMap<>();
                 BukkitAPIResultFormatter.putItemStackFieldsFolia(item, itemMap);
-                // extractThreadSafeData 返回的 Map 字段在 execute() 通用逻辑中展开进 dataMap
                 for (Map.Entry<String, Object> entry : itemMap.entrySet()) {
                     dataMap.put(entry.getKey(), entry.getValue());
                 }
                 message = BukkitAPIResultFormatter.formatItemStackFromMap(label, itemMap);
             }
         } else {
-            // Spigot 路径：extractDataFromResult(ItemStack) 直接填 dataMap
+            // Spigot 路径：字段直接填 dataMap
             if (item == null || item.getType() == Material.AIR) {
                 message = label + I18nService.tr("：空手");
             } else {
@@ -173,7 +167,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
         String message;
         if (FoliaCompat.isFolia()) {
-            // Folia 路径：extractThreadSafeData(ItemStack[], "getStorageContents") 返回 {item_count, empty_slots}（无 items）
+            // Folia 路径：提取 {item_count, empty_slots}（无 items）
             Map<String, Object> invMap = new HashMap<>();
             BukkitAPIResultFormatter.putInventoryUsageFields(contents, invMap);
             dataMap.put("raw_result", invMap);
@@ -182,7 +176,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
             }
             message = BukkitAPIResultFormatter.formatInventoryFromMap(label, true, invMap);
         } else {
-            // Spigot 路径：extractInventoryUsage 填 dataMap；formatInventoryUsage 格式化
+            // Spigot 路径：usage 字段直接填 dataMap
             dataMap.put("raw_result", contents);
             BukkitAPIResultFormatter.putInventoryUsageFields(contents, dataMap);
             message = BukkitAPIResultFormatter.formatInventoryUsage(contents, label);
@@ -199,7 +193,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
         String message;
         if (FoliaCompat.isFolia()) {
-            // Folia 路径：extractThreadSafeData(ItemStack[], "getStorageContents") 返回 {item_count, empty_slots, items}
+            // Folia 路径：提取 {item_count, empty_slots, items}
             Map<String, Object> invMap = new HashMap<>();
             BukkitAPIResultFormatter.putInventoryUsageFields(contents, invMap);
             BukkitAPIResultFormatter.putInventorySummaryFields(contents, invMap);
@@ -209,7 +203,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
             }
             message = BukkitAPIResultFormatter.formatInventoryFromMap(label, false, invMap);
         } else {
-            // Spigot 路径：extractInventoryUsage + extractInventorySummary 填 dataMap；formatInventorySummary 格式化
+            // Spigot 路径：usage + summary 字段直接填 dataMap
             dataMap.put("raw_result", contents);
             BukkitAPIResultFormatter.putInventoryUsageFields(contents, dataMap);
             BukkitAPIResultFormatter.putInventorySummaryFields(contents, dataMap);
@@ -230,7 +224,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
         String message;
         if (FoliaCompat.isFolia()) {
-            // Folia 路径：extractThreadSafeData(ItemStack[], "getArmorContents") 返回按槽位的 Map（含 empty 标记）
+            // Folia 路径：按槽位的 Map（含 empty 标记）
             Map<String, Object> armorMap = new HashMap<>();
             BukkitAPIResultFormatter.putArmorFieldsFolia(armor, armorMap);
             dataMap.put("raw_result", armorMap);
@@ -239,7 +233,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
             }
             message = BukkitAPIResultFormatter.formatArmorFromMap(armorMap);
         } else {
-            // Spigot 路径：extractDataFromResult(ItemStack[], get_player_armor) 按槽位填 dataMap；formatArmorContents 格式化
+            // Spigot 路径：按槽位填 dataMap
             dataMap.put("raw_result", armor);
             BukkitAPIResultFormatter.putArmorFields(armor, dataMap);
             message = BukkitAPIResultFormatter.formatArmorContents(armor);
@@ -264,7 +258,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
     /**
      * 打开的容器内容（method_chain: getOpenInventory→getTopInventory→getStorageContents，需主线程）
      *
-     * <p>额外注入 container_type/container_title（原 execute() 的 open_container 特殊分支）。</p>
+     * <p>额外注入 container_type/container_title。</p>
      */
     private SkillResult getOpenContainer(Player player) {
         ItemStack[] contents = FoliaCompat.callSync(KilacraftAI.getInstance(),
@@ -280,7 +274,7 @@ public class BukkitPlayerInventorySkill extends AbstractBukkitQuerySkill {
 
         SkillResult result = buildInventorySummaryResult(contents, containerLabel, ACTION_OPEN_CONTAINER);
 
-        // 额外注入容器元数据（原 execute() 的 get_player_open_container 特殊分支）
+        // 额外注入容器元数据
         try {
             Map<String, Object> data = result.getDataMap();
             if (data != null) {

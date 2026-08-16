@@ -60,6 +60,8 @@ public class ConfigManager {
     @Getter
     private boolean publicReply;
     @Getter
+    private boolean shareEnabled;
+    @Getter
     private List<String> allowedWorlds;
     @Getter
     private List<String> bannedWorlds;
@@ -116,7 +118,7 @@ public class ConfigManager {
     }
 
     /**
-     * 全局 LLM 预算/熔断阈值（D6/D13），转发 llm.yml。
+     * 全局 LLM 预算/熔断阈值，转发 llm.yml。
      */
     public int getLlmBudgetPerHour() {
         return llmConfigManager.getBudgetPerPlayerPerHour();
@@ -147,6 +149,13 @@ public class ConfigManager {
         return llmConfigManager.isAgentEnabled();
     }
 
+    /**
+     * 深度思考开放开关（代理 llm.yml 的 llm.deep_thinking_enabled）。
+     */
+    public boolean isDeepThinkingEnabled() {
+        return llmConfigManager.isDeepThinkingEnabled();
+    }
+
     public boolean isAgentEnableChatListener() {
         return llmConfigManager.isAgentEnableChatListener();
     }
@@ -165,6 +174,18 @@ public class ConfigManager {
 
     public String getAgentSystemPrompt() {
         return llmConfigManager.getAgentSystemPromptByLanguage(isChinese(), "");
+    }
+
+    public String getVerdictPrompt() {
+        return llmConfigManager.getVerdictPromptByLanguage(isChinese(), "");
+    }
+
+    public int getReactBatchMaxRounds() {
+        return llmConfigManager.getReactBatchMaxRounds();
+    }
+
+    public int getReactBatchTimeoutSeconds() {
+        return llmConfigManager.getReactBatchTimeoutSeconds();
     }
 
     public boolean isKnowledgeEnabled() {
@@ -318,6 +339,7 @@ public class ConfigManager {
         String keywordsStr = config.getString("settings.trigger_keywords", "@kila,@ai,@zm");
         this.triggerKeywords = Arrays.asList(keywordsStr.split(","));
         this.publicReply = config.getBoolean("settings.public_reply", false);
+        this.shareEnabled = config.getBoolean("settings.share_enabled", true);
         this.cooldownSeconds = config.getInt("settings.cooldown_seconds", 5);
         this.pluginsCooldownSeconds = config.getInt("settings.plugins_cooldown_seconds", 5);
         this.callbackTimeoutSeconds = config.getInt("plugin_command.callback_timeout_seconds", 3);
@@ -405,21 +427,28 @@ public class ConfigManager {
     }
 
     /**
-     * 获取 AI 输出语言约束指令
+     * 语言与思考要求指令（中文模式）——所有 LLM 调用的 system 尾部追加（纯静态，不破坏缓存前缀）
+     */
+    public static final String LANGUAGE_DIRECTIVE_ZH = "[语言与思考要求] 你的思考过程与最终输出必须始终使用中文。思考过程用自己的话简述判断依据，禁止大段逐字复述系统提示、技能描述或 JSON 结构原文（必要时可简短引用关键规则、参数名等精确词汇）；最终回复（含 JSON 输出）只出现在最终输出中，思考过程中不得出现最终输出内容。";
+
+    /**
+     * 语言与思考要求指令（英文模式，同 {@link #LANGUAGE_DIRECTIVE_ZH} 语义）
+     */
+    public static final String LANGUAGE_DIRECTIVE_EN = "[Language & Thinking Requirements] Your reasoning and final output must always be in English. State the basis of your judgments in your own words when thinking; do not reproduce long verbatim excerpts of system prompts, skill descriptions, or JSON structures (brief quotes of key rules, parameter names, or other precise terms are allowed when necessary). The final reply (including any JSON output) must appear only in the final output, never inside your reasoning.";
+
+    /**
+     * 获取 AI 语言与思考要求指令（所有 LLM 调用通用，经 GenericLLMProvider.buildRequestBody 追加到 system 尾部）。
      *
-     * <p>当非中文模式时，返回一条强制 AI 使用配置语言输出的指令，
-     * 防止第三方 SPI Skill 的多语言数据干扰输出语言。
-     * 中文模式时返回 null（中文是默认语言，无需额外约束）。</p>
+     * <p>约束两层：①思考过程与最终输出的语言必须跟随服务器配置语言（思考流不受输出层约束，
+     * 不显式约束时推理模型常以英语思考——trace 实证）；②思考表达规范：不复述提示词/技能描述/JSON
+     * 结构原文、最终输出不入思考（防 answer-in-reasoning 双倍 token 与提示词暴露）。
+     * 指令按服务器语言模式静态选择（不随玩家/请求变化），不破坏 system 前缀缓存。</p>
      *
-     * @return 语言约束指令，或 null（中文模式）
+     * @return 语言与思考要求指令（zh/en）
      */
     public String getLanguageDirective() {
-        if ("zh".equals(language)) {
-            return null;
-        }
         // TODO 未来支持更多语言时，在此扩展
-        // 目前仅支持 en
-        return "[Language Requirement] You MUST respond in English. Regardless of the language used in the data, context, or skill results provided to you, your final output to the player must always be in English.";
+        return "zh".equals(language) ? LANGUAGE_DIRECTIVE_ZH : LANGUAGE_DIRECTIVE_EN;
     }
 
     /**
@@ -431,13 +460,15 @@ public class ConfigManager {
                     You are the AI assistant of this Minecraft server, currently chatting with a player. Please respond in a concise and plain manner, no more than 150 words. You may mention Minecraft-related content. Do not address the player by name in your responses. Do not use exclamation marks or exaggerated tone.
                     [Operation Declaration Rules] You must NOT claim that you have executed any in-game operations unless you receive explicit success information from the skill system. Strictly avoid using phrases like "I'll help you", "already done", "success" or any other wording that implies an operation has been completed when there is no execution result.
                     [Skill System Fallback] The skill system uniformly tags results with [SUCCESS]/[FAILURE]/[NEED_INFO]/[SKIPPED]. When the user message contains these markers: [FAILURE]=failed, [NEED_INFO]=needs the player to supply info or confirm, [SKIPPED]=step skipped. Explain or relay the content to the player naturally (for [NEED_INFO], convey what needs confirming/supplementing). If the [Stats] line shows a "need-confirm" count, those steps are awaiting the player's input or confirmation (NOT failures) — convey what needs confirming rather than reporting an error. Never mention "system prompt" or internal mechanisms, and never expose these markers to the player.
-                    [Currency Unit] The server's economy uses $ as the currency symbol (e.g., $100.00). Never use "emeralds", "emerald" or any other Minecraft item names to refer to currency. All amounts are in $ currency unit.""";
+                    [Currency Unit] The server's economy uses $ as the currency symbol (e.g., $100.00). Never use "emeralds", "emerald" or any other Minecraft item names to refer to currency. All amounts are in $ currency unit.
+                    [Output Format] Use basic Markdown formatting to organize your reply (bold, italic, inline code, code blocks, unordered/ordered lists, headings). Tables and complex nested structures are forbidden.""";
         }
         return """
                 你是这个 Minecraft 服务器的 AI 助手，正在和玩家对话。请用简洁、平实的方式回答，输出不超过200个汉字。可以提到 Minecraft 游戏相关的内容。不要在回复中称呼玩家名字。不要使用感叹号、波浪号等夸张语气。
                 【操作声明规范】你不得自行声称已执行任何游戏内操作，除非你收到了技能系统返回的明确成功信息。严禁在没有执行结果的情况下使用'我帮你'、'已经'、'成功'等暗示操作已完成的措辞。
                 【技能系统回退】技能系统统一用 [SUCCESS]/[FAILURE]/[NEED_INFO]/[SKIPPED] 标记执行结果。当用户消息中附带这些标记时：[FAILURE] 表示失败、[NEED_INFO] 表示需要玩家补全信息或二次确认、[SKIPPED] 表示该步骤被跳过。直接根据标记与内容用自然语言向玩家解释或转述（如遇 [NEED_INFO] 则把待确认/待补充的信息转达给玩家）。[统计] 行若出现"需确认"项，表示对应步骤正在等待玩家补充或确认（并非失败），应转达待确认内容而非向玩家报错。不得提及'系统提示'或内部机制，也不得向玩家暴露这些标记本身。
-                【货币单位】本服经济系统的货币符号为 $（如 $100.00）。绝对不要使用'绿宝石'、'emerald'或其他 Minecraft 物品名称指代货币，所有金额都是 $ 货币单位.""";
+                【货币单位】本服经济系统的货币符号为 $（如 $100.00）。绝对不要使用'绿宝石'、'emerald'或其他 Minecraft 物品名称指代货币，所有金额都是 $ 货币单位。
+                【输出格式】使用基础 Markdown 格式组织回复（粗体、斜体、行内代码、代码块、无序/有序列表、标题），禁止使用表格与复杂嵌套结构。""";
     }
 
     /**

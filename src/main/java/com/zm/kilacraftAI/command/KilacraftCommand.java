@@ -30,7 +30,6 @@ public class KilacraftCommand implements CommandExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, String[] args) {
-        // 缓存配置管理器引用
         ConfigManager configManager = plugin.getConfigManager();
 
         if (args.length == 0) {
@@ -38,7 +37,6 @@ public class KilacraftCommand implements CommandExecutor {
             return true;
         }
 
-        // 子命令处理
         String subCommand = args[0].toLowerCase(Locale.ROOT);
         switch (subCommand) {
             case "reload" -> ReloadCommand.handle(plugin, sender, args);
@@ -59,6 +57,7 @@ public class KilacraftCommand implements CommandExecutor {
             case "doctor" -> DoctorCommand.handle(plugin, sender, args);
             case "cache" -> CacheCommand.handle(plugin, sender, args);
             case "about" -> AboutCommand.handle(plugin, sender, args);
+            case "share" -> ShareCommand.handle(plugin, sender, args);
             default -> NormalChatCommand.handle(plugin, sender, args);
         }
         return true;
