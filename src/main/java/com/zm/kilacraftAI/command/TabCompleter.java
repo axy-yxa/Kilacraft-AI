@@ -47,6 +47,9 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
 
             completions.add("suggestion");
 
+            // 官方公告（list 全体可用，refresh 仅管理员）
+            completions.add("announcement");
+
             if (PluginPermissionEnum.TASKS.hasPermission(sender)) {
                 completions.add("tasks");
             }
@@ -128,6 +131,15 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
                 completions.add("test");
             }
 
+            return getCompletions(args[1], completions);
+        }
+
+        if (args.length == 2 && "announcement".equals(args[0])) {
+            List<String> completions = new ArrayList<>();
+            completions.add("list");
+            if (PluginPermissionEnum.ADMIN_ANNOUNCEMENT.hasPermission(sender)) {
+                completions.add("refresh");
+            }
             return getCompletions(args[1], completions);
         }
 

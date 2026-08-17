@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.model.greeting;
 
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import com.zm.kilacraftAI.model.profile.PlayerProfile;
+import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
 import com.zm.kilacraftAI.service.greeting.GreetingPromptBuilder;
 import com.zm.kilacraftAI.service.greeting.LoginGreetingHandler;
 import lombok.Builder;
@@ -94,4 +95,9 @@ public class GreetingContext {
      * 离线期间检测到的新版本提醒事件（仅对有 kilacraft.admin.info 权限的管理员填充）
      */
     private final List<ServerEvent> updateReminders;
+
+    /**
+     * 官方公告（本次登录取件的一条；null=无公告、玩家侧转达关闭或功能未启用）
+     */
+    private final AnnouncementMessage announcement;
 }

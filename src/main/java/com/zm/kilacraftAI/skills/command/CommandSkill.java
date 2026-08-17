@@ -9,6 +9,7 @@ import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.command.CommandDocument;
 import com.zm.kilacraftAI.service.command.CommandDocumentParser;
+import com.zm.kilacraftAI.service.command.CommandDocumentSync;
 import com.zm.kilacraftAI.service.command.CommandEntry;
 import com.zm.kilacraftAI.skills.framework.*;
 import org.bukkit.entity.Player;
@@ -270,11 +271,12 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
     }
 
     /**
-     * 热重载命令文档（/kila reload 级联调用）。
+     * 热重载命令文档（/kila reload 级联调用）：先释放缺失文件并同步内置段（自定义段保留），再重新解析。
      */
     public void reloadCommandDocument() {
         Path docPath = resolveCommandDocPath();
         ConfigResourceUtil.saveDefaultResource(KilacraftAI.getInstance(), "commands/" + docPath.getFileName());
+        CommandDocumentSync.sync(docPath, CommandDocumentSync.loadTemplate(KilacraftAI.getInstance().getResource("commands/" + docPath.getFileName())));
         this.commandDocument = CommandDocumentParser.parse(docPath);
         PluginLoggerUtil.info(LOG_PREFIX, "命令文档已重载");
     }

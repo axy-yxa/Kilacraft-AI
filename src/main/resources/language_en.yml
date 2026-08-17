@@ -28,6 +28,8 @@ help:
 
   suggestion: " §b/kila suggestion §7<on|off|status> §8- §fManage conversation suggestions"
 
+  announcement: " §b/kila announcement §7[list|refresh] §8- §fView official announcements / manual refresh"
+
   profile: " §b/kila profile start §7[seconds] §8- §fStart performance profiling (30~120s)"
   profile-subcommands: " §b/kila profile stop | status §8- §fAbort profiling / View status"
   notify: " §b/kila notify test §8- §fTest external notification channels"
@@ -169,6 +171,18 @@ commands:
   notify-send-success: "Sent"
   # var: {msg}=failure reason
   notify-send-failed: "§cSend failed: {msg}"
+
+  # ==================== /kila announcement Official announcements ====================
+  announcement-disabled: "§7The official announcement feature is not enabled."
+  announcement-no-permission: "§cYou don't have permission to refresh official announcements."
+  announcement-usage: "§7Usage: /kila announcement §7[list|refresh]"
+  announcement-list-empty: "§7No active official announcements right now."
+  announcement-list-header: "§6═══════ §eKilacraft-AI Official Announcements §6═══════"
+  # var: {text}=announcement text
+  announcement-list-item: "§f{text}"
+  # var: {count}=number of active announcements
+  announcement-refresh-done: "§aOfficial announcements refreshed ({count} active)."
+  announcement-refresh-failed: "§cRefresh failed or already in progress, please try again later."
 
   # ==================== /kila profile Manual performance profiling ====================
   profile-no-permission: "§cYou do not have permission to use the profiling feature."

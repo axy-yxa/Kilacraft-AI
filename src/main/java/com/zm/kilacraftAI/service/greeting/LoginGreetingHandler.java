@@ -13,6 +13,8 @@ import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import com.zm.kilacraftAI.model.greeting.GreetingContext;
 import com.zm.kilacraftAI.model.profile.PlayerProfile;
+import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
+import com.zm.kilacraftAI.service.announcement.AnnouncementService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.OfflineEventAggregator;
 import com.zm.kilacraftAI.service.profile.ProfileManager;
@@ -120,7 +122,15 @@ public class LoginGreetingHandler implements Listener {
                     List<ServerEvent> healthAlerts = isAdminHealth && data.healthAlerts() != null ? data.healthAlerts() : Collections.emptyList();
                     List<ServerEvent> updateReminders = isAdminInfo && data.updateReminders() != null ? data.updateReminders() : Collections.emptyList();
 
-                    GreetingContext context = GreetingContext.builder().player(player).profile(profile).firstLogin(false).offlineDurationMs(offlineDuration).offlineEvents(data.ownEvents()).friendEvents(data.friendEvents()).highlights(data.highlights()).onlineFriends(data.onlineFriends()).serverInfo(serverInfo).offlineFriends(data.offlineFriends()).globalEventCount(data.globalEventCount()).friendLoginCounts(data.friendLoginCounts()).healthAlerts(healthAlerts).updateReminders(updateReminders).build();
+                    // 官方公告：懒加载触发（TTL 门内零网络成本）+ 取件注入（注入即标记已读、每登录最多 1 条）
+                    AnnouncementService announcementService = plugin.getAnnouncementService();
+                    AnnouncementMessage announcement = null;
+                    if (announcementService != null) {
+                        announcementService.maybeRefreshAsync();
+                        announcement = announcementService.pollForGreeting(playerUuid, isAdminInfo).orElse(null);
+                    }
+
+                    GreetingContext context = GreetingContext.builder().player(player).profile(profile).firstLogin(false).offlineDurationMs(offlineDuration).offlineEvents(data.ownEvents()).friendEvents(data.friendEvents()).highlights(data.highlights()).onlineFriends(data.onlineFriends()).serverInfo(serverInfo).offlineFriends(data.offlineFriends()).globalEventCount(data.globalEventCount()).friendLoginCounts(data.friendLoginCounts()).healthAlerts(healthAlerts).updateReminders(updateReminders).announcement(announcement).build();
 
                     generateAndSend(context, playerName, playerUuid);
                 });
@@ -169,23 +179,21 @@ public class LoginGreetingHandler implements Listener {
             plugin.getResponsePipeline().startStream(player, channel, true);
         }
 
-        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(userMessage, player, emptyHistory, handler, systemPrompt, false, true, false, CacheCallTypeEnum.GREETING)
-                .orTimeout(180, TimeUnit.SECONDS)
-                .thenAccept(greeting -> {
-                    // 错误响应（§c 开头）已由 handleError 提示玩家，不持久化到 DB、不写入对话历史，避免污染
-                    if (greeting != null && !LLMResponseUtil.isErrorResponse(greeting) && player.isOnline()) {
-                        // 问候仅写 DB（source=greeting，DB 加载历史时不回读），不注入内存对话历史：
-                        // 问候是孤立 assistant（无配对 user），写入会破坏历史成对结构、并在裁剪时拆散成对消息。
-                        ConversationPersistenceService persistence = plugin.getPersistenceService();
-                        if (persistence != null) {
-                            persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue());
-                        }
-                        updateGreetingTime(playerUuid);
-                    }
-                }).exceptionally(throwable -> {
-                    PluginLoggerUtil.warn("问候系统", "生成问候语失败: {}", throwable.getMessage());
-                    return null;
-                });
+        plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(userMessage, player, emptyHistory, handler, systemPrompt, false, true, false, CacheCallTypeEnum.GREETING).orTimeout(180, TimeUnit.SECONDS).thenAccept(greeting -> {
+            // 错误响应（§c 开头）已由 handleError 提示玩家，不持久化到 DB、不写入对话历史，避免污染
+            if (greeting != null && !LLMResponseUtil.isErrorResponse(greeting) && player.isOnline()) {
+                // 问候仅写 DB（source=greeting，DB 加载历史时不回读），不注入内存对话历史：
+                // 问候是孤立 assistant（无配对 user），写入会破坏历史成对结构、并在裁剪时拆散成对消息。
+                ConversationPersistenceService persistence = plugin.getPersistenceService();
+                if (persistence != null) {
+                    persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue());
+                }
+                updateGreetingTime(playerUuid);
+            }
+        }).exceptionally(throwable -> {
+            PluginLoggerUtil.warn("问候系统", "生成问候语失败: {}", throwable.getMessage());
+            return null;
+        });
     }
 
     private void updateGreetingTime(UUID playerUuid) {

@@ -118,7 +118,7 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 | 包 | 职责 |
 |----|------|
 | `(root)` | `KilacraftAI` 主类（生命周期、单例、技能注册、Spark/Admin 初始化） |
-| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/clear/chat/knowledge/plugins/personalities/suggestion/tasks/profile/notify/usage/history/memory/skills/run/doctor/cache/about/share）+ TabCompleter |
+| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/clear/chat/knowledge/plugins/personalities/suggestion/tasks/profile/notify/announcement/usage/history/memory/skills/run/doctor/cache/about/share）+ TabCompleter |
 | `common/enums` | 枚举（权限 `PluginPermissionEnum`、输出载体/场景（含 `OutputScenarioEnum`）、对话来源（含 `ConversationSourceEnum`）等） |
 | `common/util` | 工具类：`PluginLoggerUtil`（自带 i18n）、`LLMResponseUtil`（§c 协议）、`FoliaCompat` 委托等 |
 | `compat/folia` | `FoliaCompat` + `FoliaReflection`：Spigot/Folia 调度抽象、IO 线程池、命令派发 |
@@ -216,9 +216,19 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 - 只写两类：(1) 非显而易见的算法/并发/安全设计理由；(2) 简短的不变量/行为说明。精简中文、维护者视角。
 - **禁止类体级分隔注释**：方法与方法之间（含字段组之间）**不得**写 `// ===== text =====` / `// ==================== text ====================` / `// ---- text ----` 这类分隔横幅注释——它们用空行 + Javadoc 即可分隔，横幅纯属噪声。同类风格（无论等号、连字符、星号长度）一律不得出现在方法外。**唯一例外**：方法体内部分段可用此风格注释（如把一个长方法的若干步骤切开），但应尽量精简、能少则少。
 
-### 6.3 命令前缀
+### 6.3 命令前缀与新增子命令同步清单
 
 所有命令示例与文档统一 `/kila`（子命令如 `/kila reload`、`/kila skills`）；`/kilacraft` `/ai` `/zm` 仅作别名列出（`/ai` 有冲突风险，不作示例）。`/kila plugins` **仅控制台可用**（玩家执行会被拒绝）。
+
+**新增 `/kila` 子命令必须逐项同步（缺一即功能缺口）**：
+
+1. `KilacraftCommand` 分发 case + `command/impl/` 处理器
+2. `TabCompleter` 一级补全（带权限门控；有子动作/参数再加二级补全分支）
+3. `plugin.yml` 权限节点注册（管理类节点须加入 `kilacraft.admin.*` 的 children）+ `PluginPermissionEnum` 枚举——权限语义独立成节点，不复用其他命令的（操作权限与信息可见性是两种语义）
+4. `commands/commands.md` + `commands_en.md` 命令知识库条目——**权限字段只能是精确权限节点或整行省略**（省略=全体可见），不支持自然语言：`CommandSkill` 按 `player.hasPermission(权限字段)` 精确匹配过滤 AI 可见命令，写「无（xxx 需 yyy）」之类会把命令从普通玩家的 AI 可见列表里整个过滤掉；子动作权限不同必须拆独立条目
+5. `language.yml` + `language_en.yml`：`help:` 段帮助行 + `commands:` 段交互文案，`LanguageManager` 同步字段与 getter
+6. Mod 面板命令列表 `ModChannelHandler.sendCommandList`（硬编码注册表，新命令须手动加入；`chat`/`plugins`/`share` 有意不进——面板输入模式冲突/仅控制台/有专用分享 UI）
+7. 玩家可见功能同步服主指南（中英）；更新日志在发版时统一处理
 
 ### 6.4 玩家数据隔离（SkillSecurityFilter）
 

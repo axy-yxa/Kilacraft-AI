@@ -113,6 +113,23 @@ example: kila notify test
 permission: kilacraft.admin.health
 keywords: test notification, notification test
 
+## kila announcement
+description: View Kilacraft-AI plugin official announcements (available to everyone)
+example: kila announcement
+keywords: announcement, official announcement, view announcements
+
+## kila share
+description: Generate the last N rounds of AI conversation as a written book in your inventory, which can be given to others (rounds defaults to 1, range 1~50; requires the owner to enable sharing)
+example: kila share 5
+permission: kilacraft.share
+keywords: share conversation, conversation book, generate book, share chat history
+
+## kila announcement refresh
+description: Manually refresh the official announcement cache by re-fetching remote announcements (admin permission required)
+example: kila announcement refresh
+permission: kilacraft.admin.announcement
+keywords: refresh announcements, announcement refresh
+
 ## kila profile start
 description: Start manual performance sampling (admin permission required)
 example: kila profile start

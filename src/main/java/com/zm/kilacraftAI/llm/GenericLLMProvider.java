@@ -593,6 +593,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         // 若不关闭，思考过程会耗尽配额导致实际输出为空
         // 门控逻辑见 isThinkingEnabled——所有 LLM 调用阶段统一受控（配置开启即同步开启）
         boolean thinkingEnabled = isThinkingEnabled(player, cacheCallTypeEnum);
+        PluginLoggerUtil.debug("LLM请求", "深度思考门控：{}（场景 {}）", thinkingEnabled, cacheCallTypeEnum);
         disableThinkingIfNeeded(requestBody, thinkingEnabled);
 
         JsonArray messages = new JsonArray();
@@ -690,7 +691,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             sb.append(meta).append("\n\n");
         }
 
-        sb.append(I18nService.tr("【当前时间】")).append(I18nService.getCurrentTimeString());
+        sb.append(I18nService.tr("【当前时间（系统自动注入）】")).append(I18nService.getCurrentTimeString());
         return sb.toString();
     }
 

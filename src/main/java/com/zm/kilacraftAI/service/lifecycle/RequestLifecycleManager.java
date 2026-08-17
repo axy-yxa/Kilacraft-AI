@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.service.lifecycle;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.llm.GenericLLMProvider;
 import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
@@ -48,6 +49,7 @@ public final class RequestLifecycleManager {
         if (playerId == null) return OptionalLong.of(Long.MAX_VALUE);
         PlayerState s = states.computeIfAbsent(playerId, k -> new PlayerState());
         if (!s.inFlight.compareAndSet(false, true)) {
+            PluginLoggerUtil.debug("生命周期", "互斥拒绝：玩家 {} 已有在途请求", playerId);
             return OptionalLong.empty();
         }
         return OptionalLong.of(s.generation.incrementAndGet());
@@ -85,6 +87,7 @@ public final class RequestLifecycleManager {
             s.cancelledGen.set(gen);
             s.inFlight.set(false);
         }
+        PluginLoggerUtil.debug("生命周期", "取消在途请求：原因 {}，世代 {}", cause.name(), gen);
         // 中断在途 LLM HTTP 调用（静默：取消后不向玩家报错）。plugin 为 null（未装配）时跳过。
         var plugin = KilacraftAI.getInstance();
         if (plugin != null && plugin.getLlmManager() != null) {

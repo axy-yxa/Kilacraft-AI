@@ -193,6 +193,10 @@ public enum PluginPermissionEnum {
      */
     ADMIN_CACHE("kilacraft.admin.cache"),
     /**
+     * 官方公告手动刷新（触发远端拉取的操作权限）；ADMIN 受众公告的可见性仍归 admin.info
+     */
+    ADMIN_ANNOUNCEMENT("kilacraft.admin.announcement"),
+    /**
      * 对话分享（生成成书分享对话）
      */
     SHARE("kilacraft.share");

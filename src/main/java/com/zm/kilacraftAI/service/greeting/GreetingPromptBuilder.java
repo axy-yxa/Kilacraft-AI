@@ -6,6 +6,7 @@ import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import com.zm.kilacraftAI.model.greeting.FriendStatus;
 import com.zm.kilacraftAI.model.greeting.GreetingContext;
+import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -51,7 +52,7 @@ public class GreetingPromptBuilder {
             
             【事实边界——最重要】
             - 只有带【】标题的段落才是既成事实，可以陈述、转述、自然提起。
-            - 【玩家画像】段就是画像本身，不属于上述【】事实段落：其中的已知事实是长期稳定的历史记录（如与某玩家的关系），不是当前既成事实，不得陈述、转述或自然提起。
+            - 【玩家画像（系统自动注入）】段就是画像本身，不属于上述【】事实段落：其中的已知事实是长期稳定的历史记录（如与某玩家的关系），不是当前既成事实，不得陈述、转述或自然提起。
             - 画像（游戏风格、兴趣偏好、性格等）只是参考，帮你把握语气和话题方向：可以据此生成开放性的闲聊或问句（如玩家对红石感兴趣，可顺口问"最近还在搞红石吗"），但不得把画像里的倾向说成已发生的事——不能说"你建过红石机""你炼过药"，更不能编造具体细节。
             - 用户消息中未出现的【】段落，意味着该类信息不存在（不是遗漏）。绝不得凭空编造事件、成就、收获，更不得伪造任何人的言论（如"XX 说……""XX 夸你……"）。
             - 玩家实时状态（位置、主手物品、时间、天气等）可作为开场寒暄的一句由头，但不得据此推断、猜测或暗示玩家正在做什么、准备做什么或过去做过什么。玩家的当前位置必须以实时状态为准；画像里的空间记忆、常去区域等是历史习惯，不得用来描述玩家当前所在。
@@ -70,7 +71,7 @@ public class GreetingPromptBuilder {
             - 不要用"一切如故""最近挺安静"等暗示有事发生、实则无内容的措辞填充。
             
             【高优先级信息与字数】
-            - 若用户消息包含「Kilacraft-AI 插件新版本可用」或「服务器异常告警」段落，问候不受字数限制，必须完整转达这些段落的所有信息后再收尾（具体格式见各段落内的指引）。
+            - 若用户消息包含「Kilacraft-AI 插件新版本可用」「服务器异常告警」或「官方公告」段落，问候不受字数限制，必须完整转达这些段落的所有信息后再收尾（具体格式见各段落内的指引）。
             - 否则控制在 200 汉字以内。
             """;
 
@@ -91,7 +92,7 @@ public class GreetingPromptBuilder {
             
             【Fact Boundary — Most Important】
             - Only the bracketed fact sections in the user message are established facts you may state, convey, or naturally bring up.
-            - The [Player Profile] section is the profile itself and is NOT one of the bracketed fact sections: its known facts are long-term historical records (such as relationships with other players), not current established facts — never state, convey, or naturally bring them up.
+            - The [Player Profile (auto-injected by the system)] section is the profile itself and is NOT one of the bracketed fact sections: its known facts are long-term historical records (such as relationships with other players), not current established facts — never state, convey, or naturally bring them up.
             - The profile (playstyle, interests, personality, etc.) is reference only — use it to gauge tone and topic direction. You may turn it into open-ended small talk or questions (e.g. if the player likes redstone, you can ask "still tinkering with redstone lately?"), but never present profile tendencies as things that actually happened — don't say "you built a redstone machine" or "you brewed potions," and never fabricate specific details.
             - A bracketed fact section absent from the user message means that information does not exist (it is not missing/omitted). Never fabricate events, achievements, or gains, and never put words in anyone's mouth (e.g. "XX said…", "XX praised you…").
             - Real-time status (location, held item, time, weather, etc.) may serve as a one-line opener for small talk, but must not be used to infer, guess, or imply what the player is doing, planning to do, or has done. The player's current location must be taken from real-time status; spatial memory or frequently-visited areas in the profile are historical habits and must not be used to describe where the player currently is.
@@ -110,7 +111,7 @@ public class GreetingPromptBuilder {
             - Do not pad with vague phrasings that imply something happened but contain no real content, such as "nothing special" or "all quiet lately".
             
             【High-Priority Info and Length】
-            - If the user message contains a "Kilacraft-AI plugin new version available" or "server anomaly alert" section, the greeting is exempt from the word limit — you must fully convey all info from these sections before wrapping up (follow the format guidance within each section).
+            - If the user message contains a "Kilacraft-AI plugin new version available", "server anomaly alert", or "official announcement" section, the greeting is exempt from the word limit — you must fully convey all info from these sections before wrapping up (follow the format guidance within each section).
             - Otherwise keep it under 120 words.
             """;
 
@@ -184,6 +185,11 @@ public class GreetingPromptBuilder {
         String updateReminderSection = buildUpdateReminderSection(context.getUpdateReminders(), playerName);
         if (!updateReminderSection.isEmpty()) {
             sb.append(updateReminderSection).append("\n\n");
+        }
+
+        String announcementSection = buildAnnouncementSection(context.getAnnouncement());
+        if (!announcementSection.isEmpty()) {
+            sb.append(announcementSection).append("\n\n");
         }
 
         String healthAlertsSection = buildHealthAlertsSection(context.getHealthAlerts(), playerName);
@@ -476,6 +482,31 @@ public class GreetingPromptBuilder {
         } catch (Exception e) {
             return I18nService.tr("版本信息解析失败");
         }
+    }
+
+    /**
+     * 构建官方公告文本段落（本次登录取件的一条，每登录最多 1 条）
+     *
+     * <p>注入即标记已读（乐观，问候失败不回滚——公告非重要内容，命令与 Mod 面板
+     * 仍是出口）。链接单独占行的约束与版本提醒一致，防游戏聊天渲染把链接吞并。</p>
+     *
+     * @param announcement 公告条目
+     * @return 公告段落文本，null 时返回空字符串
+     */
+    public String buildAnnouncementSection(AnnouncementMessage announcement) {
+        if (announcement == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(I18nService.tr("【官方公告】\n"));
+        sb.append(announcement.text()).append("\n");
+        if (announcement.url() != null && !announcement.url().isEmpty()) {
+            sb.append(announcement.url()).append("\n");
+        }
+        sb.append("\n").append(I18nService.tr("以上是 Kilacraft-AI 插件的官方公告，不是服务器或其他插件的内容。"));
+        sb.append(I18nService.tr("你必须在问候中完整转达公告内容，不得改写、省略或补充；转达前先说一句引导（如「有一条 Kilacraft-AI 插件的官方公告：」）。"));
+        sb.append(I18nService.tr("若公告带链接，链接必须单独占一行，且这一行不能有其他字符；链接之后若还有内容，必须空一行隔开，避免游戏聊天把链接吞并。"));
+        return sb.toString();
     }
 
     /**

@@ -559,7 +559,7 @@ public class SkillIntentRecognizer {
      * 同上，时间字符串由调用方注入。
      */
     public static String buildUserPromptWithDate(String userInput, String extraContext, String currentTime) {
-        return I18nService.tr("【当前时间】") + currentTime + "\n\n" + buildUserPrompt(userInput, extraContext);
+        return I18nService.tr("【当前时间（系统自动注入）】") + currentTime + "\n\n" + buildUserPrompt(userInput, extraContext);
     }
 
     /**

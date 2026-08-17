@@ -151,6 +151,11 @@ public final class ModProtocol {
      * 玩家选项同步（开关变化即时上报，不等到下次发消息）
      */
     public static final String TYPE_OPTION_UPDATE = "OPTION_UPDATE";
+    /**
+     * 官方公告同步（S→C）：面板打开时推送当前可见公告全量列表（payload.announcements 数组，
+     * 元素 {id,audience,text,url?}），幂等无状态、客户端零状态不回执
+     */
+    public static final String TYPE_ANNOUNCEMENT_SYNC = "ANNOUNCEMENT_SYNC";
 
     /**
      * 分片包类型（大 payload 拆分用）

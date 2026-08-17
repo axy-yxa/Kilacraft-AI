@@ -22,6 +22,8 @@ import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.model.profile.SocialGraph;
 import com.zm.kilacraftAI.scheduler.ManagedTask;
 import com.zm.kilacraftAI.scheduler.TaskScheduler;
+import com.zm.kilacraftAI.service.announcement.AnnouncementService;
+import com.zm.kilacraftAI.service.command.CommandDocumentSync;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.EventCollector;
 import com.zm.kilacraftAI.service.event.MarketEventCollector;
@@ -81,6 +83,8 @@ import lombok.Getter;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -184,6 +188,12 @@ public final class KilacraftAI extends JavaPlugin {
      */
     @Getter
     private PlayerOptionManager playerOptionManager;
+
+    /**
+     * 官方公告服务（双仓库静态 announcement.json 拉取/缓存/已读记录）
+     */
+    @Getter
+    private AnnouncementService announcementService;
 
     /**
      * 流式输出管理器（管理流式状态和占位符窗口期）
@@ -299,6 +309,7 @@ public final class KilacraftAI extends JavaPlugin {
         initializePlayerWatchSystem();
         initializeWatchSystem();
         initializeSuggestionSystem();
+        initializeAnnouncementSystem();
 
         // 设置 MetricsCollector 的 SkillManager 引用（用于动态获取 Skill 列表）
         MetricsCollector.getInstance().setSkillManager(skillManager);
@@ -801,10 +812,12 @@ public final class KilacraftAI extends JavaPlugin {
         utilityConfigManager.loadConfig();
 
         // Skills 系统（依赖 skillConfigManager）
-        // 先释放当前语言的命令文档（CommandSkill 构造器解析命令文档，须先于注册）
+        // 先释放当前语言的命令文档并同步内置段（CommandSkill 构造器解析命令文档，须先于注册）
         String cmdLang = i18nService.getLanguage();
         String cmdDocFile = "zh".equals(cmdLang) ? "commands/commands.md" : "commands/commands_" + cmdLang + ".md";
         ConfigResourceUtil.saveDefaultResource(this, cmdDocFile);
+        Path cmdDocPath = Paths.get(getDataFolder().toString(), "commands", cmdDocFile.substring("commands/".length()));
+        CommandDocumentSync.sync(cmdDocPath, CommandDocumentSync.loadTemplate(getResource(cmdDocFile)));
         skillManager = new SkillManager();
         registerDefaultSkills();
 
@@ -1029,6 +1042,23 @@ public final class KilacraftAI extends JavaPlugin {
             PluginLoggerUtil.info("对话推荐", I18nService.tr("对话推荐系统已初始化"));
         } catch (Exception e) {
             PluginLoggerUtil.error("对话推荐", I18nService.tr("对话推荐初始化失败，降级跳过: {}", e.getMessage()), e);
+        }
+    }
+
+    /**
+     * 初始化官方公告系统：服务常驻构造（enabled 由各出口运行时自查，/kila reload 切换免重启），
+     * 启动后延迟 30s 异步拉取一次并输出控制台横幅（不阻塞 onEnable）。
+     */
+    private void initializeAnnouncementSystem() {
+        try {
+            this.announcementService = new AnnouncementService(this);
+            FoliaCompat.runTaskLater(this, () -> announcementService.maybeRefreshAsync().thenAccept(ok -> {
+                if (Boolean.TRUE.equals(ok)) {
+                    announcementService.printConsoleBanner();
+                }
+            }), 600L);
+        } catch (Exception e) {
+            PluginLoggerUtil.warn("公告", I18nService.tr("官方公告系统初始化失败: {}"), e.getMessage());
         }
     }
 

@@ -296,7 +296,7 @@ public class ProfileManager {
         if (data == null || data.isEmpty()) return "";
 
         StringBuilder sb = new StringBuilder();
-        String header = I18nService.tr("【玩家画像】\n（注：描述中若包含具体英文词，请结合上下文语义判断是否为玩家名称）");
+        String header = I18nService.tr("【玩家画像（系统自动注入）】\n（注：描述中若包含具体英文词，请结合上下文语义判断是否为玩家名称）");
         sb.append(header);
 
         appendIfPresent(sb, I18nService.tr("游戏风格"), data.get("playstyle"));

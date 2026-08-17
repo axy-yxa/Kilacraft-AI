@@ -62,6 +62,15 @@ plugins/Kilacraft-AI/
 
 > On first startup the plugin auto-generates `commands/commands.md` with Kilacraft-AI's own built-in commands already filled in, plus format notes and commented examples. Just append your server's commands at the end of the file.
 
+### Built-in Section Auto-Sync
+
+The file is divided by a single separator line, `# ============ Add your commands below ============`:
+
+- **Above the separator is the built-in section** — authoritatively managed by the plugin. On startup and `/kila reload`, it is automatically aligned with the built-in command entries of the current jar (new commands added, deprecated commands removed, description fixes applied); your custom content is never touched.
+- **Below the separator is your custom section** — preserved verbatim during sync. To override how a built-in command is recognized (e.g. tweak its keywords), copy that entry below the separator and rewrite it; duplicate entries resolve in favor of yours.
+- Before each overwriting sync, the plugin backs up the entire previous file as `commands.md.bak` in the same folder (single rolling copy). It exists purely for manual recovery and is never read by the plugin; if you doubt a sync result, rename it back at any time.
+- If your file lacks the separator (e.g. from a very old version), the plugin backs it up and rebuilds the standard structure, appending all original content at the end — nothing is lost.
+
 Each command is declared with a `##` heading (**no leading `/`**), followed by four fields:
 
 ```

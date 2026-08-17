@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.service.lifecycle;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
@@ -185,6 +186,7 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
             s.stages.add(stage);
         }
         if (s == null || s.stages.isEmpty()) return null;
+        PluginLoggerUtil.debug("执行轨迹", "执行轨迹序列化：{} 个阶段", s.stages.size());
         JsonObject trace = new JsonObject();
         JsonArray arr = new JsonArray(s.stages.size());
         for (JsonObject stage : s.stages) arr.add(stage);
@@ -210,6 +212,7 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
             }
         }
         if (!skills.isEmpty()) {
+            PluginLoggerUtil.debug("执行轨迹", "中断摘要生成：{} 个技能段", skills.size());
             StringBuilder sb = new StringBuilder(I18nService.tr("[任务中断，执行进度]"));
             for (JsonObject skill : skills) {
                 sb.append("\n- ").append(skill.get("stepId").getAsString())

@@ -76,6 +76,8 @@ public class VerdictService {
         UUID playerId = player != null ? player.getUniqueId() : null;
         String playerName = player != null ? player.getName() : "verdict";
         String userContent = buildVerdictUserContent(summary, round, maxRounds);
+        PluginLoggerUtil.debug("裁决", "第 {}/{} 轮裁决调用开始", round, maxRounds);
+        PluginLoggerUtil.debug("裁决", "裁决输入:\n{}", userContent);
 
         CompletableFuture<String> responseFuture = new CompletableFuture<>();
         AIResponseHandler handler = new AIResponseHandler() {
@@ -154,7 +156,7 @@ public class VerdictService {
         StringBuilder sb = new StringBuilder();
         // 当前时间：时间敏感结果（"昨天""本月"等）的语义判定需要时间锚点；
         // 放 user 层不触碰 system 前缀缓存。画像/实时状态仍按 buildDynamicContext 短路隔离。
-        sb.append(I18nService.tr("【当前时间】")).append(I18nService.getCurrentTimeString()).append("\n\n");
+        sb.append(I18nService.tr("【当前时间（系统自动注入）】")).append(I18nService.getCurrentTimeString()).append("\n\n");
         sb.append(I18nService.tr("[玩家原始问题]")).append("\n");
         sb.append(summary.getUserMessage()).append("\n\n");
         sb.append(I18nService.tr("[本轮结果]")).append("\n");

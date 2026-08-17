@@ -43,6 +43,8 @@ public class LanguageManager {
     @Getter
     private String helpSuggestion;
     @Getter
+    private String helpAnnouncement;
+    @Getter
     private String helpProfile;
     @Getter
     private String helpProfileSubcommands;
@@ -130,6 +132,22 @@ public class LanguageManager {
     private String commandNotifySendSuccess;
     @Getter
     private String commandNotifySendFailed;
+    @Getter
+    private String commandAnnouncementDisabled;
+    @Getter
+    private String commandAnnouncementNoPermission;
+    @Getter
+    private String commandAnnouncementUsage;
+    @Getter
+    private String commandAnnouncementListEmpty;
+    @Getter
+    private String commandAnnouncementListHeader;
+    @Getter
+    private String commandAnnouncementListItem;
+    @Getter
+    private String commandAnnouncementRefreshDone;
+    @Getter
+    private String commandAnnouncementRefreshFailed;
     @Getter
     private String commandProfileNoPermission;
     @Getter
@@ -574,6 +592,7 @@ public class LanguageManager {
         this.helpProfile = config.getString("help.profile", " §b/kila profile start §7[秒数] §8- §f启动性能采样 (30~120s)");
         this.helpProfileSubcommands = config.getString("help.profile-subcommands", " §b/kila profile stop | status §8- §f中断采样 / 查看状态");
         this.helpNotify = config.getString("help.notify", " §b/kila notify test §8- §f测试外部通知渠道");
+        this.helpAnnouncement = config.getString("help.announcement", " §b/kila announcement list §8- §f查看官方公告");
         this.helpUsage = config.getString("help.usage", " §b/kila usage §7[玩家|all] [时间] §8- §f查看 AI 用量");
         this.helpHistory = config.getString("help.history", " §b/kila history §7[玩家] [页码] [-f] §8- §f查看对话历史（-f 显示完整内容）");
         this.helpMemory = config.getString("help.memory", " §b/kila memory §7[玩家] §8- §f查看玩家画像");
@@ -645,6 +664,14 @@ public class LanguageManager {
         this.commandNotifyResultTitle = config.getString("commands.notify-result-title", "§f通知渠道测试结果：");
         this.commandNotifySendSuccess = config.getString("commands.notify-send-success", "发送成功");
         this.commandNotifySendFailed = config.getString("commands.notify-send-failed", "§c发送失败: {msg}");
+        this.commandAnnouncementDisabled = config.getString("commands.announcement-disabled", "§7官方公告功能未启用。");
+        this.commandAnnouncementNoPermission = config.getString("commands.announcement-no-permission", "§c你没有权限刷新官方公告。");
+        this.commandAnnouncementUsage = config.getString("commands.announcement-usage", "§7用法：/kila announcement §7[list|refresh]");
+        this.commandAnnouncementListEmpty = config.getString("commands.announcement-list-empty", "§7当前没有生效中的官方公告。");
+        this.commandAnnouncementListHeader = config.getString("commands.announcement-list-header", "§6═══════ §eKilacraft-AI 官方公告 §6═══════");
+        this.commandAnnouncementListItem = config.getString("commands.announcement-list-item", "§f{text}");
+        this.commandAnnouncementRefreshDone = config.getString("commands.announcement-refresh-done", "§a官方公告已刷新（当前 {count} 条生效）。");
+        this.commandAnnouncementRefreshFailed = config.getString("commands.announcement-refresh-failed", "§c刷新失败或正在刷新中，请稍后再试。");
         this.commandProfileNoPermission = config.getString("commands.profile-no-permission", "§c你没有权限使用性能采样功能。");
         this.commandProfileNoModel = config.getString("commands.profile-no-model", "§c服务器健康监控不可用：admin.yml 和 llm.yml 均未配置可用模型。请至少在 llm.yml 中填写有效的 llm.api_key。");
         this.commandProfileGuardianDisabled = config.getString("commands.profile-guardian-disabled", "§c服务器健康监控不可用：守护线程已禁用（admin.yml 中 health_guardian.enabled 为 false）。");

@@ -164,6 +164,7 @@ public class AIRequestHandler {
             // 正常完成路径 saveToHistory 已消费收集器（hasContent=false），不会重复写。
             RequestTraceCollector collector = RequestTraceCollector.getInstance();
             if (collector.hasContent(pid)) {
+                PluginLoggerUtil.debug("AI请求", "请求中断，写入执行进度摘要兜底");
                 String summary = collector.buildInterruptSummary(pid);
                 String trace = collector.getAndSerialize(pid);
                 if (summary != null) {
@@ -182,6 +183,7 @@ public class AIRequestHandler {
         if (ctx.player() == null) return;
         UUID pid = ctx.player().getUniqueId();
         RequestLifecycleManager.getInstance().end(pid, ctx.generation());
+        PluginLoggerUtil.debug("AI请求", "请求结束，耗时 {} ms", System.currentTimeMillis() - ctx.requestStartedAt());
         LifecycleHookRegistry.getInstance().fireRequestEnd(new RequestEvent(pid, ctx.message(), ctx.source(), ctx.generation(), System.currentTimeMillis() - ctx.requestStartedAt()));
     }
 
@@ -319,6 +321,7 @@ public class AIRequestHandler {
             LifecycleHookRegistry.getInstance().fireExecutionStart(new ExecutionEvent(ctx.player().getUniqueId(), taskPlan, maxRounds));
         }
         if (maxRounds <= 1) {
+            PluginLoggerUtil.debug("AI请求", "max_rounds={}，闭环关闭，走 PAE 开环", maxRounds);
             TaskExecutor taskExecutor = new TaskExecutor(plugin.getSkillManager());
             taskExecutor.executeTask(taskPlan, context, ctx.history(), message, null, null, ctx.generation()).thenAccept(summary -> {
                 boolean hasNeedInfo = summary.getResults().stream().anyMatch(r -> SkillStatus.NEED_INFO.name().equals(r.status()));
@@ -351,6 +354,7 @@ public class AIRequestHandler {
                 endRequest(ctx);
                 return;
             }
+            PluginLoggerUtil.debug("AI请求", "闭环终态 {}（第 {} 轮）", batchResult.terminal(), batchResult.roundsCompleted());
             switch (batchResult.terminal()) {
                 case DONE -> {
                     // 续体恢复终局清槽位（NEED_INFO 已由 executeRound 处理中断）

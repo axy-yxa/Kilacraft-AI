@@ -1,5 +1,6 @@
 package com.zm.kilacraftAI.skills.framework.task;
 
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.service.lifecycle.CommittedActionCache;
 import com.zm.kilacraftAI.skills.framework.SkillResult;
 
@@ -111,6 +112,7 @@ public class CumulativeResults {
                 String sig = operationSignature(info.skillName(), info.action(), resolvedEntities.get(stepId));
                 committedSignatures.put(sig, stepId);
                 CommittedActionCache.getInstance().commit(playerId, sig);
+                PluginLoggerUtil.debug("ReAct闭环", "固化操作签名 {}（步骤 {}）", sig, stepId);
                 SkillResult r = results.get(stepId);
                 if (r != null) committedResults.put(sig, r);
                 continue;
@@ -122,6 +124,7 @@ public class CumulativeResults {
             String sig = operationSignature(step.getSkillName(), step.getAction(), resolvedEntities.get(step.getId()));
             committedSignatures.put(sig, step.getId());
             CommittedActionCache.getInstance().commit(playerId, sig);
+            PluginLoggerUtil.debug("ReAct闭环", "固化操作签名 {}（步骤 {}）", sig, step.getId());
             Object r = plan.getContext().get(step.getId());
             if (r instanceof SkillResult sr) {
                 committedResults.put(sig, sr);

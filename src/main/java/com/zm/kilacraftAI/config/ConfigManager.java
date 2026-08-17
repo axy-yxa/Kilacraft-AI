@@ -102,6 +102,14 @@ public class ConfigManager {
     @Getter
     private List<String> socialSkillWhitelist;
 
+    // 官方公告配置（维护者经双仓库静态 announcement.json 下发）
+    @Getter
+    private boolean announcementEnabled;
+    @Getter
+    private int announcementFetchIntervalMinutes;
+    @Getter
+    private boolean announcementPlayerMessagesEnabled;
+
     // 内置词汇表相关
     @Getter
     private List<String> internalDictionaryWords;
@@ -373,6 +381,11 @@ public class ConfigManager {
 
         // 社交关系配置
         this.socialSkillWhitelist = config.getStringList("social.skill_whitelist");
+
+        // 官方公告配置
+        this.announcementEnabled = config.getBoolean("announcement.enabled", true);
+        this.announcementFetchIntervalMinutes = config.getInt("announcement.fetch_interval_minutes", 60);
+        this.announcementPlayerMessagesEnabled = config.getBoolean("announcement.player_messages.enabled", true);
 
         // 加载子 Manager 配置（语言已从主配置读取，传递给需要语言感知的子 Manager）
         llmConfigManager.loadConfig();

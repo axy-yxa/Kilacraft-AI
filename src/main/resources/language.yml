@@ -34,6 +34,9 @@ help:
   # 对话推荐（全体可用）
   suggestion: " §b/kila suggestion §7<on|off|status> §8- §f管理对话推荐"
 
+  # 官方公告（全体可用，refresh 需管理员）
+  announcement: " §b/kila announcement §7[list|refresh] §8- §f查看官方公告 / 手动刷新"
+
   # 性能采样（kilacraft.admin.health 权限）
   profile: " §b/kila profile start §7[秒数] §8- §f启动性能采样 (30~120s)"
   profile-subcommands: " §b/kila profile stop | status §8- §f中断采样 / 查看状态"
@@ -213,6 +216,18 @@ commands:
   notify-send-success: "发送成功"
   # 变量: {msg}=失败原因
   notify-send-failed: "§c发送失败: {msg}"
+
+  # ==================== /kila announcement 官方公告 ====================
+  announcement-disabled: "§7官方公告功能未启用。"
+  announcement-no-permission: "§c你没有权限刷新官方公告。"
+  announcement-usage: "§7用法：/kila announcement §7[list|refresh]"
+  announcement-list-empty: "§7当前没有生效中的官方公告。"
+  announcement-list-header: "§6═══════ §eKilacraft-AI 官方公告 §6═══════"
+  # 变量: {text}=公告正文
+  announcement-list-item: "§f{text}"
+  # 变量: {count}=生效条数
+  announcement-refresh-done: "§a官方公告已刷新（当前 {count} 条生效）。"
+  announcement-refresh-failed: "§c刷新失败或正在刷新中，请稍后再试。"
 
   # ==================== /kila profile 手动性能采样 ====================
   profile-no-permission: "§c你没有权限使用性能采样功能。"

@@ -49,6 +49,7 @@ public class KilacraftCommand implements CommandExecutor {
             case "tasks" -> TasksCommand.handle(plugin, sender, args);
             case "profile" -> ProfileCommand.handle(plugin, sender, args);
             case "notify" -> NotifyCommand.handle(plugin, sender, args);
+            case "announcement" -> AnnouncementCommand.handle(plugin, sender, args);
             case "usage" -> UsageCommand.handle(plugin, sender, args);
             case "history" -> HistoryCommand.handle(plugin, sender, args);
             case "memory" -> MemoryCommand.handle(plugin, sender, args);
@@ -115,8 +116,9 @@ public class KilacraftCommand implements CommandExecutor {
         // 技能命令
         sender.sendMessage(languageManager.getHelpSkills());
         sender.sendMessage(languageManager.getHelpRun());
-        // 对话推荐（全体可用）
+        // 对话推荐与官方公告（全体可用）
         sender.sendMessage(languageManager.getHelpSuggestion());
+        sender.sendMessage(languageManager.getHelpAnnouncement());
         sender.sendMessage("");
 
         // 管理员信息

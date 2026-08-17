@@ -111,6 +111,23 @@
 权限: kilacraft.admin.health
 关键词: 测试通知, 通知测试
 
+## kila announcement
+说明: 查看 Kilacraft-AI 插件官方公告（全体可用）
+示例: kila announcement
+关键词: 官方公告, 公告, 查看公告
+
+## kila share
+说明: 把最近 N 轮 AI 对话生成为成书放入背包，可送人分享（轮数缺省为 1，范围 1~50；需服主开启分享功能）
+示例: kila share 5
+权限: kilacraft.share
+关键词: 分享对话, 对话成书, 生成成书, 分享聊天记录
+
+## kila announcement refresh
+说明: 手动刷新官方公告缓存，立即重新拉取远端公告（需要管理员权限）
+示例: kila announcement refresh
+权限: kilacraft.admin.announcement
+关键词: 刷新公告, 公告刷新
+
 ## kila profile start
 说明: 开始手动性能采样（需要管理员权限）
 示例: kila profile start

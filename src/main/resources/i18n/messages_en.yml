@@ -55,6 +55,7 @@ modules:
   "大模型缓存": "LLM Cache"
   "音效粒子": "Sound/Particle"
   "版本更新": "Update"
+  "公告": "Announcement"
   "语言配置": "Lang Config"
   "意图提示词": "Intent Prompt"
   "统计": "Statistics"
@@ -102,6 +103,8 @@ modules:
   "裁决": "Verdict"
   "ReAct闭环": "ReAct Loop"
   "生命周期钩子": "Lifecycle Hook"
+  "生命周期": "Lifecycle"
+  "执行轨迹": "Trace"
 
 # ==================== 消息翻译 ====================
 # Message Translations
@@ -289,6 +292,8 @@ messages:
   "LLM Provider 未初始化，裁决降级为 DONE": "LLM Provider not initialized, verdict downgraded to DONE"
   "裁决提示词未配置，降级为 DONE": "Verdict prompt not configured, downgraded to DONE"
   "裁决调用请求失败": "Verdict request failed"
+  "第 {}/{} 轮裁决调用开始": "Verdict call started: round {}/{}"
+  "裁决输入:\n{}": "Verdict input:\n{}"
   "裁决调用失败，降级为 DONE: {}": "Verdict call failed, downgraded to DONE: {}"
   "裁决超时（{} 秒上限），降级为 DONE": "Verdict timed out ({}s limit), downgraded to DONE"
   "裁决超时，继续整理已有结果": "Verdict timed out; summarizing collected results"
@@ -301,6 +306,17 @@ messages:
   "JSON 解析失败": "JSON parse failed"
 
   # ==================== ReAct-Batch 闭环 ====================
+  "闭环启动：max_rounds={}，总超时 {} 秒": "Loop start: max_rounds={}, total timeout {}s"
+  "第 {}/{} 轮开始执行（{} 步）": "Round {}/{} execution started ({} steps)"
+  "步骤 NEED_INFO，中断闭环等待玩家补全": "Step NEED_INFO; loop interrupted awaiting player input"
+  "闭环中止（取消/离线/关服），第 {} 轮后停止": "Loop aborted (cancelled/offline/shutdown) after round {}"
+  "达到最大轮次 {}，合并累积结果强制结束": "Max rounds {} reached; merging accumulated results and force-ending"
+  "RETRY：重跑 {} 步（{}）": "RETRY: re-running {} step(s) ({})"
+  "REPLAN：重跑两阶段意图识别（前轮记录 {} 字）": "REPLAN: re-running two-phase intent recognition (attempt record {} chars)"
+  "重规划返回无效 plan，回退普通 AI": "Replan returned an invalid plan; falling back to plain AI"
+  "重规划产出新 plan：{} 步": "Replan produced a new plan: {} step(s)"
+  "合并前轮累积 {} 步进本轮摘要": "Merged {} accumulated step(s) from previous rounds into this round's summary"
+  "固化操作签名 {}（步骤 {}）": "Committed operation signature {} (step {})"
   "达到最大轮次，输出当前结果": "Max rounds reached, outputting current results"
   "检测到 reruns 行为循环，强制结束闭环": "Reruns behavioral loop detected, force-ending loop"
   "检测到 plan 级循环，强制结束闭环": "Plan-level loop detected, force-ending loop"
@@ -312,7 +328,6 @@ messages:
   "[裁决说明]": "[Verdict Notes]"
   "[附加上下文 - 前轮执行情况，供你参考，不影响你的识别职责]": "[Additional Context - Previous Round Execution, for reference only]"
   "技能执行未满足需求，以下为执行结果供参考": "Skill execution did not meet the requirement; results below are for reference"
-  "BatchReAct trace 写入失败: {}": "BatchReAct trace write failed: {}"
   "🔄 仍在寻找更好的答案...（第 {} 轮）": "🔄 Still searching for a better answer... (round {})"
   "[第 {} 轮]": "[Round {}]"
   "ReAct 闭环异常: {}": "ReAct loop exception: {}"
@@ -568,6 +583,15 @@ messages:
   "命令文档条目缺少说明，已跳过: {}": "Command document entry missing description, skipped: {}"
   "命令文档重复命令名，后者覆盖前者: {}": "Duplicate command name in command document, latter overrides former: {}"
 
+  # ==================== CommandDocumentSync ====================
+  "命令文档同步失败，保留原文件: {}": "Command document sync failed, original file kept: {}"
+  "命令文档缺少内置分隔标记，已备份并重建，原内容已追加: {}": "Command document missing built-in separator, backed up and rebuilt, original content appended: {}"
+  "命令文档内置段已同步：新增 {}，移除 {}": "Command document built-in section synced: added {}, removed {}"
+  "命令文档内置段已同步：新增 {}": "Command document built-in section synced: added {}"
+  "命令文档内置段已同步：移除 {}": "Command document built-in section synced: removed {}"
+  "命令文档内置段已同步": "Command document built-in section synced"
+  "、": ", "
+
   # ==================== CMISkill ====================
   "查询失败: {}": "Query failed: {}"
   "不支持的CMI操作，可用的操作：query_homes, query_warps, query_player_info, query_kits, query_online_players, teleport_home, teleport_to_warp, send_tp_request": "Unsupported CMI operation, available: query_homes, query_warps, query_player_info, query_kits, query_online_players, teleport_home, teleport_to_warp, send_tp_request"
@@ -792,7 +816,7 @@ messages:
   "[对话历史]\n": "[Conversation History]\n"
   "用户": "User"
   "助手": "Assistant"
-  "【当前时间】": "[Current Time]"
+  "【当前时间（系统自动注入）】": "[Current Time (auto-injected by the system)]"
 
   # ==================== IntentPromptConfigManager ====================
   "【角色定义】": "[Role Definition]"
@@ -847,6 +871,8 @@ messages:
   "AI 暂时无法回复，请稍后再试": "AI is temporarily unable to respond, please try again later"
   "读取响应失败：{}": "Failed to read response: {}"
   "请求失败：{}": "Request failed: {}"
+  "玩家 {} 主动停止生成，静默取消": "Player {} actively stopped generation, cancelling silently"
+  "深度思考门控：{}（场景 {}）": "Deep thinking gate: {} (scenario {})"
   "错误响应体: {}": "Error response body: {}"
   "当前 LLM 不支持 response_format，自动降级为普通模式": "Current LLM does not support response_format, auto-downgrading to normal mode"
   "... (共{} 字符)": "... ({} chars total)"
@@ -1065,7 +1091,7 @@ messages:
   "更新画像数据失败: {} - {}": "Failed to update profile data: {} - {}"
   "热重载后补录画像失败: {} - {}": "Failed to backfill profile after hot reload: {} - {}"
   "热重载后补录 {} 个在线玩家画像": "Backfilled {} online player profiles after hot reload"
-  "【玩家画像】\n（注：描述中若包含具体英文词，请结合上下文语义判断是否为玩家名称）": "[Player Profile]\n(Note: if English words appear in the description, judge by context whether they are player names)"
+  "【玩家画像（系统自动注入）】\n（注：描述中若包含具体英文词，请结合上下文语义判断是否为玩家名称）": "[Player Profile (auto-injected by the system)]\n(Note: if English words appear in the description, judge by context whether they are player names)"
   "游戏风格": "Playstyle"
   "性格特征": "Personality"
   "兴趣偏好": "Interests"
@@ -1277,6 +1303,22 @@ messages:
   "告知有新版本可用并给出信息即可。若管理员追问版本详情（更新内容、功能解读），可用版本查询技能回答；但不要主动承诺帮忙下载或安装——插件更新需服主自行操作。": "Inform that a new version is available and give the info. If the admin asks for version details (update content, feature interpretation), use the version query skill to answer; but do NOT proactively promise to help download or install — plugin updates are the server owner's own operation."
   "检测到新版本 {}，已写入问候提醒事件": "New version {} detected, greeting reminder event written"
   "问候更新检测失败: {}": "Greeting update check failed: {}"
+
+  # ==================== GreetingPromptBuilder - Official Announcement ====================
+  "【官方公告】\n": "[Official Announcement]\n"
+  "官方公告": "Official Announcement"
+  "以上是 Kilacraft-AI 插件的官方公告，不是服务器或其他插件的内容。": "The above is an official announcement from the Kilacraft-AI plugin, not from this server or any other plugin."
+  "你必须在问候中完整转达公告内容，不得改写、省略或补充；转达前先说一句引导（如「有一条 Kilacraft-AI 插件的官方公告：」）。": "You MUST fully convey the announcement in the greeting without rewriting, omitting, or adding anything; lead in with a short intro (e.g. 'Here is an official announcement from the Kilacraft-AI plugin:') before presenting it."
+  "若公告带链接，链接必须单独占一行，且这一行不能有其他字符；链接之后若还有内容，必须空一行隔开，避免游戏聊天把链接吞并。": "If the announcement includes a link, the link must occupy a line by itself with no other characters on that line; if any content follows the link, separate them with a blank line to prevent the in-game chat from swallowing it."
+
+  # ==================== AnnouncementService ====================
+  "已刷新官方公告（{} 条生效）": "Official announcements refreshed ({} active)"
+  "官方公告拉取失败，保留上次缓存": "Official announcement fetch failed, keeping last-good cache"
+  "官方公告刷新异常: {}": "Official announcement refresh error: {}"
+  "生效公告超过 {} 条，超出部分已忽略": "Active announcements exceed {}, excess entries ignored"
+  "公告已读记录文件损坏，已重置（公告将重新提示一次）: {}": "Announcement seen-record file corrupted, reset (announcements will be shown once more): {}"
+  "公告已读记录写入失败: {}": "Announcement seen-record write failed: {}"
+  "官方公告系统初始化失败: {}": "Official announcement system init failed: {}"
   "配置加载完成": "Config loaded"
   "（{}）": "({})"
   "。请用1-2句简短自然的话提醒玩家。": ". Remind the player in 1-2 short, natural sentences."
@@ -1768,6 +1810,12 @@ messages:
   "该操作已过期或不存在，请重新描述你的需求。": "This operation has expired or does not exist. Please restate your request."
   "单意图 {} 含未解析占位符 {}，回退普通 AI": "Single intent {} contains unresolved placeholders {}, falling back to normal AI"
   "部分参数未能自动解析，请直接说明具体数值": "Some parameters could not be auto-resolved. Please state the concrete value directly."
+  "max_rounds={}，闭环关闭，走 PAE 开环": "max_rounds={}; loop disabled, using open-loop PAE"
+  "闭环终态 {}（第 {} 轮）": "Loop terminal state {} (round {})"
+  "请求中断，写入执行进度摘要兜底": "Request interrupted; writing execution progress summary as fallback"
+  "请求结束，耗时 {} ms": "Request finished in {} ms"
+  "识别到任务计划：{}（{}步）": "Task plan recognized: {} ({} steps)"
+  "二次分析未成功，跳过历史写入: {}": "Secondary analysis unsuccessful; skipping history write: {}"
 
   # ==================== 游戏内命令体系扩展 / In-game command extension ====================
   "查询对话历史失败: {}": "Failed to query conversation history: {}"
@@ -1820,7 +1868,7 @@ messages:
   "自检执行失败: {}": "Diagnostics failed: {}"
 
   # ==================== PlayerMetaCollector ====================
-  "【玩家实时状态】": "[Player Real-time Status]"
+  "【玩家实时状态（系统自动注入）】": "[Player Real-time Status (auto-injected by the system)]"
   "玩家名称: {}": "Player name: {}"
   "游戏模式: {} | 管理员: {}": "Game mode: {} | Admin: {}"
   "所在世界: {} ({}, 难度: {}, PVP: {})": "World: {} ({}, Difficulty: {}, PVP: {})"
@@ -2065,6 +2113,7 @@ messages:
 
   # ==================== ModChannel / Mod通道 ====================
   "已注册插件消息通道 {}": "Registered plugin messaging channel {}"
+  "推送实时段 {} 段 → {}": "Pushing {} realtime stage(s) → {}"
   "客户端 Mod 通道系统已初始化": "Client Mod channel system initialized"
   "玩家 {} 握手成功（mod={}, proto={}），启用 Mod 通道": "Player {} handshake succeeded (mod={}, proto={}), Mod channel enabled"
   "玩家 {} 的 Mod 协议版本 {} 低于最低要求 {}，降级聊天框": "Player {}'s mod protocol version {} is below minimum required {}, degrading to chat"
@@ -2100,3 +2149,9 @@ messages:
   # ==================== RequestTraceCollector ====================
   "[任务中断，执行进度]": "[Task interrupted, execution progress]"
   "[任务中断，正在思考中]": "[Task interrupted, thinking in progress]"
+  "执行轨迹序列化：{} 个阶段": "Execution trace serialized: {} stage(s)"
+  "中断摘要生成：{} 个技能段": "Interrupt summary generated: {} skill stage(s)"
+
+  # ==================== RequestLifecycleManager ====================
+  "互斥拒绝：玩家 {} 已有在途请求": "Mutex rejected: player {} already has a request in flight"
+  "取消在途请求：原因 {}，世代 {}": "Cancelling in-flight request: cause {}, generation {}"

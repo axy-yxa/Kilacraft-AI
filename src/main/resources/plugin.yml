@@ -172,6 +172,9 @@ permissions:
   kilacraft.admin.cache:
     description: 大模型缓存命中率统计查看
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission
+  kilacraft.admin.announcement:
+    description: 官方公告手动刷新
+    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
   kilacraft.share:
     description: 允许分享对话为成书（/kila share 与 Mod 面板分享）
     default: true              # 所有玩家可用（受 settings.share_enabled 配置开关约束）/ available to all players (subject to settings.share_enabled)
@@ -184,6 +187,7 @@ permissions:
       kilacraft.admin.audit: true
       kilacraft.admin.info: true
       kilacraft.admin.cache: true
+      kilacraft.admin.announcement: true
 
   # Web 搜索与抓取技能权限 / Web search & fetch skill permissions
   kilacraft.websearch:

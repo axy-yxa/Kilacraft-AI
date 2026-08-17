@@ -219,3 +219,22 @@ social:
     - "market_action"    # 市场操作（转账等涉及其他玩家的交易） / Market operations (transactions involving other players such as transfers)
     - "cmi"              # CMI 操作（TPA 传送请求等） / CMI operation (TPA transmission request, etc.)
     - "player_watch"     # 跨玩家上下线订阅（target_player 是被订阅玩家，社交关注信号） / Cross-player join/quit subscription (target_player is the watched player, a social-follow signal)
+
+# ==================== 官方公告配置 / Official Announcement Configuration ====================
+# 官方公告由 Kilacraft-AI 维护者通过 GitHub/Gitee 仓库的静态 announcement.json 下发，
+# 内容仅包含 Kilacraft-AI 插件自身的功能介绍与社区动态，绝无第三方广告
+# Official announcements are delivered by the Kilacraft-AI maintainers via a static
+# announcement.json hosted on GitHub/Gitee; content is strictly about this plugin itself
+announcement:
+  # 总开关：关闭后所有公告出口（AI 问候/命令/Mod 面板/控制台）全部静默
+  # Master switch; when off, all announcement outlets (AI greeting / command / Mod panel / console) go silent
+  enabled: true
+  # 远程文件刷新间隔（分钟）：缓存过期后由下一次玩家登录触发异步刷新，服务器不重启也不会永久缓存旧内容
+  # Remote file refresh interval (minutes); after TTL expiry the next player login triggers an async refresh
+  fetch_interval_minutes: 60
+  player_messages:
+    # 玩家侧公告仅包含 Kilacraft-AI 插件自身功能介绍，绝无第三方广告；
+    # 关闭后 AI 登录问候不再转达公告（命令与 Mod 面板不受影响）
+    # Player-facing announcements only contain Kilacraft-AI's own feature intros, never third-party ads;
+    # when off, AI login greetings no longer relay announcements (command & Mod panel unaffected)
+    enabled: true

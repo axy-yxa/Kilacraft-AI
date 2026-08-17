@@ -16,6 +16,7 @@ import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
 import com.zm.kilacraftAI.handler.AIRequestHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.GenericLLMProvider;
+import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.lifecycle.RequestLifecycleManager;
 import com.zm.kilacraftAI.service.share.ShareBookService;
@@ -216,11 +217,40 @@ public class ModChannelHandler implements PluginMessageListener {
      * 实时段即 trace 段的预写。running 段与终态段同一通道，客户端按 (type, stepId) 合并替换。
      */
     public void sendStagePush(Player player, List<JsonObject> stages) {
+        PluginLoggerUtil.debug("Mod通道", "推送实时段 {} 段 → {}", stages.size(), player.getName());
         JsonObject payload = new JsonObject();
         JsonArray arr = new JsonArray(stages.size());
         for (JsonObject stage : stages) arr.add(stage);
         payload.add("stages", arr);
         send(player, ModProtocol.envelope(ModProtocol.TYPE_STAGE_PUSH, payload));
+    }
+
+    /**
+     * 官方公告同步（面板打开时推）：按接收者权限过滤受众（普通玩家 PLAYER/ALL，
+     * admin.info 玩家加 ADMIN）后推全量列表。幂等、无 per-player 状态、客户端不回执；
+     * 无公告时也推空数组，保证客户端每次打开面板状态确定。
+     */
+    public void sendAnnouncementSync(Player player) {
+        var service = plugin.getAnnouncementService();
+        if (service == null) {
+            return;
+        }
+        boolean adminInfo = PluginPermissionEnum.ADMIN_INFO.hasPermission(player);
+        List<AnnouncementMessage> visible = service.getVisible(adminInfo);
+        JsonObject payload = new JsonObject();
+        JsonArray arr = new JsonArray(visible.size());
+        for (AnnouncementMessage message : visible) {
+            JsonObject item = new JsonObject();
+            item.addProperty("id", message.id());
+            item.addProperty("audience", message.audience().name());
+            item.addProperty("text", message.text());
+            if (message.url() != null && !message.url().isEmpty()) {
+                item.addProperty("url", message.url());
+            }
+            arr.add(item);
+        }
+        payload.add("announcements", arr);
+        send(player, ModProtocol.envelope(ModProtocol.TYPE_ANNOUNCEMENT_SYNC, payload));
     }
 
     /**
@@ -480,6 +510,7 @@ public class ModChannelHandler implements PluginMessageListener {
         }
         sendCommandList(player);
         sendConfigList(player);
+        sendAnnouncementSync(player);
     }
 
     /**
@@ -781,10 +812,14 @@ public class ModChannelHandler implements PluginMessageListener {
         addCommandIfPermitted(commands, player, "about", "kilacraft.admin.info", lm.getHelpAbout());
         addCommandIfPermitted(commands, player, "tasks", "kilacraft.tasks", lm.getHelpTasks());
         addCommandIfPermitted(commands, player, "cache", "kilacraft.admin.cache", lm.getHelpCache());
+        // announcement 全体可见（refresh 平铺条目按 admin.announcement 门控，与服务端命令判定同源）；
+        // chat 与面板自身输入模式语义冲突、plugins 仅控制台、share 有专用分享 UI，三者有意不进命令面板
+        addCommandIfPermitted(commands, player, "announcement", null, lm.getHelpAnnouncement());
         // 固定二级命令平铺条目（Mod 面板补全用——命令面板扁平哲学，零导航成本；
         // 动态参数类命令继续走 COMMAND_TAB 二级参数补全）
         addCommandIfPermitted(commands, player, "knowledge reload", "kilacraft.knowledge", lm.getHelpKnowledge());
         addCommandIfPermitted(commands, player, "personalities reload", "kilacraft.personalities", lm.getHelpPersonalities());
+        addCommandIfPermitted(commands, player, "announcement refresh", "kilacraft.admin.announcement", lm.getHelpAnnouncement());
         payload.add("commands", commands);
         send(player, ModProtocol.envelope(ModProtocol.TYPE_COMMAND_LIST, payload));
     }
