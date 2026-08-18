@@ -108,7 +108,7 @@ public class AnnouncementService {
             try {
                 List<AnnouncementMessage> fetched = fetchFromSources();
                 if (fetched == null) {
-                    PluginLoggerUtil.debug("公告", I18nService.tr("官方公告拉取失败，保留上次缓存"));
+                    PluginLoggerUtil.warn("公告", I18nService.tr("官方公告拉取失败，保留上次缓存"));
                     return false;
                 }
                 active = fetched;
@@ -231,31 +231,56 @@ public class AnnouncementService {
     }
 
     /**
-     * 同步请求单个发布源。阻塞网络调用，调用方须在 IO 线程池中执行。
+     * 同步请求发布源。阻塞网络调用，调用方须在 IO 线程池中执行。
      *
-     * @return 响应体文本；请求失败、非 200、超限时返回 null
+     * <p>Gitee 的 raw 直链固定 302 到 raw.giteeusercontent.com 的签名 URL，因此受控跟随
+     * 重定向：仅允许白名单域（初始域 + Gitee raw CDN），至多一跳，其余一律拒绝。</p>
+     *
+     * @return 响应体文本；请求失败、重定向越权、非 200、超限时返回 null
      */
     String fetchBody(Source source) {
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL(source.url).openConnection();
-            conn.setRequestMethod("GET");
-            conn.setRequestProperty("User-Agent", "Kilacraft-AI/" + currentVersion);
-            conn.setRequestProperty("Accept", "application/json");
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
-            conn.setInstanceFollowRedirects(false);
-            if (conn.getResponseCode() != 200) {
+        String url = source.url;
+        for (int hop = 0; hop < 2; hop++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setRequestProperty("User-Agent", "Kilacraft-AI/" + currentVersion);
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                conn.setReadTimeout(READ_TIMEOUT_MS);
+                conn.setInstanceFollowRedirects(false);
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
+                    String location = conn.getHeaderField("Location");
+                    if (location == null) {
+                        return null;
+                    }
+                    URL next = new URL(new URL(url), location);
+                    if (!isAllowedHost(next.getHost())) {
+                        PluginLoggerUtil.debug("公告", I18nService.tr("公告源重定向到非白名单域: {}"), next.getHost());
+                        return null;
+                    }
+                    url = next.toString();
+                    continue;
+                }
+                if (code != 200) {
+                    return null;
+                }
+                return readResponseBody(conn);
+            } catch (Exception e) {
                 return null;
-            }
-            return readResponseBody(conn);
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
             }
         }
+        return null;
+    }
+
+    private static boolean isAllowedHost(String host) {
+        return "gitee.com".equals(host) || "raw.giteeusercontent.com".equals(host) || "raw.githubusercontent.com".equals(host);
     }
 
     /**
@@ -349,7 +374,7 @@ public class AnnouncementService {
      * 发布源：按语言选择主源，兼顾国内外网络可达性；主源失败回退备源
      */
     enum Source {
-        GITEE("https://gitee.com/api/v5/repos/zm_mmm/kilacraft-ai/raw/announcement.json"), GITHUB("https://raw.githubusercontent.com/axy-yxa/Kilacraft-AI/master/announcement.json");
+        GITEE("https://gitee.com/zm_mmm/kilacraft-ai/raw/master/announcement.json"), GITHUB("https://raw.githubusercontent.com/axy-yxa/Kilacraft-AI/master/announcement.json");
 
         final String url;
 

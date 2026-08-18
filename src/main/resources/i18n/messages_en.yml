@@ -1315,6 +1315,7 @@ messages:
   "已刷新官方公告（{} 条生效）": "Official announcements refreshed ({} active)"
   "官方公告拉取失败，保留上次缓存": "Official announcement fetch failed, keeping last-good cache"
   "官方公告刷新异常: {}": "Official announcement refresh error: {}"
+  "公告源重定向到非白名单域: {}": "Announcement source redirected to a non-whitelisted host: {}"
   "生效公告超过 {} 条，超出部分已忽略": "Active announcements exceed {}, excess entries ignored"
   "公告已读记录文件损坏，已重置（公告将重新提示一次）: {}": "Announcement seen-record file corrupted, reset (announcements will be shown once more): {}"
   "公告已读记录写入失败: {}": "Announcement seen-record write failed: {}"

@@ -33,7 +33,7 @@ public class AnnouncementSeenStore {
     private final Map<UUID, Set<String>> seen = new ConcurrentHashMap<>();
 
     public AnnouncementSeenStore(Path dataFolder) {
-        this.file = dataFolder.resolve("announcements-seen.json");
+        this.file = dataFolder.resolve("data").resolve("announcements-seen.json");
     }
 
     /**
@@ -112,6 +112,7 @@ public class AnnouncementSeenStore {
                 entry.getValue().forEach(ids::add);
                 root.add(entry.getKey().toString(), ids);
             }
+            Files.createDirectories(file.getParent());
             Files.writeString(file, root.toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             PluginLoggerUtil.warn("公告", I18nService.tr("公告已读记录写入失败: {}"), e.getMessage());
