@@ -186,8 +186,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         if (usage.has("total_tokens") && !usage.get("total_tokens").isJsonNull()) {
             return usage.get("total_tokens").getAsInt();
         }
-        if (usage.has("prompt_tokens") && !usage.get("prompt_tokens").isJsonNull()
-                && usage.has("completion_tokens") && !usage.get("completion_tokens").isJsonNull()) {
+        if (usage.has("prompt_tokens") && !usage.get("prompt_tokens").isJsonNull() && usage.has("completion_tokens") && !usage.get("completion_tokens").isJsonNull()) {
             return usage.get("prompt_tokens").getAsInt() + usage.get("completion_tokens").getAsInt();
         }
         return 0;
@@ -436,9 +435,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                     }
                 }
                 // 生命周期钩子：LLM 调用开始
-                LifecycleHookRegistry.getInstance().fireLlmCallStart(new LlmCallEvent(
-                        inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum),
-                        null, null, 0));
+                LifecycleHookRegistry.getInstance().fireLlmCallStart(new LlmCallEvent(inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), null, null, 0));
                 try {
                     try (Response response = httpCall.execute()) {
                         if (!response.isSuccessful()) {
@@ -484,9 +481,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 } finally {
                     unregisterInFlight(inFlightPlayerId, httpCall);
                     // 生命周期钩子：LLM 调用完成（无论成功/失败/取消都 fire——begin/complete 严格配对）
-                    LifecycleHookRegistry.getInstance().fireLlmCallComplete(new LlmCallEvent(
-                            inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum),
-                            llmSucceeded ? llmResult : null, llmReasoning, llmTokens));
+                    LifecycleHookRegistry.getInstance().fireLlmCallComplete(new LlmCallEvent(inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), llmSucceeded ? llmResult : null, llmReasoning, llmTokens));
                 }
 
             } catch (EmptyResponseException e) {
@@ -670,8 +665,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         if (player == null) {
             return "";
         }
-        if (callType == CacheCallTypeEnum.INTENT_PHASE1 || callType == CacheCallTypeEnum.INTENT_PHASE2
-                || callType == CacheCallTypeEnum.PENDING_RESUME || callType == CacheCallTypeEnum.VERDICT) {
+        if (callType == CacheCallTypeEnum.INTENT_PHASE1 || callType == CacheCallTypeEnum.INTENT_PHASE2 || callType == CacheCallTypeEnum.PENDING_RESUME || callType == CacheCallTypeEnum.VERDICT || callType == CacheCallTypeEnum.FILE_APPLY) {
             return "";
         }
         StringBuilder sb = new StringBuilder();
@@ -705,12 +699,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         if (cacheCallTypeEnum == CacheCallTypeEnum.SUGGESTION) {
             return false;
         }
-        return player != null
-                && plugin.getConfigManager().isDeepThinkingEnabled()
-                && plugin.getModConnectionManager() != null
-                && plugin.getModConnectionManager().isModReady(player.getUniqueId())
-                && plugin.getPlayerOptionManager() != null
-                && plugin.getPlayerOptionManager().isDeepThinkingEnabled(player.getUniqueId());
+        return player != null && plugin.getConfigManager().isDeepThinkingEnabled() && plugin.getModConnectionManager() != null && plugin.getModConnectionManager().isModReady(player.getUniqueId()) && plugin.getPlayerOptionManager() != null && plugin.getPlayerOptionManager().isDeepThinkingEnabled(player.getUniqueId());
     }
 
     /**
@@ -746,8 +735,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
         // Group 3: reasoning_effort —— 唯一支持强度映射的组
         // xAI Grok 4.x 默认 low 推理；Mistral medium-3-5 / small 支持 reasoning_effort
-        if (model.contains("grok-4") || model.startsWith("grok-3-mini")
-                || model.contains("mistral-medium-3-5") || model.contains("mistral-small")) {
+        if (model.contains("grok-4") || model.startsWith("grok-3-mini") || model.contains("mistral-medium-3-5") || model.contains("mistral-small")) {
             // 深度思考开启 → 中等强度；关闭 → none
             requestBody.addProperty("reasoning_effort", thinkingEnabled ? "medium" : "none");
             return;
@@ -933,8 +921,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                     if (responseHandler != null && responseHandler.isStreamOutputEnabled()) {
                                         responseHandler.showReasoningChunk(reasoningDelta, currentReasoning.toString());
                                     }
-                                    LifecycleHookRegistry.getInstance().fireReasoningChunk(new ReasoningEvent(
-                                            playerId, cacheCallTypeEnum, reasoningDelta, currentReasoning.toString()));
+                                    LifecycleHookRegistry.getInstance().fireReasoningChunk(new ReasoningEvent(playerId, cacheCallTypeEnum, reasoningDelta, currentReasoning.toString()));
                                 }
                             }
                             if (delta != null && delta.has("content")) {

@@ -8,6 +8,8 @@ import com.zm.kilacraftAI.db.dao.SkillLogDao;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.metrics.SkillInfo;
+import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
+import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.SkillLogEvent;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
@@ -213,7 +215,7 @@ public class SkillManager {
 
         String playerUuid = context.getPlayer() != null ? context.getPlayer().getUniqueId().toString() : null;
         String triggerMessage = context.getTriggerMessage();
-        String executionSource = context.getExecutionSource() != null ? context.getExecutionSource() : "agent";
+        String executionSource = context.getExecutionSource() != null ? context.getExecutionSource() : ("file_ops".equals(skillName) ? "FILE_OP" : "agent");
         long startTime = System.currentTimeMillis();
 
         // 执行技能（带错误隔离，第三方 Skill 异常不影响核心流程）
@@ -244,17 +246,23 @@ public class SkillManager {
         if (plugin.getDatabaseManager() == null || playerUuid == null) return;
 
         try {
-            String entitiesJson = entities != null ? GSON.toJson(entities) : null;
+            boolean fileOperation = "file_ops".equals(skillName);
+            var configManager = plugin.getConfigManager();
+            SensitiveItemProtector protector = fileOperation ? new SensitiveItemProtector(configManager != null ? configManager.getServerOpsSensitiveKeys() : SensitiveItemProtector.DEFAULT_SENSITIVE_KEYS) : null;
+            Map<String, String> auditEntities = fileOperation ? FileOpsAuditSanitizer.sanitizeEntities(entities) : entities;
+            String entitiesJson = auditEntities != null ? GSON.toJson(auditEntities) : null;
+            String auditMessage = fileOperation ? FileOpsAuditSanitizer.sanitizeText(result.getMessage(), protector) : result.getMessage();
+            String auditTrigger = fileOperation ? FileOpsAuditSanitizer.sanitizeText(triggerMessage, protector) : triggerMessage;
+            SkillResult auditResult = fileOperation ? SkillResult.auditProjection(result, auditMessage) : result;
 
-            // 生命周期钩子：skill 审计写入
-            LifecycleHookRegistry.getInstance().fireSkillLog(new SkillLogEvent(
-                    UUID.fromString(playerUuid), skillName, action, entitiesJson, result, executionSource, round));
+            // 生命周期钩子：skill 审计写入。文件操作只发布脱敏投影。
+            LifecycleHookRegistry.getInstance().fireSkillLog(new SkillLogEvent(UUID.fromString(playerUuid), skillName, action, entitiesJson, auditResult, executionSource, round));
 
             FoliaCompat.getIOPool().submit(() -> {
                 try (var conn = plugin.getDatabaseManager().getConnection()) {
                     var skillLogDao = new SkillLogDao(plugin.getDatabaseManager().getTablePrefix());
                     String serverId = plugin.getDatabaseManager().getConfig().getServerId();
-                    skillLogDao.insert(conn, playerUuid, skillName, action, entitiesJson, result.isSuccess(), result.getMessage(), triggerMessage, elapsedMs, executionSource, round, serverId != null ? serverId : "");
+                    skillLogDao.insert(conn, playerUuid, skillName, action, entitiesJson, auditResult.isSuccess(), auditResult.getMessage(), auditTrigger, elapsedMs, executionSource, round, serverId != null ? serverId : "");
                 } catch (Exception e) {
                     PluginLoggerUtil.debug("技能管理", "写入审计日志失败: {}", e.getMessage());
                 }

@@ -129,6 +129,7 @@ commands:
     - "Diagnostics"
     - "Trigger Action"
     - "Verdict"
+    - "File Inner Loop"
 
       # ==================== /kila tasks Scheduled task status ====================
   tasks-no-permission: "§cYou do not have permission to view scheduled task status."

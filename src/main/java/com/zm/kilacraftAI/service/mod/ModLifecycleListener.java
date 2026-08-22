@@ -2,6 +2,9 @@ package com.zm.kilacraftAI.service.mod;
 
 import com.google.gson.JsonObject;
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.config.ConfigManager;
+import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
+import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
@@ -97,7 +100,8 @@ public class ModLifecycleListener implements RequestLifecycleHook, LlmCallHook, 
         stage.addProperty("round", event.round());
         stage.addProperty("mode", event.verdict().mode().name());
         if (event.verdict().reasoning() != null) {
-            stage.addProperty("reasoning", event.verdict().reasoning());
+            // 裁决输入含技能实参原文，reasoning 可能复述密钥——密钥形态兜底掩码
+            stage.addProperty("reasoning", FileOpsAuditSanitizer.maskSecretAssignments(event.verdict().reasoning()));
         }
         if (start != null) {
             stage.addProperty("elapsedMs", System.currentTimeMillis() - start);
@@ -177,7 +181,13 @@ public class ModLifecycleListener implements RequestLifecycleHook, LlmCallHook, 
         stage.addProperty("action", event.action());
         stage.addProperty("status", event.status() != null ? event.status().name() : "COMPLETED");
         if (event.message() != null) {
-            stage.addProperty("message", event.message());
+            String message = event.message();
+            if ("file_ops".equals(event.skillName())) {
+                ConfigManager config = KilacraftAI.getInstance() != null ? KilacraftAI.getInstance().getConfigManager() : null;
+                SensitiveItemProtector protector = config == null ? new SensitiveItemProtector() : new SensitiveItemProtector(config.getServerOpsSensitiveKeys());
+                message = FileOpsAuditSanitizer.sanitizeText(message, protector);
+            }
+            stage.addProperty("message", message);
         }
         stage.addProperty("round", event.round());
         stage.addProperty("elapsedMs", event.elapsedMs());

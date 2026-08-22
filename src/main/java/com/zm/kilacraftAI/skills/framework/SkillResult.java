@@ -104,6 +104,16 @@ public class SkillResult {
     }
 
     /**
+     * 构造供审计/生命周期事件使用的安全投影，不携带原始 data。
+     */
+    public static SkillResult auditProjection(SkillResult source, String message) {
+        if (source == null) {
+            return null;
+        }
+        return new SkillResult(source.success, source.status, message, null);
+    }
+
+    /**
      * 兼容旧调用方的公开构造器（签名保持不变，二进制兼容）。
      *
      * <p>第三方已编译 jar 可能直接 {@code new}；status 由 {@code success} 推导

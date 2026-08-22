@@ -178,6 +178,15 @@ permissions:
   kilacraft.share:
     description: 允许分享对话为成书（/kila share 与 Mod 面板分享）
     default: true              # 所有玩家可用（受 settings.share_enabled 配置开关约束）/ available to all players (subject to settings.share_enabled)
+
+  # 服务器文件操作权限（服主级运维）/ Server file operation permissions (server-ops)
+  kilacraft.server.read:
+    description: 读取服务器文件（插件配置、日志读取、内容搜索、目录列表）
+    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
+  kilacraft.server.write:
+    description: 修改服务器文件（行级编辑、整文件写、语义修改；均经确认与备份）
+    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
+
   kilacraft.admin.*:
     description: 允许使用所有管理员功能（包含以上全部）
     default: op
@@ -188,6 +197,8 @@ permissions:
       kilacraft.admin.info: true
       kilacraft.admin.cache: true
       kilacraft.admin.announcement: true
+      kilacraft.server.read: true
+      kilacraft.server.write: true
 
   # Web 搜索与抓取技能权限 / Web search & fetch skill permissions
   kilacraft.websearch:

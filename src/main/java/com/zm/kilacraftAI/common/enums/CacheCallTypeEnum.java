@@ -81,7 +81,14 @@ public enum CacheCallTypeEnum {
      * 裁决调用 — ReAct-Batch 闭环组件，判断一轮任务执行结果的需求满足度。
      * system 纯静态（裁决模板），玩家原始问题、各步骤结果与轮次在 user 端
      */
-    VERDICT("裁决");
+    VERDICT("裁决"),
+
+    /**
+     * 文件修改内环 — file_ops.apply_intent 复合 action 的执行期参数创作调用（skill 内部 LLM 环，
+     * 经 SkillInternalCallSupport 标准入口）。system 纯静态（内环创作模板），可全量缓存；
+     * 语义意图、定位结果与文件窗口内容在 user 端
+     */
+    FILE_APPLY("文件内环");
 
     private final String displayName;
 

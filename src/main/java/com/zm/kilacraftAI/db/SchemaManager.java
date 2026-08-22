@@ -270,5 +270,14 @@ public class SchemaManager {
         } else {
             PluginLoggerUtil.info("数据库", "Schema v3 round 列已存在，跳过");
         }
+
+        // file_revision 表：AI 文件写操作的版本史（file_ops 的审计与回滚数据底座）
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "file_revision (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "file_path VARCHAR(255) NOT NULL COMMENT '文件路径（服务器根相对）/ File path relative to server root'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID / Server ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '触发玩家UUID / Triggering player UUID'," + "change_type VARCHAR(16) NOT NULL COMMENT '变更类型 edit/write/revert / Change type'," + "old_backup_path VARCHAR(255) NULL COMMENT '原内容备份相对路径 / Old content backup path'," + "operation_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '操作关联ID / Operation ID'," + "source VARCHAR(16) NOT NULL DEFAULT 'FILE_OP' COMMENT '操作来源 / Operation source'," + "old_lines INT NOT NULL DEFAULT 0 COMMENT '原行数 / Old line count'," + "new_lines INT NOT NULL DEFAULT 0 COMMENT '新行数 / New line count'," + "diff_summary TEXT NULL COMMENT '截断的 diff 预览 / Truncated diff preview'," + "skill_name VARCHAR(32) NOT NULL DEFAULT '' COMMENT '技能名称 / Skill name'," + "action VARCHAR(64) NOT NULL DEFAULT '' COMMENT '执行动作 / Executed action'," + "round INT NOT NULL DEFAULT 1 COMMENT '循环轮数 / Round number'," + "created_at BIGINT NOT NULL COMMENT '创建时间戳ms / Creation timestamp ms'" + ")");
+        }
+        createIndex(conn, "idx_frev_path_time", "file_revision", "file_path, created_at DESC");
+        createIndex(conn, "idx_frev_player_time", "file_revision", "player_uuid, created_at DESC");
+        createIndex(conn, "idx_frev_created", "file_revision", "created_at");
+        PluginLoggerUtil.info("数据库", "Schema v3 file_revision 表已创建");
     }
 }

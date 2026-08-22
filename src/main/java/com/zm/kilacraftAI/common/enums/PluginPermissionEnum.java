@@ -199,7 +199,15 @@ public enum PluginPermissionEnum {
     /**
      * 对话分享（生成成书分享对话）
      */
-    SHARE("kilacraft.share");
+    SHARE("kilacraft.share"),
+    /**
+     * 服务器文件读取（file_ops 读类 action：日志/配置读取、内容搜索、目录列表）
+     */
+    SERVER_FILE_READ("kilacraft.server.read"),
+    /**
+     * 服务器文件写入（file_ops 写类 action：行级编辑、整文件写、语义修改）
+     */
+    SERVER_FILE_WRITE("kilacraft.server.write");
 
     private final String node;
 

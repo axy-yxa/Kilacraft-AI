@@ -147,8 +147,7 @@ public class TaskExecutor {
         // 取消检查（generation > 0 表示有生命周期上下文）：STOP/下线后，等待型技能
         // （delay_wait 等）等待结束返回时在此短路——不执行当前及后续步骤。
         // 空摘要返回后由上层（BatchReActLoop 轮级 / outputTaskResult）的 isCancelled 检查收尾。
-        if (generation > 0 && pid != null
-                && RequestLifecycleManager.getInstance().isCancelled(pid, generation)) {
+        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, generation)) {
             return synthesizeResults(plan, baseContext, userMessage);
         }
 
@@ -202,6 +201,9 @@ public class TaskExecutor {
         }
 
         // 步骤开始（占位符解析成功后、技能实际执行前）
+        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, generation)) {
+            return synthesizeResults(plan, baseContext, userMessage);
+        }
         long stepStartTime = System.currentTimeMillis();
         notifyStepStart(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction());
 
@@ -470,8 +472,7 @@ public class TaskExecutor {
             if (result instanceof SkillResult skillResult) {
                 TaskStep step = stepMap.get(stepId);
                 if (step != null) {
-                    summary.addResult(stepId, step.getSkillName(), step.getAction(), step.getEntities(), round,
-                            skillResult.getStatus().name(), skillResult.getMessage());
+                    summary.addResult(stepId, step.getSkillName(), step.getAction(), step.getEntities(), round, skillResult.getStatus().name(), skillResult.getMessage());
                 } else {
                     // 非 plan 步骤的结果（INIT 占位/固化重放等）无实参元数据
                     summary.addResult(stepId, skillResult.getStatus().name(), skillResult.getMessage());

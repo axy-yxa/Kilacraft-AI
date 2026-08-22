@@ -166,6 +166,7 @@ security:
       - "player_analysis.player_relations" # 玩家社交关系查询：管理员查询指定玩家的社交关系 / Player social relation query: admin queries a specific player's social relations
       - "audit_log.query_logs"         # 技能执行日志查询：管理员查询指定玩家的技能使用记录 / Skill execution log query: admin queries a specific player's skill usage logs
       - "player_watch"                 # 跨玩家上下线订阅：target_player是被订阅玩家名，社交功能 / Cross-player join/quit subscription: target_player is the player being watched, social feature
+      - "file_ops"                     # 服务器文件操作：日志/配置内容与自然语言意图中的玩家名是数据不是操作对象，消毒替换会破坏 patch 匹配 / Server file ops: player names inside log/config content and intents are data, not operation targets (sanitizing them would break patch matching)
     # 近期活跃玩家缓存配置（防止通过离线玩家名绕过隔离）
     # 仅缓存"在线 + 近期离线"玩家，有界 + TTL 淘汰，避免大服历史玩家名全量驻留内存
     # 覆盖盲区：从未在本服活跃、或长期未上线的玩家不在缓存内（此类玩家无可读画像数据，风险低）
@@ -202,6 +203,60 @@ pending_resume:
   # 单续体最大恢复次数：防止 Skill bug 导致的死循环
   # Max resume rounds per slot; prevents infinite loops from buggy skills
   max_rounds: 5
+
+# ==================== 服主级文件操作配置 / Server-Ops File Operations ====================
+# file_ops 技能的沙箱与防线配置：路径白名单、读取上限、敏感项清单、语义修改内环参数
+# Sandbox & defense config for the file_ops skill: path whitelist, read caps,
+# sensitive item list, and apply_intent inner-loop parameters
+server_ops:
+  # 总开关：关闭后 file_ops 技能从意图识别列表移除
+  # Master switch; when off the file_ops skill is removed from intent recognition
+  enabled: true
+  # 可访问目录白名单（相对服务器根或绝对路径；world 类目录请勿加入）
+  # Accessible directory whitelist (relative to server root or absolute; never add world dirs)
+  allowed_dirs:
+    - "plugins"
+    - "logs"
+  # 单文件读取行数上限（行号窗口读的钳制值）
+  # Max lines per single-file read (clamp for windowed reads)
+  max_read_lines: 1000
+  # 单文件字节上限（KB），超限拒绝全量读取、引导先搜索定位
+  # Max file size in KB; larger files reject full reads and require search-first
+  max_read_bytes_kb: 256
+  # 敏感配置项清单（key 归一化后子串匹配，如 api_key/api-key/apiKey 命中 apikey）。
+  # 默认不含裸 token——max_tokens 归一化含 token 会误伤合法编辑目标；token 类密钥按实际字段名追加。
+  # 敏感项读侧掩码（***）、写侧拦截、含敏感项文件禁整文件写
+  # Sensitive config keys (normalized substring match). Bare "token" is intentionally
+  # excluded (max_tokens would false-positive); append token-like keys as needed
+  sensitive_keys:
+    - "api_key"
+    - "password"
+    - "secret"
+    - "client_key"
+    - "access_key"
+    - "private_key"
+    - "credential"
+  # apply_intent 语义修改内环参数
+  # apply_intent semantic-edit inner-loop parameters
+  apply_intent:
+    # 内环最大轮次（定位/创作/校验修正循环）
+    # Max inner-loop rounds (locate/author/validate correction cycle)
+    max_rounds: 3
+    # 内环所有定位/创作调用共享的最大 LLM 调用次数
+    # Maximum shared LLM calls across locate/author inner-loop phases
+    max_calls: 5
+    # 单次内环 LLM 调用超时（秒）
+    # Per-call LLM timeout in seconds for the inner loop
+    call_timeout_seconds: 45
+  # 写前备份与保留策略（file_revision 版本史与备份文件联动清理）
+  # Pre-write backups and retention (file_revision history cleaned in sync with backup files)
+  backup:
+    # 每个文件保留的备份份数
+    # Backup copies kept per file
+    retention_per_file: 10
+    # 备份保留天数（超期备份与版本史条目一并清理）
+    # Backup retention in days (expired backups and revision rows are pruned together)
+    retention_days: 30
 
 # ==================== 社交关系配置 / Social Relation Configuration ====================
 # 社交关系智能提取器会定期扫描这些 Skill 的审计日志，

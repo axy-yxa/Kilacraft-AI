@@ -2,9 +2,13 @@ package com.zm.kilacraftAI.service.lifecycle;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
+import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.SkillExecutionHook;
@@ -120,7 +124,13 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         stage.addProperty("action", event.action());
         stage.addProperty("status", event.status().name());
         if (event.message() != null) {
-            stage.addProperty("message", event.message());
+            String message = event.message();
+            if ("file_ops".equals(event.skillName())) {
+                ConfigManager config = KilacraftAI.getInstance() != null ? KilacraftAI.getInstance().getConfigManager() : null;
+                SensitiveItemProtector protector = config == null ? new SensitiveItemProtector() : new SensitiveItemProtector(config.getServerOpsSensitiveKeys());
+                message = FileOpsAuditSanitizer.sanitizeText(message, protector);
+            }
+            stage.addProperty("message", message);
         }
         stage.addProperty("round", event.round());
         stage.addProperty("elapsedMs", event.elapsedMs());
@@ -142,7 +152,8 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         stage.addProperty("round", event.round());
         stage.addProperty("mode", event.verdict().mode().name());
         if (event.verdict().reasoning() != null) {
-            stage.addProperty("reasoning", event.verdict().reasoning());
+            // 裁决输入含技能实参原文，reasoning 可能复述密钥——密钥形态兜底掩码
+            stage.addProperty("reasoning", FileOpsAuditSanitizer.maskSecretAssignments(event.verdict().reasoning()));
         }
         if (start != null) {
             stage.addProperty("elapsedMs", System.currentTimeMillis() - start);
@@ -215,8 +226,7 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
             PluginLoggerUtil.debug("执行轨迹", "中断摘要生成：{} 个技能段", skills.size());
             StringBuilder sb = new StringBuilder(I18nService.tr("[任务中断，执行进度]"));
             for (JsonObject skill : skills) {
-                sb.append("\n- ").append(skill.get("stepId").getAsString())
-                        .append(": [").append(skill.get("status").getAsString()).append("] ");
+                sb.append("\n- ").append(skill.get("stepId").getAsString()).append(": [").append(skill.get("status").getAsString()).append("] ");
                 if (skill.has("message")) sb.append(skill.get("message").getAsString());
             }
             return sb.toString();

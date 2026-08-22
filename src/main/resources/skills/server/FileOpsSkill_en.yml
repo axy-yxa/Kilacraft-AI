@@ -1,0 +1,99 @@
+# English version of FileOpsSkill.yml — keep action keys in sync with the Chinese version
+
+description: |
+  Read and modify files on the server: view plugin config files, read server logs, search file contents,
+  list directories, and edit config files. For server-owner ops scenarios: "check the latest errors in the log",
+  "what does this config option mean", "change this parameter in that config", "where is this config file".
+  Wanting to adjust a plugin's behavior without mentioning config files (e.g. "make knowledge retrieval return
+  a few more each time") also belongs here — achieved by locating and editing that plugin's config.
+  Does not handle in-game player data queries (player status/inventory/stats use the corresponding query skills);
+  does not execute server commands.
+
+action_descriptions:
+  file_read: |
+    Function: read a line window of a single text file, returning line-numbered content (values of sensitive
+    config items display as *** — that is protection, not an error).
+    Parameters:
+      - path (required, string): file path (based on the accessible directories, e.g. plugins/MyPlugin/config.yml)
+      - offset (optional, default 1, number (integer)): starting line number
+      - limit (optional, default 80, range 10-200, number (integer)): number of lines to read
+    Returned data fields: path, total_lines, start_line, end_line, truncated.
+    Precondition: oversized files fail; use file_search first to locate the target line, then read a window.
+
+  file_search: |
+    Function: search content in a file or directory (case-insensitive), returning hits (file, line number, line text).
+    Parameters:
+      - target (required, string): target file or directory path (directories are searched recursively for text files)
+      - pattern (required, string): search keyword (prefer short terms like English config key names)
+      - max_results (optional, default 20, range 1-50, number (integer)): max hits to return
+    Returned data fields: matches (array, each item has file, line, text), match_count, truncated.
+
+  file_list: |
+    Function: list files and subdirectories under a directory.
+    Parameters:
+      - dir (optional, default plugins, string): directory path
+      - pattern (optional, string): filename filter (supports * wildcard, e.g. *.yml)
+    Returned data fields: dir, entries (array, each item has name, type (values dir/file), size_bytes).
+
+  file_edit: |
+    Function: exact line-level edit — replace a piece of original text in the file with new text. The first call
+    returns a change preview and waits for confirmation; the write happens after the player confirms.
+    Parameters:
+      - path (required, string): file path
+      - old_text (required, string): original text to replace (must match the file content character-for-character,
+        including indentation; include adjacent context lines for uniqueness when multi-line)
+      - new_text (required, string): replacement text
+    Returned data fields: path, applied (true after confirmation).
+    Precondition: old_text must exist exactly once in the file, otherwise the call fails with the reason
+    (add context lines to fix non-uniqueness).
+
+  file_write: |
+    Function: whole-file write (create or overwrite). The first call returns a write preview and waits for
+    confirmation; existing files containing sensitive items reject whole-file writes.
+    Parameters:
+      - path (required, string): file path
+      - content (required, string): complete file content
+    Returned data fields: path, applied (true after confirmation).
+
+  file_revert: |
+    Function: roll a file back to a historical revision. Without a revision number, list the file's history
+    (id, time, change summary) and wait for the player to choose; with a revision number, show a
+    "current vs restored" change preview first and restore after confirmation (the current content is
+    backed up again before restoring, and the restore itself is also recorded).
+    Parameters:
+      - path (required, string): file path
+      - revision (optional, number (integer)): revision number to restore (from the history list)
+    Returned data fields: file, applied (true after confirmation).
+    Precondition: requires write permission; old revisions become unavailable once the retention policy
+    prunes them.
+
+  apply_intent: |
+    Function: semantic edit — describe the desired change in natural language; locating, reading, exact-edit
+    generation and validation are done automatically under a shared call budget. For cases where the intent
+    is known but the exact file content is not ("make knowledge retrieval return a few more segments").
+    Parameters:
+      - target (required, string): target file or directory path (the most relevant file is picked for directories)
+      - intent (required, string): natural-language edit intent (what to change and to what)
+    Returned data fields: file, applied (true after confirmation).
+    Precondition: requires write permission; the first call returns a change preview and waits for confirmation.
+
+hints:
+  - |
+    Routing for edit tasks: use apply_intent when only the intent is known and the exact file content is not; use
+    file_edit when the player has provided exact original and new text (more direct, no inner-loop calls); use
+    file_write to create new files.
+  - |
+    Orchestration for viewing tasks: file_search first to locate (get line numbers) → file_read with that line
+    number as the window anchor (e.g. offset around {step_0.matches[0].line} minus 20); do not file_read large
+    files in full.
+  - |
+    Values of sensitive config items (e.g. api_key) display as *** in read and search results — this is a safety
+    guard; no action can read or modify those values. When asked to change them, tell the player truthfully to
+    edit manually.
+  - |
+    All write actions (file_edit / file_write / apply_intent / file_revert) return only a preview on the first call; the actual
+    write happens after the player confirms. Confirmation requests interrupt subsequent steps in multi-step
+    tasks — this is the normal flow.
+  - |
+    Every AI write backs up the original file and leaves a revision record automatically; when something goes
+    wrong, use file_revert to roll back by revision number ("restore what was just changed").

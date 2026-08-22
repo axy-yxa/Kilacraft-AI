@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.config;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -109,6 +110,28 @@ public class ConfigManager {
     private int announcementFetchIntervalMinutes;
     @Getter
     private boolean announcementPlayerMessagesEnabled;
+
+    // 服主级文件操作配置（file_ops skill）
+    @Getter
+    private volatile boolean serverOpsEnabled;
+    @Getter
+    private volatile List<String> serverOpsAllowedDirs;
+    @Getter
+    private volatile int serverOpsMaxReadLines;
+    @Getter
+    private volatile long serverOpsMaxReadBytes;
+    @Getter
+    private volatile List<String> serverOpsSensitiveKeys;
+    @Getter
+    private volatile int serverOpsApplyMaxRounds;
+    @Getter
+    private volatile int serverOpsApplyMaxCalls;
+    @Getter
+    private volatile int serverOpsApplyCallTimeoutSeconds;
+    @Getter
+    private volatile int serverOpsBackupRetentionPerFile;
+    @Getter
+    private volatile int serverOpsBackupRetentionDays;
 
     // 内置词汇表相关
     @Getter
@@ -386,6 +409,24 @@ public class ConfigManager {
         this.announcementEnabled = config.getBoolean("announcement.enabled", true);
         this.announcementFetchIntervalMinutes = config.getInt("announcement.fetch_interval_minutes", 60);
         this.announcementPlayerMessagesEnabled = config.getBoolean("announcement.player_messages.enabled", true);
+
+        // 服主级文件操作配置（file_ops skill）
+        this.serverOpsEnabled = config.getBoolean("server_ops.enabled", true);
+        this.serverOpsAllowedDirs = new ArrayList<>(config.getStringList("server_ops.allowed_dirs"));
+        if (this.serverOpsAllowedDirs.isEmpty()) {
+            this.serverOpsAllowedDirs = new ArrayList<>(List.of("plugins", "logs"));
+        }
+        this.serverOpsMaxReadLines = Math.max(100, Math.min(5000, config.getInt("server_ops.max_read_lines", 1000)));
+        this.serverOpsMaxReadBytes = Math.max(64, config.getInt("server_ops.max_read_bytes_kb", 256)) * 1024L;
+        this.serverOpsSensitiveKeys = new ArrayList<>(config.getStringList("server_ops.sensitive_keys"));
+        if (this.serverOpsSensitiveKeys.isEmpty()) {
+            this.serverOpsSensitiveKeys = new ArrayList<>(SensitiveItemProtector.DEFAULT_SENSITIVE_KEYS);
+        }
+        this.serverOpsApplyMaxRounds = Math.max(1, Math.min(5, config.getInt("server_ops.apply_intent.max_rounds", 3)));
+        this.serverOpsApplyMaxCalls = Math.max(1, Math.min(10, config.getInt("server_ops.apply_intent.max_calls", 5)));
+        this.serverOpsApplyCallTimeoutSeconds = Math.max(10, Math.min(120, config.getInt("server_ops.apply_intent.call_timeout_seconds", 45)));
+        this.serverOpsBackupRetentionPerFile = Math.max(1, Math.min(100, config.getInt("server_ops.backup.retention_per_file", 10)));
+        this.serverOpsBackupRetentionDays = Math.max(1, Math.min(365, config.getInt("server_ops.backup.retention_days", 30)));
 
         // 加载子 Manager 配置（语言已从主配置读取，传递给需要语言感知的子 Manager）
         llmConfigManager.loadConfig();

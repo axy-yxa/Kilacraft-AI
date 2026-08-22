@@ -28,6 +28,8 @@ import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.EventCollector;
 import com.zm.kilacraftAI.service.event.MarketEventCollector;
 import com.zm.kilacraftAI.service.event.OfflineEventAggregator;
+import com.zm.kilacraftAI.service.fileops.BackupRetentionTask;
+import com.zm.kilacraftAI.service.fileops.DatabaseFileRevisionStore;
 import com.zm.kilacraftAI.service.greeting.LoginGreetingHandler;
 import com.zm.kilacraftAI.service.health.ServerHealthGuardian;
 import com.zm.kilacraftAI.service.health.SparkDataCollector;
@@ -75,6 +77,7 @@ import com.zm.kilacraftAI.skills.framework.task.VerdictService;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketActionSkill;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketQuerySkill;
 import com.zm.kilacraftAI.skills.playerwatch.PlayerWatchSkill;
+import com.zm.kilacraftAI.skills.server.FileOpsSkill;
 import com.zm.kilacraftAI.skills.utility.UtilitySkill;
 import com.zm.kilacraftAI.skills.watch.WatchSkill;
 import com.zm.kilacraftAI.skills.webfetch.WebFetchSkill;
@@ -589,6 +592,9 @@ public final class KilacraftAI extends JavaPlugin {
             }
         });
 
+        // 2.5 文件备份保留清理（每 12 小时；file_ops 的 backups 目录与 file_revision 版本史联动）
+        taskScheduler.register(new BackupRetentionTask(getDataFolder().toPath().resolve("backups"), new DatabaseFileRevisionStore(this), () -> configManager != null ? configManager.getServerOpsBackupRetentionPerFile() : 10, () -> configManager != null ? configManager.getServerOpsBackupRetentionDays() : 30));
+
         // 3. 事件清理（每 6 小时，条件注册）
         taskScheduler.register(new ManagedTask() {
             @Override
@@ -887,6 +893,9 @@ public final class KilacraftAI extends JavaPlugin {
         if (getServer().getPluginManager().getPlugin("CMI") != null) {
             skillManager.registerSkill(new CMISkill());
         }
+
+        // 服务器文件操作技能（无外部依赖；可用性由 server_ops.enabled 配置闸门控制）
+        skillManager.registerSkill(new FileOpsSkill());
 
         // 管理员技能（无外部依赖，数据源为项目数据库表或 Release API）
         skillManager.registerSkill(new ServerHealthSkill());

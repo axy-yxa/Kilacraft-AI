@@ -9,6 +9,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.LongSupplier;
 
 /**
@@ -35,6 +36,32 @@ public class PendingResumeManager implements Listener {
      * 使 maxRounds 能正确计数恢复轮次。随 {@link #clear} 一并清理。
      */
     private static final Map<UUID, Integer> RESUME_CARRY = new ConcurrentHashMap<>();
+
+    /**
+     * 槽位清理回调（业务方向注册，如文件编辑暂存与续体槽位同生命周期清理）。
+     * 框架不感知具体实现——避免 resume 框架反向依赖业务服务层。
+     */
+    private static final List<java.util.function.Consumer<UUID>> CLEANUP_CALLBACKS = new CopyOnWriteArrayList<>();
+
+    /**
+     * 注册清理回调：玩家槽位被 clear/cancel/下线清理时同步收到玩家 ID。
+     * 回调异常被隔离，不影响槽位清理主路径。
+     */
+    public static void registerCleanupCallback(java.util.function.Consumer<UUID> callback) {
+        if (callback != null) {
+            CLEANUP_CALLBACKS.add(callback);
+        }
+    }
+
+    private static void fireCleanupCallbacks(UUID playerId) {
+        for (java.util.function.Consumer<UUID> callback : CLEANUP_CALLBACKS) {
+            try {
+                callback.accept(playerId);
+            } catch (Throwable t) {
+                PluginLoggerUtil.debug("续体", "清理回调异常: {}", t.getMessage());
+            }
+        }
+    }
 
     /**
      * 可注入时钟（测试用），生产代码经 {@link #now()} 读取。
@@ -146,6 +173,7 @@ public class PendingResumeManager implements Listener {
         if (playerId != null) {
             SLOTS.remove(playerId);
             RESUME_CARRY.remove(playerId);
+            fireCleanupCallbacks(playerId);
         }
     }
 
@@ -191,6 +219,7 @@ public class PendingResumeManager implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         SLOTS.remove(id);
         RESUME_CARRY.remove(id);
+        fireCleanupCallbacks(id);
     }
 
     /**
