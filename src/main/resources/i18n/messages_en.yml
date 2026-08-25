@@ -2353,7 +2353,7 @@ messages:
   "未找到插件 JAR: {}": "Plugin JAR not found: {}"
   "JAR 内无默认配置: {}（该插件可能不打包默认配置文件）": "No default config in JAR: {} (the plugin may not package a default config file)"
   "插件 {} 的 {} 与 JAR 默认配置一致（无差异）": "Plugin {} — {} is identical to the JAR default (no differences)"
-  "插件 {} 的 {} 与 JAR 默认配置对照（已脱敏）：\n{}": "Plugin {} — {} compared against the JAR default (sanitized):\n{}"
+  "插件 {} 的 {} 与 JAR 默认配置对照（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）：\n{}": "Plugin {} — {} compared against the JAR default (sanitized; '-' = JAR-default-only, '+' = current-config-only):\n{}"
   "未找到插件: {}（既未加载也无匹配 JAR）": "Plugin not found: {} (neither loaded nor a matching JAR)"
   "读取插件信息失败: {}": "Failed to read plugin info: {}"
   "插件：{}": "Plugin: {}"

@@ -294,7 +294,7 @@ public class ConfigReadSkill implements Skill {
                 if (diff.text().isBlank()) {
                     return SkillResult.success(I18nService.tr("插件 {} 的 {} 与 JAR 默认配置一致（无差异）", pluginName, file), data);
                 }
-                String message = I18nService.tr("插件 {} 的 {} 与 JAR 默认配置对照（已脱敏）：\n{}", pluginName, file, diff.text());
+                String message = I18nService.tr("插件 {} 的 {} 与 JAR 默认配置对照（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）：\n{}", pluginName, file, diff.text());
                 return SkillResult.success(message, data);
             } catch (FileOpsException e) {
                 return SkillResult.failure(e.getMessage());
