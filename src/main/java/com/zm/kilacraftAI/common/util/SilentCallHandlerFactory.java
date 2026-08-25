@@ -1,7 +1,6 @@
 package com.zm.kilacraftAI.common.util;
 
 import com.zm.kilacraftAI.handler.AIResponseHandler;
-import com.zm.kilacraftAI.i18n.I18nService;
 
 import java.util.UUID;
 
@@ -22,18 +21,23 @@ public final class SilentCallHandlerFactory {
     }
 
     /**
-     * 构造静默 handler。
+     * 构造静默 handler（旁路调用传 sessionId=0）。
      *
      * @param playerId   玩家 UUID（注册 inFlightCalls，下线可取消）
+     * @param sessionId  会话归属（无会话上下文传 0）
      * @param playerName 玩家名
-     * @param logModule  错误日志模块名（如 "对话推荐" / "触发指令"）
-     * @return 静默 handler（showResponse no-op，非流式）
+     * @param logModule  错误日志模块名
      */
-    public static AIResponseHandler silent(UUID playerId, String playerName, String logModule) {
+    public static AIResponseHandler silent(UUID playerId, long sessionId, String playerName, String logModule) {
         return new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
                 return playerId;
+            }
+
+            @Override
+            public long getSessionId() {
+                return sessionId;
             }
 
             @Override
@@ -52,7 +56,7 @@ public final class SilentCallHandlerFactory {
 
             @Override
             public void handleError(String errorMessage) {
-                PluginLoggerUtil.debug(logModule, I18nService.tr("LLM 调用错误: {}", errorMessage));
+                PluginLoggerUtil.debug(logModule, "LLM 调用错误: {}", errorMessage);
             }
 
             @Override

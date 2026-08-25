@@ -3,6 +3,8 @@ package com.zm.kilacraftAI.service.mod;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -26,10 +28,7 @@ public class ModConnectionManager {
     }
 
     /**
-     * 判断玩家是否已安装 Mod 且握手成功——输出分流的唯一判断点。
-     *
-     * @param playerId 玩家 UUID
-     * @return true 表示该玩家的 AI 回复应走 Mod 通道
+     * 是否已安装 Mod 且握手成功——输出分流的唯一判断点。
      */
     public boolean isModReady(UUID playerId) {
         return readyPlayers.getOrDefault(playerId, false);
@@ -51,12 +50,8 @@ public class ModConnectionManager {
     }
 
     /**
-     * 计算当前服务端能力位（握手 HELLO 包下发用）。
-     *
-     * <p>webSearch：{@code web.yml} 的 {@code search.enabled} 且至少一个供应商已配置 API key。
-     * deepThinking：{@code llm.yml} 的 {@code llm.deep_thinking_enabled}（服主确认模型与
-     * max_tokens 预算支持后开启）。
-     * shareEnabled：{@code config.yml} 的 {@code settings.share_enabled}（刷书防护入口）。</p>
+     * 计算当前服务端能力位（HELLO 下发用）：webSearch = web.yml search.enabled 且有供应商
+     * 已配置 key；deepThinking = llm.yml 总开关；shareEnabled = config.yml share_enabled（刷书防护）。
      */
     public Capabilities capabilities() {
         boolean webSearch = plugin.getWebConfigManager() != null && plugin.getWebConfigManager().isSearchEnabled() && plugin.getWebConfigManager().hasAnyProviderConfigured();
@@ -80,7 +75,7 @@ public class ModConnectionManager {
     /**
      * 获取所有已握手就绪的玩家 UUID（reload 重发 HELLO 用）。
      */
-    public java.util.Set<UUID> getReadyPlayerIds() {
-        return new java.util.HashSet<>(readyPlayers.keySet());
+    public Set<UUID> getReadyPlayerIds() {
+        return new HashSet<>(readyPlayers.keySet());
     }
 }

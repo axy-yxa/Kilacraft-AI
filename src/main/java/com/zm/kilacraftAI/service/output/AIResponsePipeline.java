@@ -45,7 +45,7 @@ public class AIResponsePipeline {
      * @param rawMessage 原始消息（未格式化，可能包含 Markdown）
      * @param scenario   输出场景（用于场景级载体配置）
      */
-    public void send(Player player, String rawMessage, OutputScenarioEnum scenario) {
+    public void send(Player player, String rawMessage, OutputScenarioEnum scenario, long sessionId) {
         if (player == null || rawMessage == null) {
             return;
         }
@@ -59,7 +59,7 @@ public class AIResponsePipeline {
 
         // Mod 通道分流：玩家主动对话进 Mod，被动推送走原生（判定标准见 shouldRouteToMod）
         if (shouldRouteToMod(player, scenario)) {
-            plugin.getModChannelHandler().sendStreamMessage(player, rawMessage, scenario);
+            plugin.getModChannelHandler().sendStreamMessage(player, rawMessage, scenario, sessionId);
             return;
         }
 
@@ -112,19 +112,19 @@ public class AIResponsePipeline {
      * @param channel 输出载体（由调用方传入场景配置）
      * @param silent  是否静默启动（不显示占位符，仅初始化状态机）
      */
-    public void startStream(Player player, OutputChannelEnum channel, boolean silent) {
+    public void startStream(Player player, OutputChannelEnum channel, boolean silent, long sessionId) {
         if (player == null) {
             return;
         }
         // Mod 通道分流：Mod 玩家恒流式（独立于全局 stream.enabled），直接发 STREAM_START
         if (modReady(player)) {
-            plugin.getModChannelHandler().sendStreamStart(player, OutputScenarioEnum.NORMAL_CHAT);
+            plugin.getModChannelHandler().sendStreamStart(player, sessionId, OutputScenarioEnum.NORMAL_CHAT);
             return;
         }
         if (!config.isStreamEnabled()) {
             return;
         }
-        streamOutputManager.startGeneration(player, channel, silent);
+        streamOutputManager.startGeneration(player, sessionId, channel, silent);
     }
 
     /**
@@ -137,19 +137,19 @@ public class AIResponsePipeline {
      * @param currentMessage 累积的完整消息
      * @param channel        输出载体（由调用方传入场景配置）
      */
-    public void updateStream(Player player, String chunk, String currentMessage, OutputChannelEnum channel) {
+    public void updateStream(Player player, String chunk, String currentMessage, OutputChannelEnum channel, long sessionId) {
         if (player == null) {
             return;
         }
         // Mod 通道分流：发原始 Markdown 增量，不走原生状态机
         if (modReady(player)) {
-            plugin.getModChannelHandler().sendStreamChunk(player, chunk);
+            plugin.getModChannelHandler().sendStreamChunk(player, sessionId, chunk);
             return;
         }
         if (!config.isStreamEnabled()) {
             return;
         }
-        streamOutputManager.updateStreamChunk(player, chunk, currentMessage, channel);
+        streamOutputManager.updateStreamChunk(player, sessionId, chunk, currentMessage, channel);
     }
 
     /**
@@ -163,14 +163,14 @@ public class AIResponsePipeline {
      * @param finalMessage 最终完整消息（原始文本，未格式化）
      * @param scenario     输出场景（用于场景级载体配置）
      */
-    public void completeStream(Player player, String finalMessage, OutputScenarioEnum scenario) {
+    public void completeStream(Player player, String finalMessage, OutputScenarioEnum scenario, long sessionId) {
         if (player == null) {
             return;
         }
 
         // Mod 通道分流：发完整原始 Markdown 作为 STREAM_END，不走原生状态机
         if (modReady(player)) {
-            plugin.getModChannelHandler().sendStreamMessage(player, finalMessage, scenario);
+            plugin.getModChannelHandler().sendStreamMessage(player, finalMessage, scenario, sessionId);
             PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), finalMessage);
             if (soundEffectManager != null) {
                 soundEffectManager.playResponseSound(player);
@@ -186,7 +186,7 @@ public class AIResponsePipeline {
         String formatted = formatMessage(finalMessage, true);
 
         // 所有载体操作统一在 StreamOutputManager 内部主线程执行，只操作一次
-        streamOutputManager.completeGeneration(player, formatted, channel);
+        streamOutputManager.completeGeneration(player, sessionId, formatted, channel);
 
         PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), finalMessage);
         if (soundEffectManager != null) {
@@ -199,18 +199,18 @@ public class AIResponsePipeline {
      *
      * @param player 目标玩家
      */
-    public void cancelStream(Player player) {
+    public void cancelStream(Player player, long sessionId) {
         if (player == null) {
             return;
         }
         if (modReady(player)) {
-            plugin.getModChannelHandler().sendStreamCancel(player, "cancelled");
+            plugin.getModChannelHandler().sendStreamCancel(player, sessionId, "cancelled");
             return;
         }
         if (!config.isStreamEnabled()) {
             return;
         }
-        streamOutputManager.cancelGeneration(player);
+        streamOutputManager.cancelGeneration(player, sessionId);
     }
 
     /**

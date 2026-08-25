@@ -20,8 +20,8 @@ public final class KilacraftVerdictCompleteEvent extends KilacraftLifecycleEvent
     private final String mode;
     private final String reasoning;
 
-    public KilacraftVerdictCompleteEvent(UUID playerId, int round, int maxRounds, String mode, String reasoning) {
-        super(playerId);
+    public KilacraftVerdictCompleteEvent(UUID playerId, long sessionId, int round, int maxRounds, String mode, String reasoning) {
+        super(playerId, sessionId);
         this.round = round;
         this.maxRounds = maxRounds;
         this.mode = mode;

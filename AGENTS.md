@@ -57,7 +57,7 @@ mvn -o clean test
 
 ```
 ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
-  └─ 异步懒加载历史（ConversationPersistenceService.loadHistoryIfNeeded）
+  └─ 会话解析（ConversationManager.resolveSession：活跃会话快路径；无则单飞建新会话行——标题=首条消息直写）
      └─ AIRequestHandler.handleAIRequest → buildPlayerContext(RequestContext) → handleAIRequestInternal
         ├─ [短路] PendingResumeManager 有活跃槽位 → classifyPendingResponse（关键词免 LLM / 单次 LLM 分类）→ handlePendingAction
         └─ runNormalRecognition → SkillIntentRecognizer.recognizeIntent（两阶段，.orTimeout(120s)）
@@ -75,7 +75,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **后台 LLM 调用绝不打扰玩家**：意图识别 / 续体分类统一用 `buildSilentHandler`（`SkillIntentRecognizer`），`isStreamOutputEnabled()=false`。
 - **§c 错误信号协议**（§2.4）。
 - **system 提示词必须纯静态（缓存命中率核心约束）**：所有 LLM 调用的 system 消息**不得含任何每玩家或每请求变化的占位符**（`{player}`、`{time}`、`{online_players}`、坐标、画像等）。供应商前缀缓存按「从第 0 字节起连续相同前缀」命中，system 一旦混入动态内容，前缀从该处失效，多玩家场景缓存命中归零。`GenericLLMProvider.buildRequestBody` 对 system 只追加静态 `langDirective`，**不再做任何占位符替换**——system 文本由调用方保证纯静态。**全局语言与思考要求指令**（`ConfigManager.LANGUAGE_DIRECTIVE_ZH/EN` + `getLanguageDirective()`，`buildRequestBody` **前置注入** system 第 0 字节起）：①思考过程与最终输出的语言必须跟随服务器配置语言（思考流不受输出层约束，不显式约束时推理模型常以英语思考，zh 模式也注入）；②思考表达规范：不复述提示词/技能描述/JSON 结构原文（允许简短引用关键规则/参数名）、最终回复（含 JSON）不得出现在思考中（防 answer-in-reasoning 双倍 token 与提示词暴露）。**前置注入的缓存理由**：INTENT_PHASE1/2 的权限过滤技能列表与 SUGGESTION 的技能摘要是半静态内容（跨玩家可变）且位于静态模板之后——指令若追加在 system 末尾会落在半静态内容之后，权限不同的玩家前缀在技能列表处断裂、指令随尾段不进缓存；前置注入使指令成为所有玩家共享的缓存前缀起点。指令按服务器语言模式静态选择，不破坏缓存前缀。玩家身份/实时状态等动态信息统一经 `buildDynamicContext` → `buildUserContent` 注入 **user 消息**（`PlayerMetaCollector` 含玩家名、`ProfileManager` 含画像）。**三个入口例外：不注入动态上下文**（`buildDynamicContext` 内按 `cacheCallTypeEnum` 短路：INTENT_PHASE1/INTENT_PHASE2/PENDING_RESUME）——识别输入只含当前话语+历史+技能描述，画像/实时状态会诱导倾向性选择与参数编造，物理隔离优于提示词声明。**时间例外**：Phase 2 与裁决（VERDICT）的 **user 内容**注入一行当前时间（`SkillIntentRecognizer.buildUserPromptWithDate` / `VerdictService.buildVerdictUserContent`）——日历日期非画像/状态，仅作相对日期（「昨天」「这个月1号」）换算绝对日期的锚点；system 不碰、缓存无影响、检索词不污染（时间行在「用户说：」之前）。**裁决输入契约**：每行步骤结果为 `- stepId skill.action(参数=值) [第N轮]: [状态] 内容`——entities（输入实参）是裁决构造 entityOverrides 的唯一合法参数名来源（禁自造；「data 不进 LLM」的红线针对 SkillResult.data 执行结果，两回事）。触发指令构造（TriggerActionPresenter）同样不注入动态上下文——但走「传 null player」约定（接口 Javadoc：null 表示无玩家上下文），不占用短路列表；且 cacheCallTypeEnum 传 null 不参与缓存统计（token 极少、频率极低）。新增任何 AI 调用入口时，system 只放角色定义 + 行为规则，动态数据一律走 user 端。
-- **`RequestContext`**（`AIRequestHandler` 内 record）：`name/player/history/sendResponse/sendError/scenario/isBroadcast/source/executionSource`。仅玩家流程构建；控制台 AI 对话路径不存在，勿重建。
+- **`RequestContext`**（`AIRequestHandler` 内 record）：`name/player/sessionId/history/sendResponse/sendError/scenario/isBroadcast/source/executionSource`。sessionId 是会话归属唯一真源——整条链路（执行/裁决/trace/流式/写历史）只认 ctx 携带的会话，与「当前查看哪个会话」解耦。仅玩家流程构建；控制台 AI 对话路径不存在，勿重建。
 
 ### 2.3 线程与并发模型
 
@@ -118,7 +118,7 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 | 包 | 职责 |
 |----|------|
 | `(root)` | `KilacraftAI` 主类（生命周期、单例、技能注册、Spark/Admin 初始化） |
-| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/clear/chat/knowledge/plugins/personalities/suggestion/tasks/profile/notify/announcement/usage/history/memory/skills/run/doctor/cache/about/share）+ TabCompleter |
+| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/chat/session/knowledge/plugins/personalities/suggestion/tasks/profile/notify/announcement/usage/memory/skills/run/doctor/cache/about/share）+ TabCompleter |
 | `common/enums` | 枚举（权限 `PluginPermissionEnum`、输出载体/场景（含 `OutputScenarioEnum`）、对话来源（含 `ConversationSourceEnum`）等） |
 | `common/util` | 工具类：`PluginLoggerUtil`（自带 i18n）、`LLMResponseUtil`（§c 协议）、`FoliaCompat` 委托等 |
 | `compat/folia` | `FoliaCompat` + `FoliaReflection`：Spigot/Folia 调度抽象、IO 线程池、命令派发 |
@@ -247,7 +247,15 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 
    两者都确认后才可开始。
 2. **出问题立即停止，禁止自行修复**：如果批量操作后 `mvn -o compile` 失败，第一条规则是**停止一切操作，报告维护者**。绝不执行 `git checkout`、`git stash apply`、`git show :$f` 等对工作目录/暂存区有副作用的命令——这些操作的连锁影响对维护者不可见，会毁灭性恶化局面。
-3. **强制验证门槛**：每完成一个独立功能模块的代码修改后，必须 `mvn -o clean test` 通过。上一个模块验证未通过前，绝不进入下一个模块。
+3. **强制验证门槛（分层）**：验证分三层，按所处阶段选最小足够的一层——
+   - **迭代修复循环**（编译错误定位、单点修复验证）：只跑 `mvn -o compile` 与 `mvn -o test -Dtest=<受影响的测试类>`（§1 已支持定向）。禁止在修复循环里反复跑全量 `clean test`——全量单次约 20s+ 但围绕它的调用链在高上下文位，是额度消耗的主要放大器之一。
+   - **模块完成边界**（一个独立功能模块的全部修改完成）：必须 `mvn -o clean test` 全量通过。上一个模块全量未过，绝不进入下一个模块。
+   - 规则 1(a) 的基准验证在每个批量修改批次开始时执行一次即可，批内迭代不重复跑。
+4. **行尾首检**：服务端工作区 CRLF 与部分测试/文档 LF 混布。任何批量文本编辑脚本必须先探测目标文件行尾（读前几百字节判断 `
+` 是否存在），替换 pattern 统一做双形态匹配（`
+` 与 `
+` 两套）；禁止假设行尾——行尾不匹配会让脚本静默 MISS 或断言失败，同一坑重复触发多轮重跑是已实证的最大无效工作量来源之一。
+5. **批量脚本规范**：替换 pattern 必须锚定完整上下文（含前后行/完整方法签名），禁止裸短模式全局替换——枚举项、常量列表等结构化代码极易误伤相邻条目；脚本内每个替换必须带出现次数断言（count == 预期，多一次少一次都拒写）；脚本失败后禁止盲改重跑——先 `git diff <file>` 确认哪些编辑已落盘，再决定续跑还是修复（rep 型函数应在全部替换成功后才写文件，天然整批原子；中途断言失败则该文件未被写入）。
 
 ### 6.7 方案设计与优化决策规范（成本收益原则）
 
@@ -323,13 +331,23 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 
 ---
 
+### 6.10 大型实施的会话拆分与上下文纪律
+
+大规模改造（跨多个实施阶段 / 涉及文件数十个）的额度成本主要来自**单会话上下文的复利**：上下文只增不减，每次工具调用都重新处理全部历史，几百次调用 × 持续膨胀的上下文 = 平方级放大。纪律如下：
+
+1. **按方案阶段拆会话**：实施方案（wiki/待实施/ 或 plan 模式产物）写明实施顺序后，每个阶段（Gate）独立开会话执行；新会话开工前重读方案对应章节 + `git diff --stat` 重建现场认知，收尾时在方案文档勾选该阶段进度。方案文档是跨会话的唯一可靠交接物——写得越精确，拆会话的质量损失越小。
+2. **上下文压缩后先重建现场**：会话中途被压缩后继续编码，必须先 `git diff --stat` + 抽验关键改动文件（压缩摘要可能丢失「哪些编辑已应用」的精确状态，盲目续编会对已改代码二次套用 pattern）。
+3. **大文件禁止无定位全文读**：超过 400 行的文件先 grep 锚定符号/行号，再按范围读（±40 行）；仅当需要整文件重写时才允许全文读入。全文读入的大文件会永久占据后续所有调用的上下文。
+4. **调研代理节制**：规划期 Explore 代理是隐藏的额度大头（每个数十万至百万 token）。优先复用已有文档与记忆；确需代理时按问题域合并（≤3 个），并明确要求「结论优先、不贴文件全文」。
+
 ## 7. 关键设计约束 — 勿擅改（改动前先与维护者确认）
 
 这些是经过深思的既有设计，看起来像 bug 或「可以更好」，但改了会破坏正确性或返工：
 
 - **NEED_INFO 续体只重放单步**：多步任务遇到 NEED_INFO，玩家确认后只重放当前那一步，不重展开整个 TaskPlan。勿自行改成整 plan 重建。
 - **conversation.trace 执行轨迹持久化（取代 reasoning 列）**：schema v3 加 `trace TEXT`（JSON，stages 数组：reasoning 段 phase+content+elapsedMs / skill 段 stepId+skill+action+status+message+round+elapsedMs / verdict 段 round+mode+reasoning+elapsedMs——reasoning/verdict 段耗时由收集器 onLlmCallComplete/onVerdictComplete 按开始时间戳现算，skill 段沿用 StepEvent）与 `elapsed_ms BIGINT`（assistant 回复端到端耗时，RequestContext.requestStartedAt 起算、saveToHistory 写入、HISTORY_SYNC 下发），不再有独立的 reasoning 列。DB 是真源——下线重连/重启/滚动加载均从 DB 取完整轨迹（无盲区）。`RequestTraceCollector`（`service/lifecycle/`）是 per-request 临时累积器（三接口 hook：`onReasoningChunk`/`onLlmCallComplete` 收 reasoning、`onStepComplete` 收 skill、`onVerdictComplete` 收 verdict），终态一次性 `getAndSerialize` 序列化随 saveToHistory 写入。**勿改成每阶段同步持久化**（write-behind 终态一次写，同 conversation 现状语义）；`SSEParseResult.reasoning` 回传完整思考链（`fireLlmCallComplete` 回传实际 reasoning，供收集器按阶段封段）。
-- **断点续传不建表，靠对话历史 + LLM 自主决策 + committed 兜底**：不新建 task_session 表 / 续传注入机制 / 同步通路（过度设计）。中断时 `endRequest` 兜底写入（user + `buildInterruptSummary` 执行进度摘要 + trace，**含思考到一半的内容**——`onReasoningChunk` 持续累积 pendingReasoning，HTTP 中断未触发 `onLlmCallComplete` 时 `getAndSerialize` 仍封段带出）。下次请求 LLM 从历史 content 读执行进度摘要自主决策续传（继续/重做/询问玩家）。玩家 `/kila clear` 丢上下文 = 玩家自己的责任。committed 是代码兜底，非主防线。
+- **多会话模型（会话系统改造，2026-08-23 实施）**：对话按 `kca_conversation_session` 会话实体组织，`conversation.session_id` 归属（0=旁路桶：greeting/人格/遗留）。核心不变量：①**重登默认新会话**——主池懒加载已删除，切换/恢复（`switchSession`/OPEN_UI 声明）是唯一 DB 加载路径；②**会话行懒创建**——首条消息时 INSERT（标题=首条消息截 32 code points 直写），无空行垃圾；③**选中权归客户端进程**——无服务端指针持久化，OPEN_UI 携带 selectedSessionId 声明恢复，客户端重启=无声明=新会话视图（clear:true 空 sync——客户端免疫层忽略普通空 sync）；④**会话级并发**——请求绑定 ctx.sessionId，同会话在途拒绝（REJECTED in_flight）、跨会话自由并发；切换/新会话零门禁零副作用；⑤**SessionKey 复合键控**——RequestLifecycleManager/RequestTraceCollector/PendingResumeManager/CommittedActionCache/ModLifecycleListener/GenericLLMProvider 三 map/StreamOutputManager/PendingEditStash/SkillInternalCallSupport 全部 per-(player,session) 键控，双会话并发数据不串；⑥**归属校验红线**——SESSION_SWITCH/USER_INPUT/OPEN_UI 携带的 sessionId 必须经 isSessionOwnedBy 校验（防伪造他人会话 id）；⑦**submit 入队时捕获 sessionId**——切换后旧会话消息按各自归属落盘（FIFO 不串会话）。`/kila clear` 与 `/kila history` 已彻底移除（会话模型下无存在意义），`/kila session list/new/switch/show` 承接。
+- **断点续传不建表，靠对话历史 + LLM 自主决策 + committed 兜底**：不新建 task_session 表 / 续传注入机制 / 同步通路（过度设计）。中断时 `endRequest` 兜底写入（user + `buildInterruptSummary` 执行进度摘要 + trace，**含思考到一半的内容**——`onReasoningChunk` 持续累积 pendingReasoning，HTTP 中断未触发 `onLlmCallComplete` 时 `getAndSerialize` 仍封段带出）。下次请求 LLM 从历史 content 读执行进度摘要自主决策续传（继续/重做/询问玩家）。玩家切走会话不回 = 玩家自己的选择。committed 是代码兜底，非主防线。
 - **CommittedActionCache committed 跨请求，逻辑任务边界清空**（`service/lifecycle/`）：per-player 内存态签名集（`CumulativeResults.commit` 委托写入 + `isCommitted` 委托查询），**正常完成（outputTaskResult DONE 转述成功）清空、中断保留、`onPlayerQuit` 清理**。生命周期边界 = 一个完整逻辑任务（开始→中断→续→正常结束）。连续相同操作（每次正常完成清空）不误挡；中断续传时已执行副作用不重复。进程重启丢（有意——trace 历史兜底）。主防线是 trace 历史（LLM 看到进度不重做），committed 是 LLM 万一忽略时的硬挡。
 - **勿重建 STAGE_BREAK 协议或独立 reasoning 列**：reasoning 统一进 trace 的 reasoning 段 content，由 RequestTraceCollector 结构化收集。
 - **知识库统一无结构、不加元数据**：召回靠内容优化 + 检索引擎调优（语料播种词典、软阈值、RRF），不引入结构化标签。

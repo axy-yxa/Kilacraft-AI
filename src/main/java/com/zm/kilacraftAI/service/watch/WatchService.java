@@ -10,6 +10,7 @@ import com.zm.kilacraftAI.config.WatchConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import com.zm.kilacraftAI.service.event.EventCollector;
+import com.zm.kilacraftAI.service.lifecycle.RequestTraceCollector;
 import com.zm.kilacraftAI.skills.framework.*;
 import com.zm.kilacraftAI.skills.framework.task.AnalysisSummary;
 import com.zm.kilacraftAI.skills.framework.task.LLMOutputCoordinator;
@@ -541,11 +542,13 @@ public final class WatchService implements Listener {
             if (coordinator == null) return;
             SkillContext ctx = new SkillContext(player, "notify", Map.of());
             AnalysisSummary summary = new AnalysisSummary().userMessage(userMessage).injectEventTrigger(eventDescription);
-            coordinator.outputAnalysisResult(player, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.NOTIFICATION, false, CacheCallTypeEnum.SECONDARY_ANALYSIS).thenAccept(result -> {
+            coordinator.outputAnalysisResult(player, summary, ctx, new ArrayDeque<>(), OutputScenarioEnum.NOTIFICATION, false, CacheCallTypeEnum.SECONDARY_ANALYSIS, 0).thenAccept(result -> {
                 if (player.isOnline() && plugin.getTriggerActionPresenter() != null) {
                     plugin.getTriggerActionPresenter().present(player, userMessage, intentText);
                 }
-            });
+            }).whenComplete((r, t) ->
+                    // 旁路桶消费：通知思考链落入 (pid, 0) 收集桶但无持久化消费方，主动清掉防触发累积
+                    RequestTraceCollector.getInstance().getAndSerialize(player.getUniqueId(), 0));
         } catch (Exception e) {
             PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("通知玩家失败: {}", e.getMessage()));
         }

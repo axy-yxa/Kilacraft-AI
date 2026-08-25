@@ -19,8 +19,8 @@ public final class KilacraftReasoningChunkEvent extends KilacraftLifecycleEvent 
     private final String delta;
     private final String accumulated;
 
-    public KilacraftReasoningChunkEvent(UUID playerId, String cacheCallType, String delta, String accumulated) {
-        super(playerId);
+    public KilacraftReasoningChunkEvent(UUID playerId, long sessionId, String cacheCallType, String delta, String accumulated) {
+        super(playerId, sessionId);
         this.cacheCallType = cacheCallType;
         this.delta = delta;
         this.accumulated = accumulated;

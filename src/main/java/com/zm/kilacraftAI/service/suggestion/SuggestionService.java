@@ -56,7 +56,7 @@ public class SuggestionService {
      * @param scenario   当前输出场景
      * @param source     本次对话来源（CHAT 直接 return）
      */
-    public void generateAsync(Player player, Deque<ConversationManager.Message> history, String playerName, OutputScenarioEnum scenario, ConversationSourceEnum source) {
+    public void generateAsync(Player player, Deque<ConversationManager.Message> history, String playerName, OutputScenarioEnum scenario, ConversationSourceEnum source, long sessionId) {
 
         // 门控：全局开关、连续对话模式不触发、场景过滤、玩家级 opt-out
         // 每个门控加 debug：玩家问"为什么没推荐"时可从日志定位是哪个门控挡的
@@ -89,7 +89,7 @@ public class SuggestionService {
         SuggestionPromptBuilder.SuggestionPrompt prompt = promptBuilder.build(player);
 
         // 静默 handler（通用工厂）：响应只从 future 拿，不向玩家输出（见 SilentCallHandlerFactory）
-        AIResponseHandler handler = SilentCallHandlerFactory.silent(player.getUniqueId(), playerName, "对话推荐");
+        AIResponseHandler handler = SilentCallHandlerFactory.silent(player.getUniqueId(), sessionId, playerName, "对话推荐");
 
         // 截断 history 到最近 N 轮（复用 intent_history_count，与主对话意图识别同源）。
         // 浅拷贝快照（Message 字段不可变，浅拷贝=深拷贝语义）后再裁剪，避免影响调用方的 history。
@@ -115,7 +115,7 @@ public class SuggestionService {
 
             // Mod 通道分流：装了 Mod 的玩家走 RECOMMEND 包（Mod 自渲染可点击按钮），否则原生聊天框展示
             if (plugin.getModConnectionManager() != null && plugin.getModChannelHandler() != null && plugin.getModConnectionManager().isModReady(player.getUniqueId())) {
-                plugin.getModChannelHandler().sendRecommend(player, suggestions);
+                plugin.getModChannelHandler().sendRecommend(player, sessionId, suggestions);
             } else {
                 displayer.display(player, suggestions, config.getDisplayTitle(), config.getDisplayClickHint(), config.getDisplaySeparator());
             }

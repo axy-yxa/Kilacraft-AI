@@ -38,7 +38,7 @@ public class ModListener implements Listener {
         FoliaCompat.runTaskLater(plugin, () -> {
             if (event.getPlayer().isOnline()) {
                 channelHandler.sendHello(event.getPlayer());
-                // 握手超时检查：约 6 秒后仍未收到 ACK 视为未装 Mod（功能上无需动作——isModReady 默认 false 已降级）
+                // 约 6 秒未回 ACK 即未装 Mod——无需动作，isModReady 默认 false 已降级
                 FoliaCompat.runTaskLater(plugin, () -> {
                     if (event.getPlayer().isOnline() && !connectionManager.isModReady(event.getPlayer().getUniqueId())) {
                         PluginLoggerUtil.debug("Mod通道", "玩家 {} 握手超时，判定为未安装 Mod", event.getPlayer().getName());

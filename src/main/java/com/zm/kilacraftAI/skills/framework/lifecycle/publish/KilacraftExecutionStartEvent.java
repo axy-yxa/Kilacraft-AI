@@ -19,8 +19,8 @@ public final class KilacraftExecutionStartEvent extends KilacraftLifecycleEvent 
     private final int stepCount;
     private final int maxRounds;
 
-    public KilacraftExecutionStartEvent(UUID playerId, String goal, int stepCount, int maxRounds) {
-        super(playerId);
+    public KilacraftExecutionStartEvent(UUID playerId, long sessionId, String goal, int stepCount, int maxRounds) {
+        super(playerId, sessionId);
         this.goal = goal;
         this.stepCount = stepCount;
         this.maxRounds = maxRounds;

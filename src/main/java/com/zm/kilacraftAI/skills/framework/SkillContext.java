@@ -47,6 +47,13 @@ public class SkillContext {
     private boolean confirmed;
 
     /**
+     * 请求归属的会话 ID（0 = 第三方技能/无会话上下文）。编排层注入，技能经
+     * {@link #getSessionId()} 取用——skill 内部 LLM 调用（SkillInternalCallSupport）与
+     * 文件编辑暂存等会话键控组件以此为会话归属来源。
+     */
+    private long sessionId;
+
+    /**
      * 循环执行的轮数（1 起算，最小 1，不存在 0）：
      * 1 = 单轮（maxRounds&lt;=1，不走裁决直接转述）；2+ = 裁决循环的修正轮（maxRounds&gt;=2）。
      * 默认 1（单次执行即 1 轮）；BatchReActLoop 按轮次 withRound(round) 覆盖（1,2,3...）。
@@ -96,6 +103,14 @@ public class SkillContext {
      */
     public int getRound() {
         return round;
+    }
+
+    /**
+     * 设置会话归属（链式，框架内部使用；TaskExecutor 构造时注入）。
+     */
+    public SkillContext withSessionId(long sessionId) {
+        this.sessionId = sessionId;
+        return this;
     }
 
     /**

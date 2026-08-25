@@ -22,29 +22,35 @@
 #
 # ============ 以下为 Kilacraft-AI 插件内置命令 ============
 
-## kila clear
-说明: 清除自己的 AI 对话历史
-示例: kila clear
-权限: kilacraft.clear.self
-关键词: 清除对话, 清空聊天记录, 重置对话, 重新开始
+## kila session
+说明: 管理自己的对话会话（列出历史会话）
+示例: kila session list
+权限: kilacraft.session.use
+关键词: 会话列表, 历史会话, 之前的话题, 切换会话
 
-## kila clear <玩家名>
-说明: 清除指定玩家的 AI 对话历史（需要管理员权限）
-示例: kila clear Steve
-权限: kilacraft.clear.other
-关键词: 清除其他人的对话, 清空别人的聊天记录
+## kila session new
+说明: 开启新的对话会话
+示例: kila session new
+权限: kilacraft.session.use
+关键词: 新会话, 新对话, 重新开始话题
+
+## kila session switch <序号>
+说明: 切换到指定序号的会话（序号见 /kila session list）
+示例: kila session switch 2
+权限: kilacraft.session.use
+关键词: 切换会话, 回到之前的话题, 继续上次对话
+
+## kila session show <序号> [页码]
+说明: 查看指定序号会话的历史消息（不影响当前会话）
+示例: kila session show 2 1
+权限: kilacraft.session.use
+关键词: 查看会话内容, 会话历史记录, 回顾对话
 
 ## kila usage
 说明: 查看自己的 AI 用量统计
 示例: kila usage
 权限: kilacraft.query.self
 关键词: 用量, 使用统计, 消耗, 花了多少钱
-
-## kila history
-说明: 查看自己的 AI 对话历史
-示例: kila history
-权限: kilacraft.query.self
-关键词: 对话历史, 聊天记录, 之前说了什么
 
 ## kila memory
 说明: 查看自己的玩家画像和 AI 记忆

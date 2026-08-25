@@ -19,6 +19,14 @@ public interface AIResponseHandler {
     UUID getPlayerId();
 
     /**
+     * 本次调用归属的会话 ID（LLM 层 inFlight 键控 / 事件 / trace / token 统计的消费入口）。
+     * default 0 = 无会话上下文（旁路调用）。
+     */
+    default long getSessionId() {
+        return 0;
+    }
+
+    /**
      * 获取玩家名称
      *
      * @return 玩家名称或标识符

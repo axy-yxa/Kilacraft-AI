@@ -31,12 +31,6 @@ commands:
 
 # 权限节点定义 / Definition of permission nodes
 permissions:
-  kilacraft.clear.self:
-    description: 允许清除自己的对话历史
-    default: true              # 所有玩家可用 / available to all players
-  kilacraft.clear.other:
-    description: 允许清除其他玩家的对话历史
-    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
   kilacraft.reload:
     description: 允许重载配置
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission
@@ -63,9 +57,9 @@ permissions:
   kilacraft.usage.other:
     description: 查看任意玩家的 AI 用量统计及全服概览
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission
-  kilacraft.history.other:
-    description: 查看任意玩家的对话历史
-    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
+  kilacraft.session.use:
+    description: 管理自己的对话会话（列表/新建/切换/查看）
+    default: true              # 所有玩家可用 / available to all players
   kilacraft.memory.other:
     description: 查看任意玩家的玩家画像 / AI 记忆
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission

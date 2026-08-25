@@ -19,8 +19,8 @@ public final class KilacraftCancelEvent extends KilacraftLifecycleEvent {
     private final CancelCause cause;
     private final long generation;
 
-    public KilacraftCancelEvent(UUID playerId, CancelCause cause, long generation) {
-        super(playerId);
+    public KilacraftCancelEvent(UUID playerId, long sessionId, CancelCause cause, long generation) {
+        super(playerId, sessionId);
         this.cause = cause;
         this.generation = generation;
     }

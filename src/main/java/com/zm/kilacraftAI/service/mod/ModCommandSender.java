@@ -15,14 +15,13 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Mod 面板命令执行器——命令输出的 stdout 重定向到 Mod 通道。
+ * Mod 面板命令执行器——命令输出重定向到 Mod 通道。
  *
- * <p>包装真实玩家：{@link #hasPermission} / {@link #isOp} / {@link #getName} 委托真实玩家，
- * 子命令内部的权限校验照常生效（玩家有什么权限，Mod 面板就有什么权限）。
- * {@link #sendMessage} **实时转发**为 {@code COMMAND_OUTPUT}（逐条推送，不收集不批量）。</p>
+ * <p>包装真实玩家：权限/身份方法全部委托（玩家有什么权限，面板就有什么权限）；
+ * {@link #sendMessage} 实时转发为 COMMAND_OUTPUT（逐条推送不批量）。</p>
  *
- * <p><b>不实现 {@link org.bukkit.entity.Player}</b>——PluginsCommand 的 {@code instanceof Player}
- * 门禁为 false，但 Mod 入口在 {@link ModChannelHandler#handleCommandExec} 显式拦截 plugins 子命令。</p>
+ * <p><b>不实现 {@link org.bukkit.entity.Player}</b>——PluginsCommand 的 instanceof Player
+ * 门禁为 false；plugins 子命令由 ModChannelHandler 入口显式拦截。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-10
@@ -37,21 +36,16 @@ public class ModCommandSender implements CommandSender {
         this.outputForwarder = outputForwarder;
     }
 
-    public UUID getPlayerId() {
-        return player.getUniqueId();
-    }
-
     /**
-     * 返回被包装的真实玩家——供命令处理器识别"Mod 面板=玩家的扩展 UI"，
-     * 与 {@code instanceof Player} 门禁互补（面板不实现 Player 接口，但持有真实玩家）。
+     * 返回被包装的真实玩家（playerOf 的解包源）。
      */
     public Player getWrappedPlayer() {
         return player;
     }
 
     /**
-     * 从 CommandSender 提取真实玩家：原生 Player 直接返回；ModCommandSender 解包。
-     * 供命令处理器的 Player 门禁复用——Mod 面板执行命令与玩家本人等价。
+     * 从 CommandSender 提取真实玩家（原生 Player 直接返回，本类解包）——命令处理器的
+     * 玩家门禁复用，面板执行与玩家本人等价。
      */
     public static Player playerOf(CommandSender sender) {
         if (sender instanceof Player p) {
@@ -167,9 +161,12 @@ public class ModCommandSender implements CommandSender {
         player.setOp(value);
     }
 
+    /**
+     * 委托真实玩家——Spigot 基类的 sendMessage 全抛 UnsupportedOperationException，直接 new 不可用。
+     */
     @NotNull
     @Override
     public Spigot spigot() {
-        return new Spigot();
+        return player.spigot();
     }
 }

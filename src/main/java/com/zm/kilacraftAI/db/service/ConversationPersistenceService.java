@@ -6,6 +6,7 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.db.DatabaseManager;
 import com.zm.kilacraftAI.db.dao.ConversationDao;
+import com.zm.kilacraftAI.db.dao.ConversationSessionDao;
 import com.zm.kilacraftAI.db.dao.WatermarkDao;
 import com.zm.kilacraftAI.db.model.DatabaseConfig;
 import com.zm.kilacraftAI.i18n.I18nService;
@@ -61,9 +62,15 @@ public class ConversationPersistenceService {
      */
     private static final long CLEANUP_INTERVAL_MS = 21600000L;
 
+    /**
+     * 空会话行保留时长（7 天；超过且仍无消息则防御性清除）
+     */
+    private static final long EMPTY_SESSION_TTL_MS = 7L * 24 * 60 * 60 * 1000;
+
     private final KilacraftAI plugin;
     private final DatabaseManager databaseManager;
     private volatile ConversationDao conversationDao;
+    private volatile ConversationSessionDao sessionDao;
     private volatile WatermarkDao watermarkDao;
     private final ConversationManager conversationManager;
     /**
@@ -100,6 +107,7 @@ public class ConversationPersistenceService {
         this.plugin = plugin;
         this.databaseManager = databaseManager;
         this.conversationDao = new ConversationDao(databaseManager.getTablePrefix());
+        this.sessionDao = new ConversationSessionDao(databaseManager.getTablePrefix());
         this.watermarkDao = new WatermarkDao(databaseManager.getTablePrefix());
         this.conversationManager = conversationManager;
         this.maxHistory = maxHistory;
@@ -109,32 +117,22 @@ public class ConversationPersistenceService {
     }
 
     /**
-     * 提交一条消息到异步写入队列
+     * 提交待写入消息。sessionId 在入队时捕获——切换会话后队列中旧会话的
+     * 消息仍按各自归属落盘（FIFO 落盘不串会话的关键）。
      *
      * @param playerUuid  玩家 UUID
      * @param role        角色（"user" / "assistant"）
      * @param content     消息内容
      * @param personality 人格标识（普通AI为空串）
      * @param source      来源标识（"chat" / "command" / "plugin" / "greeting"）
+     * @param trace       执行轨迹 JSON（无则 null）
+     * @param elapsedMs   端到端耗时（无则 0）
+     * @param sessionId   会话归属（无会话=0 旁路桶）
      */
-    public void submit(UUID playerUuid, String role, String content, String personality, String source) {
-        submit(playerUuid, role, content, personality, source, null);
-    }
-
-    /**
-     * 提交待写入消息（带执行轨迹）。
-     */
-    public void submit(UUID playerUuid, String role, String content, String personality, String source, String trace) {
-        submit(playerUuid, role, content, personality, source, trace, 0);
-    }
-
-    /**
-     * 提交待写入消息（带执行轨迹 + 端到端耗时）。
-     */
-    public void submit(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs) {
+    public void submit(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs, long sessionId) {
         if (playerUuid == null || content == null) return;
 
-        writeQueue.add(new PendingMessage(playerUuid, role, content, personality, source, trace, elapsedMs));
+        writeQueue.add(new PendingMessage(playerUuid, role, content, personality, source, trace, elapsedMs, sessionId));
 
         if (writeQueue.size() >= FLUSH_THRESHOLD) {
             FoliaCompat.getIOPool().submit(this::doFlush);
@@ -234,16 +232,27 @@ public class ConversationPersistenceService {
     }
 
     /**
-     * 将消息列表写入数据库
+     * 将消息列表写入数据库，并按批维护会话的 last_message_at。
      */
     private void writeBatch(List<PendingMessage> messages) {
         List<String[]> rows = new ArrayList<>(messages.size());
+        Map<Long, Long> sessionMaxTs = new HashMap<>();
         for (PendingMessage msg : messages) {
-            rows.add(new String[]{msg.playerUuid.toString(), msg.role, msg.content, msg.personality != null ? msg.personality : "", msg.source, String.valueOf(msg.createdAt), msg.trace, String.valueOf(msg.elapsedMs)});
+            rows.add(new String[]{msg.playerUuid.toString(), msg.role, msg.content, msg.personality != null ? msg.personality : "", msg.source, String.valueOf(msg.createdAt), msg.trace, String.valueOf(msg.elapsedMs), String.valueOf(msg.sessionId)});
+            if (msg.sessionId > 0) {
+                sessionMaxTs.merge(msg.sessionId, msg.createdAt, Math::max);
+            }
         }
 
         try (Connection conn = databaseManager.getConnection()) {
             conversationDao.batchInsert(conn, rows, serverId);
+            for (Map.Entry<Long, Long> e : sessionMaxTs.entrySet()) {
+                try {
+                    sessionDao.updateLastMessageAt(conn, e.getKey(), e.getValue());
+                } catch (SQLException inner) {
+                    PluginLoggerUtil.debug("数据库", "会话 last_message_at 维护失败（不影响消息落盘）: {}", inner.getMessage());
+                }
+            }
         } catch (SQLException e) {
             throw new RuntimeException(I18nService.tr("写入对话记录失败"), e);
         }
@@ -271,13 +280,6 @@ public class ConversationPersistenceService {
         Deque<ConversationManager.Message> existing = getExistingHistory(playerUuid, personality);
         if (existing != null && !existing.isEmpty()) {
             callback.accept(existing);
-            return;
-        }
-
-        // 新会话粘性标记：玩家执行过 /kila clear 或 Mod 新会话后，在线期间跳过 DB 加载
-        //（标记由 onPlayerQuit 重置——重新上线恢复加载）
-        if (conversationManager.isCleared(playerUuid)) {
-            callback.accept(new ArrayDeque<>());
             return;
         }
 
@@ -315,12 +317,9 @@ public class ConversationPersistenceService {
      * 从内存中获取已有历史
      */
     private Deque<ConversationManager.Message> getExistingHistory(UUID playerUuid, String personality) {
-        if (personality == null || personality.isEmpty()) {
-            return conversationManager.getHistory(playerUuid);
-        } else {
-            String key = playerUuid.toString() + "_" + personality;
-            return conversationManager.getPluginHistory(key);
-        }
+        // 主池懒加载已随会话化移除（重登默认新会话），此方法仅服务 PLUGIN 人格路径
+        String key = playerUuid.toString() + "_" + (personality != null ? personality : "");
+        return conversationManager.getPluginHistory(key);
     }
 
     /**
@@ -348,6 +347,106 @@ public class ConversationPersistenceService {
      */
     private static String buildSourceFilter(ConversationSourceEnum... sources) {
         return Arrays.stream(sources).map(s -> "'" + s.getValue() + "'").collect(Collectors.joining(","));
+    }
+
+    /**
+     * 创建会话行（同步 DB 操作，调用方须在 IO 线程），返回自增 id。
+     * 标题 = 会话首条消息截 32 code points（创建时机即首条消息，标题直写）。
+     */
+    public long createSession(UUID playerUuid, String title) throws SQLException {
+        long now = System.currentTimeMillis();
+        try (Connection conn = databaseManager.getConnection()) {
+            return sessionDao.insert(conn, playerUuid.toString(), truncateTitle(title), now, now, serverId);
+        }
+    }
+
+    /**
+     * 加载会话最近 N 条消息（同步 DB 操作，调用方须在 IO 线程）。切换/恢复专用。
+     */
+    public Deque<ConversationManager.Message> loadSessionMessages(long sessionId, int limit) throws SQLException {
+        try (Connection conn = databaseManager.getConnection()) {
+            return conversationDao.loadBySession(conn, sessionId, limit);
+        }
+    }
+
+    /**
+     * 加载会话内更早消息（同步 DB 操作；Mod 会话内上翻用）。
+     */
+    public Deque<ConversationManager.Message> loadOlderSessionMessages(long sessionId, long beforeTimestamp, int limit) throws SQLException {
+        try (Connection conn = databaseManager.getConnection()) {
+            return conversationDao.loadOlderBySession(conn, sessionId, beforeTimestamp, limit);
+        }
+    }
+
+    /**
+     * 会话归属校验（数据隔离红线：防伪造他人会话 id 读写他人历史）。
+     */
+    public boolean isSessionOwnedBy(long sessionId, UUID playerUuid) {
+        try (Connection conn = databaseManager.getConnection()) {
+            return sessionDao.isOwnedBy(conn, sessionId, playerUuid.toString());
+        } catch (SQLException e) {
+            return false;
+        }
+    }
+
+    /**
+     * 统计玩家会话总数（仅含有消息的；DB 不可用返回 0）。
+     */
+    public int countSessions(UUID playerUuid) {
+        try (Connection conn = databaseManager.getConnection()) {
+            return sessionDao.countSessions(conn, playerUuid.toString());
+        } catch (SQLException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * 分页查询会话消息（倒序；session show 用；DB 不可用返回空表）。
+     */
+    public List<ConversationDao.HistoryEntry> querySessionPage(long sessionId, int offset, int limit) {
+        try (Connection conn = databaseManager.getConnection()) {
+            return conversationDao.querySessionPage(conn, sessionId, offset, limit);
+        } catch (SQLException e) {
+            return List.of();
+        }
+    }
+
+    /**
+     * 统计会话消息总条数（session show 分页总页数；DB 不可用返回 0）。
+     */
+    public int countSessionMessages(long sessionId) {
+        try (Connection conn = databaseManager.getConnection()) {
+            return conversationDao.countBySession(conn, sessionId);
+        } catch (SQLException e) {
+            return 0;
+        }
+    }
+
+    public List<ConversationSessionDao.SessionEntry> listSessions(UUID playerUuid, int offset, int limit) {
+        try (Connection conn = databaseManager.getConnection()) {
+            return sessionDao.listSessions(conn, playerUuid.toString(), offset, limit);
+        } catch (SQLException e) {
+            PluginLoggerUtil.warn("数据库", "会话列表查询失败: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * 标题截断：按 code point 截 32 个（避免切代理对），null/空回退「新会话」。
+     */
+    static String truncateTitle(String text) {
+        if (text == null || text.isEmpty()) {
+            return "新会话";
+        }
+        StringBuilder sb = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < text.length() && count < 32; ) {
+            int cp = text.codePointAt(i);
+            sb.appendCodePoint(cp);
+            i += Character.charCount(cp);
+            count++;
+        }
+        return sb.toString();
     }
 
     /**
@@ -388,6 +487,12 @@ public class ConversationPersistenceService {
                     totalDeleted += deleted;
                 } while (deleted >= CLEANUP_BATCH_SIZE);
 
+                // 会话清理：过期会话与超过保留期的空会话行（与对话 retention 对齐；
+                // 空会话行懒创建下正常不产生，属防御性清理）
+                sessionDao.deleteExpired(conn, cutoffTime);
+                long emptyCutoff = System.currentTimeMillis() - EMPTY_SESSION_TTL_MS;
+                sessionDao.deleteEmptyBefore(conn, emptyCutoff);
+
                 // 原子提交：清理 + 水位
                 watermarkDao.put(conn, CLEANUP_WATERMARK_NAME, String.valueOf(now));
                 conn.commit();
@@ -419,6 +524,7 @@ public class ConversationPersistenceService {
         this.serverId = config.getServerId() != null ? config.getServerId() : "";
         String prefix = databaseManager.getTablePrefix();
         this.conversationDao = new ConversationDao(prefix);
+        this.sessionDao = new ConversationSessionDao(prefix);
         this.watermarkDao = new WatermarkDao(prefix);
         PluginLoggerUtil.info("数据库", "对话持久化服务配置已刷新（历史加载: {}, 保留天数: {}, server_id: {}）", loadHistoryEnabled, retentionDays > 0 ? retentionDays : I18nService.tr("永久"), serverId.isEmpty() ? I18nService.tr("未配置") : serverId);
     }
@@ -454,16 +560,21 @@ public class ConversationPersistenceService {
         private final String trace;
         private final long createdAt;
         private final long elapsedMs;
+        private final long sessionId;
 
         public PendingMessage(UUID playerUuid, String role, String content, String personality, String source) {
-            this(playerUuid, role, content, personality, source, null, 0);
+            this(playerUuid, role, content, personality, source, null, 0, 0);
         }
 
         public PendingMessage(UUID playerUuid, String role, String content, String personality, String source, String trace) {
-            this(playerUuid, role, content, personality, source, trace, 0);
+            this(playerUuid, role, content, personality, source, trace, 0, 0);
         }
 
         public PendingMessage(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs) {
+            this(playerUuid, role, content, personality, source, trace, elapsedMs, 0);
+        }
+
+        public PendingMessage(UUID playerUuid, String role, String content, String personality, String source, String trace, long elapsedMs, long sessionId) {
             this.playerUuid = playerUuid;
             this.role = role;
             this.content = content;
@@ -471,6 +582,7 @@ public class ConversationPersistenceService {
             this.source = source;
             this.trace = trace;
             this.elapsedMs = elapsedMs;
+            this.sessionId = sessionId;
             this.createdAt = System.currentTimeMillis();
         }
     }

@@ -31,11 +31,10 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
                 completions.add("reload");
             }
 
-            if (PluginPermissionEnum.CLEAR_SELF.hasPermission(sender) || PluginPermissionEnum.CLEAR_OTHER.hasPermission(sender)) {
-                completions.add("clear");
-            }
-
             completions.add("chat");
+        if (PluginPermissionEnum.SESSION_USE.hasPermission(sender)) {
+            completions.add("session");
+        }
 
             if (PluginPermissionEnum.KNOWLEDGE.hasPermission(sender)) {
                 completions.add("knowledge");
@@ -62,9 +61,6 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender) || PluginPermissionEnum.USAGE_OTHER.hasPermission(sender)) {
                 completions.add("usage");
             }
-            if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender) || PluginPermissionEnum.HISTORY_OTHER.hasPermission(sender)) {
-                completions.add("history");
-            }
             if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender) || PluginPermissionEnum.MEMORY_OTHER.hasPermission(sender)) {
                 completions.add("memory");
             }
@@ -84,6 +80,16 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             return getCompletions(args[0], completions);
         }
 
+        if (args.length == 2 && "session".equals(args[0])) {
+            List<String> completions = new ArrayList<>();
+            if (PluginPermissionEnum.SESSION_USE.hasPermission(sender)) {
+                completions.add("list");
+                completions.add("new");
+                completions.add("switch");
+                completions.add("show");
+            }
+            return getCompletions(args[1], completions);
+        }
         if (args.length == 2 && "knowledge".equals(args[0])) {
             List<String> completions = new ArrayList<>();
 
@@ -172,12 +178,9 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             return getCompletions(args[1], completions);
         }
 
-        if (args.length == 2 && ("history".equals(args[0]) || "memory".equals(args[0]))) {
+        if (args.length == 2 && "memory".equals(args[0])) {
             List<String> completions = new ArrayList<>();
-            if ("history".equals(args[0])) {
-                completions.add("-f"); // 完整内容开关，对自己/他人查看均可用
-            }
-            PluginPermissionEnum otherPerm = "history".equals(args[0]) ? PluginPermissionEnum.HISTORY_OTHER : PluginPermissionEnum.MEMORY_OTHER;
+            PluginPermissionEnum otherPerm = PluginPermissionEnum.MEMORY_OTHER;
             if (otherPerm.hasPermission(sender)) {
                 for (Player p : Bukkit.getOnlinePlayers()) completions.add(p.getName());
             }

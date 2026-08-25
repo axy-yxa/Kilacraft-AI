@@ -258,7 +258,7 @@ Query AI skill usage in natural language: execution records, usage statistics, f
 ### AI Data Query
 
 - **Usage Stats** `/kila usage [player|all] [1d/3d/7d/30d]`: conversation turns, skill invocations & success rate, top skills, active players. Defaults to your own last 7 days
-- **Conversation History** `/kila history [player] [page] [-f]`: paginated conversation records, `-f` for full untruncated view
+- **Session Management** `/kila session <list|new|switch|show>`: multi-session conversations — list history sessions, start a new session, switch sessions, view a session's messages (`show` supports `[-f]` for full untruncated view). The Mod panel drawer offers a visual equivalent (sessions grouped by today/yesterday/7 days/30 days/month)
 - **Player Profile** `/kila memory [player]`: login stats + eight-dimension profile
 - **Cache Hit Rate** `/kila cache [reset]`: view the LLM prompt-cache hit rate in real time (a direct driver of API cost), shown as an in-game bar chart
 

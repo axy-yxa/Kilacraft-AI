@@ -14,14 +14,9 @@ import org.bukkit.command.CommandSender;
 public enum PluginPermissionEnum {
 
     /**
-     * 清除自己的对话历史
+     * 管理自己的对话会话（list/new/switch/show）
      */
-    CLEAR_SELF("kilacraft.clear.self"),
-
-    /**
-     * 清除其他玩家的对话历史
-     */
-    CLEAR_OTHER("kilacraft.clear.other"),
+    SESSION_USE("kilacraft.session.use"),
 
     /**
      * 重载配置
@@ -162,11 +157,6 @@ public enum PluginPermissionEnum {
      * 查看任意玩家的 AI 用量统计 + 全服概览
      */
     USAGE_OTHER("kilacraft.usage.other"),
-
-    /**
-     * 查看任意玩家的对话历史
-     */
-    HISTORY_OTHER("kilacraft.history.other"),
 
     /**
      * 查看任意玩家的玩家画像 / AI 记忆

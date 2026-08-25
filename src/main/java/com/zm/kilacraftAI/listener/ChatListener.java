@@ -3,10 +3,10 @@ package com.zm.kilacraftAI.listener;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ConversationSourceEnum;
 import com.zm.kilacraftAI.common.util.AIRequestValidatorUtil;
+import com.zm.kilacraftAI.command.impl.SessionCommand;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.LanguageManager;
-import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
 import com.zm.kilacraftAI.handler.AIRequestHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
@@ -16,9 +16,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.Deque;
 import java.util.UUID;
 
 /**
@@ -100,41 +100,28 @@ public class ChatListener implements Listener {
             return;
         }
 
-        // 串行互斥（统一生命周期）：在途拒绝不排队
-        var gen = RequestLifecycleManager.getInstance().tryBegin(playerId);
-        if (gen.isEmpty()) {
-            player.sendMessage(I18nService.tr("你有一个请求正在处理中，请稍候。"));
-            return;
-        }
-
-        MessageUtil.sendThinkingMessage(player);
-
-        validator.startCooldown(playerId);
-
-        Deque<ConversationManager.Message> h = plugin.getConversationManager().getHistory(playerId);
-        PluginLoggerUtil.debug("聊天监听", "玩家 {} 的历史记录数量：{}", player.getName(), h != null ? h.size() : 0);
-
-        // 使用统一的 AI 请求处理器
         boolean enableAgent = plugin.getConfigManager().isAgentEnabled() && plugin.getConfigManager().isAgentEnableChatListener();
 
-        // 异步加载历史记录（Lazy Loading）
-        ConversationPersistenceService persistenceService = plugin.getPersistenceService();
-        if (persistenceService != null) {
-            // 获取或创建内存历史（如果已有则跳过DB加载）
-            ConversationManager convManager = plugin.getConversationManager();
-            Deque<ConversationManager.Message> playerHistory = convManager.getOrCreateHistory(playerId);
+        // 会话解析（活跃会话快路径，无则单飞建新会话——标题=首条消息）→ 会话级互斥 → 统一请求处理器。
+        // 请求从此绑定会话：写历史/trace/流式全走 ctx.sessionId，与「当前查看哪个会话」解耦。
+        plugin.getConversationManager().resolveSession(playerId, null, message, ref -> {
+            if (ref == null) {
+                player.sendMessage(I18nService.tr("会话暂时不可用，请稍后重试。"));
+                return;
+            }
+            // 会话级串行互斥（统一生命周期）：同会话在途拒绝不排队
+            var gen = RequestLifecycleManager.getInstance().tryBegin(playerId, ref.sessionId());
+            if (gen.isEmpty()) {
+                player.sendMessage(I18nService.tr("你有一个请求正在处理中，请稍候。"));
+                return;
+            }
 
-            persistenceService.loadHistoryIfNeeded(playerId, "", loadedHistory -> {
-                // 合并 DB 历史到内存：DB 历史在前，内存中的问候（如有）在后
-                ConversationPersistenceService.mergeLoadedHistory(loadedHistory, playerHistory);
-                aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT, gen.getAsLong());
-            }, ConversationSourceEnum.CHAT, ConversationSourceEnum.COMMAND, ConversationSourceEnum.MOD);
-        } else {
-            // 无持久化服务，使用原有同步逻辑
-            ConversationManager convManager = plugin.getConversationManager();
-            Deque<ConversationManager.Message> playerHistory = convManager.getOrCreateHistory(playerId);
-            aiRequestHandler.handleAIRequest(player, message, playerHistory, enableAgent, publicReply, ConversationSourceEnum.CHAT, gen.getAsLong());
-        }
+            MessageUtil.sendThinkingMessage(player);
+            validator.startCooldown(playerId);
+
+            PluginLoggerUtil.debug("聊天监听", "玩家 {} 会话 {} 的历史记录数量：{}", player.getName(), ref.sessionId(), ref.history().size());
+            aiRequestHandler.handleAIRequest(player, message, ref.history(), enableAgent, publicReply, ConversationSourceEnum.CHAT, ref.sessionId(), gen.getAsLong());
+        });
     }
 
     /**
@@ -145,6 +132,15 @@ public class ChatListener implements Listener {
     }
 
     /**
+     * 玩家加入：会话内存防御性归零（quit 与建会话 future 竞态的幽灵注册兜底），
+     * 保证「重登默认新会话」不变量在任何时序下成立。
+     */
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        plugin.getConversationManager().onPlayerJoin(event.getPlayer().getUniqueId());
+    }
+
+    /**
      * 玩家退出游戏时自动关闭连续对话模式并清理流式状态
      */
     @EventHandler
@@ -152,23 +148,18 @@ public class ChatListener implements Listener {
         Player player = event.getPlayer();
         plugin.getConversationManager().onPlayerQuit(player);
 
-        // 统一生命周期清理：取消在途请求（置位取消世代 + 中断 LLM 调用）+ 释放互斥 + 清理状态
+        // 统一生命周期清理：取消在途请求（置位取消世代 + 中断 LLM 调用，含玩家级兜底覆盖旁路调用）
+        // + 释放互斥 + 清理状态
         RequestLifecycleManager.getInstance().onPlayerQuit(player.getUniqueId());
         // 清理跨请求 committed 签名缓存（内存态，下线即清防泄漏）
         CommittedActionCache.getInstance().onPlayerQuit(player.getUniqueId());
 
-        // 取消该玩家所有在途 LLM 调用，避免下线后请求继续消耗 token/IO 线程与离线后的错乱回调
-        try {
-            if (plugin.getLlmManager() != null && plugin.getLlmManager().getCurrentProvider() != null) {
-                plugin.getLlmManager().getCurrentProvider().cancelInFlight(player.getUniqueId());
-            }
-        } catch (Exception ignored) {
-            // 取消失败不影响下线清理
-        }
+        // 清理会话命令的列表快照（防跨登录累积）
+        SessionCommand.clearPlayer(player.getUniqueId());
 
-        // 清理玩家的流式生成状态
+        // 清理玩家的流式生成状态（全部会话键）
         if (plugin.getStreamOutputManager() != null) {
-            plugin.getStreamOutputManager().cancelGeneration(player);
+            plugin.getStreamOutputManager().cancelAllForPlayer(player.getUniqueId());
         }
 
         // 清理 LLM 预算窗口（内存态，下线即清，避免内存泄漏）

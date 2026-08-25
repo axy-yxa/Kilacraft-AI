@@ -17,8 +17,8 @@ public final class KilacraftRecognitionStartEvent extends KilacraftLifecycleEven
 
     private final String userInput;
 
-    public KilacraftRecognitionStartEvent(UUID playerId, String userInput) {
-        super(playerId);
+    public KilacraftRecognitionStartEvent(UUID playerId, long sessionId, String userInput) {
+        super(playerId, sessionId);
         this.userInput = userInput;
     }
 

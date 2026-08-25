@@ -388,23 +388,23 @@ public class UtilitySkill implements Skill {
             @Override
             public void showResponse(String response) {
                 if (streamEnabled) {
-                    pipeline.completeStream(player, response, scenario);
+                    pipeline.completeStream(player, response, scenario, 0);
                 } else {
-                    pipeline.send(player, response, scenario);
+                    pipeline.send(player, response, scenario, 0);
                 }
             }
 
             @Override
             public void showStreamChunk(String chunk, String currentMessage) {
                 if (streamEnabled) {
-                    pipeline.updateStream(player, chunk, currentMessage, pipeline.getChannelForScenario(scenario));
+                    pipeline.updateStream(player, chunk, currentMessage, pipeline.getChannelForScenario(scenario), 0);
                 }
             }
 
             @Override
             public void handleError(String errorMessage) {
                 if (streamEnabled) {
-                    pipeline.cancelStream(player);
+                    pipeline.cancelStream(player, 0);
                 }
                 pipeline.sendError(player, errorMessage);
             }

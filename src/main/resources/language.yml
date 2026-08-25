@@ -23,9 +23,8 @@ help:
   # 重载配置（kilacraft.reload 权限）
   reload: " §b/kila reload §8- §f热重载全部配置"
 
-  # 清除历史（kilacraft.clear.self / .other 权限）
-  clear-self: " §b/kila clear §8- §f清除自己的对话历史"
-  clear-other: " §b/kila clear §7<玩家名> §8- §f清除指定玩家的历史"
+  # 会话管理（kilacraft.session.use 权限）
+  session: " §b/kila session §7<list|new|switch|show> §8- §f管理对话会话"
 
   # 知识库/人格管理（kilacraft.knowledge / .personalities 权限）
   knowledge: " §b/kila knowledge reload §8- §f重载知识库"
@@ -45,7 +44,6 @@ help:
 
   # 查询命令（kilacraft.query.self 权限，查他人需 .usage.other 等）
   usage: " §b/kila usage §7[玩家|all] [时间] §8- §f查看 AI 用量"
-  history: " §b/kila history §7[玩家] [页码] [-f] §8- §f查看对话历史（-f 显示完整内容）"
   memory: " §b/kila memory §7[玩家] §8- §f查看玩家画像"
 
   # 技能命令（全体可用）
@@ -70,10 +68,8 @@ help:
 permissions:
   # 执行 /kila reload 但没有 kilacraft.reload 权限
   reload: "§c你没有权限重载配置！"
-  # 执行 /kila clear 但没有 kilacraft.clear.self 权限
-  clear-self: "§c你没有权限清除自己的对话历史记录！"
-  # 执行 /kila clear <玩家> 但没有 kilacraft.clear.other 权限
-  clear-other: "§c你没有权限清除其他玩家的历史记录！"
+  # 执行 /kila session 但没有 kilacraft.session.use 权限
+  session-use: "§c你没有权限管理对话会话！"
   # 执行 /kila knowledge 但没有 kilacraft.knowledge 权限
   knowledge: "§c你没有权限管理知识库！"
   # 执行 /kila personalities 但没有 kilacraft.personalities 权限
@@ -105,14 +101,16 @@ commands:
   # /kila reload 重载失败
   reload-failure: "§c配置重载失败："
   
-  # /kila clear 清除自己的对话历史成功
-  clear-self-success: "§a已清除你的对话历史记录！"
-  
-  # /kila clear <玩家> 清除他人历史成功 — 变量: {player}=目标玩家名
-  clear-other-success: "§a已清除玩家 {player} 的对话历史记录！"
-  
-  # 控制台执行 /kila clear 但没有指定玩家名
-  clear-console-hint: "§c请在命令中添加玩家名称来清除其历史记录：/kila clear <玩家名称>"
+  # /kila session list 会话列表 — 变量: {page}=页码 {total}=总页数
+  session-list-title: "§6=== 会话列表（第 {page}/{total} 页）==="
+  # 会话列表行 — 变量: {index}=序号 {title}=标题 {time}=最近消息时间
+  session-list-item: "§e#{index} §f{title} §7· {time}"
+  session-list-empty: "§7暂无历史会话。"
+  session-new-success: "§a已开启新会话，发送下一条消息开始对话。"
+  # 切换会话成功 — 变量: {title}=会话标题
+  session-switch-success: "§a已切换到会话：{title}"
+  session-switch-not-found: "§c会话不存在或已失效，请用 /kila session list 查看可用会话。"
+  session-index-invalid: "§c无效的会话序号，请先执行 /kila session list 查看当前页序号。"
 
   # 对话分享（/kila share）
   share-disabled: "§c对话分享功能未开启。"
@@ -497,11 +495,6 @@ logs:
   # 玩家退出连续对话模式
   chat-mode-exited: "玩家 {player} 已退出连续对话模式"
   
-  # 玩家清除自己的对话历史
-  clear-self-logged: "玩家 {player} 已清除对话历史记录"
-  
-  # 管理员清除他人的对话历史
-  clear-other-logged: "{sender} 已清除玩家 {player} 的对话历史记录"
   
   # 普通玩家尝试执行控制台专用命令 /kila plugins
   player-command-attempt: "玩家 {player} 尝试执行控制台专用命令 /kila plugins"

@@ -28,6 +28,10 @@ public class CumulativeResults {
      * 玩家 ID（非 null 时 committed 签名委托 {@link CommittedActionCache} 跨请求；null 时纯请求内局部）
      */
     private final UUID playerId;
+    /**
+     * 会话 ID（committed 签名跨请求缓存的会话维度键；0 = 无会话上下文）
+     */
+    private final long sessionId;
     private final Map<String, SkillResult> results = new LinkedHashMap<>();
     /**
      * stepId → 执行时的解析后 entities（占位符已求值）
@@ -50,14 +54,15 @@ public class CumulativeResults {
      * 无参构造（playerId=null，纯请求内局部 committed）
      */
     public CumulativeResults() {
-        this(null);
+        this(null, 0);
     }
 
     /**
      * 带 playerId 构造（committed 签名委托 {@link CommittedActionCache} 跨请求）
      */
-    public CumulativeResults(UUID playerId) {
+    public CumulativeResults(UUID playerId, long sessionId) {
         this.playerId = playerId;
+        this.sessionId = sessionId;
     }
 
     /**
@@ -111,7 +116,7 @@ public class CumulativeResults {
                 if (info == null || !resolvedEntities.containsKey(stepId)) continue;
                 String sig = operationSignature(info.skillName(), info.action(), resolvedEntities.get(stepId));
                 committedSignatures.put(sig, stepId);
-                CommittedActionCache.getInstance().commit(playerId, sig);
+                CommittedActionCache.getInstance().commit(playerId, sessionId, sig);
                 PluginLoggerUtil.debug("ReAct闭环", "固化操作签名 {}（步骤 {}）", sig, stepId);
                 SkillResult r = results.get(stepId);
                 if (r != null) committedResults.put(sig, r);
@@ -123,7 +128,7 @@ public class CumulativeResults {
             }
             String sig = operationSignature(step.getSkillName(), step.getAction(), resolvedEntities.get(step.getId()));
             committedSignatures.put(sig, step.getId());
-            CommittedActionCache.getInstance().commit(playerId, sig);
+            CommittedActionCache.getInstance().commit(playerId, sessionId, sig);
             PluginLoggerUtil.debug("ReAct闭环", "固化操作签名 {}（步骤 {}）", sig, step.getId());
             Object r = plan.getContext().get(step.getId());
             if (r instanceof SkillResult sr) {
@@ -138,7 +143,7 @@ public class CumulativeResults {
      */
     public boolean isCommitted(String skill, String action, Map<String, String> entities) {
         String sig = operationSignature(skill, action, entities);
-        return committedSignatures.containsKey(sig) || CommittedActionCache.getInstance().isCommitted(playerId, sig);
+        return committedSignatures.containsKey(sig) || CommittedActionCache.getInstance().isCommitted(playerId, sessionId, sig);
     }
 
     /**

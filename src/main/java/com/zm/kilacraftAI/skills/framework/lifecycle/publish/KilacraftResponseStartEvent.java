@@ -17,8 +17,8 @@ public final class KilacraftResponseStartEvent extends KilacraftLifecycleEvent {
 
     private final String scenario;
 
-    public KilacraftResponseStartEvent(UUID playerId, String scenario) {
-        super(playerId);
+    public KilacraftResponseStartEvent(UUID playerId, long sessionId, String scenario) {
+        super(playerId, sessionId);
         this.scenario = scenario;
     }
 

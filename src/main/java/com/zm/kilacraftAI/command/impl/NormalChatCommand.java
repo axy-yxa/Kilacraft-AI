@@ -1,21 +1,18 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.common.enums.ConversationSourceEnum;
 import com.zm.kilacraftAI.common.util.AIRequestValidatorUtil;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.LanguageManager;
-import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
 import com.zm.kilacraftAI.handler.AIRequestHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.lifecycle.RequestLifecycleManager;
+import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.Deque;
 import java.util.UUID;
 
 /**
@@ -57,32 +54,25 @@ public final class NormalChatCommand {
             return;
         }
 
-        var gen = RequestLifecycleManager.getInstance().tryBegin(playerId);
-        if (gen.isEmpty()) {
-            player.sendMessage(I18nService.tr("你有一个请求正在处理中，请稍候。"));
-            return;
-        }
-
         String message = String.join(" ", args);
-        MessageUtil.sendThinkingMessage(player);
-        validator.startCooldown(playerId);
-
-        ConversationPersistenceService persistenceService = plugin.getPersistenceService();
         boolean enableAgent = plugin.getConfigManager().isAgentEnabled() && plugin.getConfigManager().isAgentEnableCommand();
         AIRequestHandler aiHandler = new AIRequestHandler(plugin);
 
-        if (persistenceService != null) {
-            ConversationManager convManager = plugin.getConversationManager();
-            Deque<ConversationManager.Message> playerHistory = convManager.getOrCreateHistory(playerId);
-            persistenceService.loadHistoryIfNeeded(playerId, "", loadedHistory -> {
-                ConversationPersistenceService.mergeLoadedHistory(loadedHistory, playerHistory);
-                PluginLoggerUtil.debug("命令", "玩家 {} 的历史记录数量：{}", player.getName(), playerHistory.size());
-                aiHandler.handleAIRequest(player, message, playerHistory, enableAgent, false, ConversationSourceEnum.COMMAND, gen.getAsLong());
-            }, ConversationSourceEnum.COMMAND, ConversationSourceEnum.CHAT, ConversationSourceEnum.MOD);
-        } else {
-            Deque<ConversationManager.Message> playerHistory = plugin.getConversationManager().getOrCreateHistory(playerId);
-            PluginLoggerUtil.debug("命令", "玩家 {} 的历史记录数量：{}", player.getName(), playerHistory.size());
-            aiHandler.handleAIRequest(player, message, playerHistory, enableAgent, false, ConversationSourceEnum.COMMAND, gen.getAsLong());
-        }
+        // 会话解析（活跃会话快路径，无则单飞建新会话）→ 会话级互斥 → 统一请求处理器
+        plugin.getConversationManager().resolveSession(playerId, null, message, ref -> {
+            if (ref == null) {
+                player.sendMessage(I18nService.tr("会话暂时不可用，请稍后重试。"));
+                return;
+            }
+            var gen = RequestLifecycleManager.getInstance().tryBegin(playerId, ref.sessionId());
+            if (gen.isEmpty()) {
+                player.sendMessage(I18nService.tr("你有一个请求正在处理中，请稍候。"));
+                return;
+            }
+            MessageUtil.sendThinkingMessage(player);
+            validator.startCooldown(playerId);
+            PluginLoggerUtil.debug("命令", "玩家 {} 会话 {} 的历史记录数量：{}", player.getName(), ref.sessionId(), ref.history().size());
+            aiHandler.handleAIRequest(player, message, ref.history(), enableAgent, false, ConversationSourceEnum.COMMAND, ref.sessionId(), gen.getAsLong());
+        });
     }
 }

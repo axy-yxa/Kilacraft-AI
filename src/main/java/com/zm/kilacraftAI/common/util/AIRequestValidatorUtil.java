@@ -203,14 +203,14 @@ public class AIRequestValidatorUtil {
      * 一次性原子写入 user+assistant 配对，避免单边写入产生孤儿消息破坏历史配对。
      */
     public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source, String trace) {
-        saveToHistory(history, userMessage, aiResponse, playerId, personality, source, trace, 0);
+        saveToHistory(history, userMessage, aiResponse, playerId, personality, source, trace, 0, 0);
     }
 
     /**
      * 保存对话历史（带执行轨迹 + 端到端耗时）。elapsedMs 为 assistant 回复的请求级耗时（user 为 0），
      * 持久化到 elapsed_ms 列供历史回看耗时标注。
      */
-    public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source, String trace, long elapsedMs) {
+    public void saveToHistory(Deque<ConversationManager.Message> history, String userMessage, String aiResponse, UUID playerId, String personality, ConversationSourceEnum source, String trace, long elapsedMs, long sessionId) {
         int maxHistory = plugin.getConfigManager().getMaxHistory();
 
         if (maxHistory <= 0 || history == null) {
@@ -221,7 +221,7 @@ public class AIRequestValidatorUtil {
         // 添加 AI 回复（绑定执行轨迹 + 耗时）
         history.add(new ConversationManager.Message("assistant", aiResponse, System.currentTimeMillis(), trace, elapsedMs));
 
-        trimHistory(history, maxHistory, playerId);
+        trimHistory(history, maxHistory, playerId, sessionId);
 
         if (playerId != null && personality != null) {
             plugin.getConversationManager().saveLatestAIResponse(playerId, personality, aiResponse);
@@ -232,8 +232,8 @@ public class AIRequestValidatorUtil {
         ConversationPersistenceService persistence = plugin.getPersistenceService();
         if (persistence != null && playerId != null && source != null) {
             String personalityValue = (personality != null && !personality.isEmpty()) ? personality : "";
-            persistence.submit(playerId, "user", userMessage, personalityValue, source.getValue());
-            persistence.submit(playerId, "assistant", aiResponse, personalityValue, source.getValue(), trace, elapsedMs);
+            persistence.submit(playerId, "user", userMessage, personalityValue, source.getValue(), null, 0, sessionId);
+            persistence.submit(playerId, "assistant", aiResponse, personalityValue, source.getValue(), trace, elapsedMs, sessionId);
         }
 
         PluginLoggerUtil.debug("历史管理", "已保存新对话，当前历史记录数量：{}", history.size());
@@ -243,7 +243,7 @@ public class AIRequestValidatorUtil {
      * 历史上限裁剪（保持不超过 maxHistory*2 条）+ 内存裁剪同步通知 Mod（HISTORY_TRIM）。
      * saveToHistory 共用。
      */
-    private void trimHistory(Deque<ConversationManager.Message> history, int maxHistory, UUID playerId) {
+    private void trimHistory(Deque<ConversationManager.Message> history, int maxHistory, UUID playerId, long sessionId) {
         int trimmedCount = 0;
         while (history.size() > maxHistory * 2) {
             ConversationManager.Message removed = history.removeFirst();
@@ -255,7 +255,7 @@ public class AIRequestValidatorUtil {
                 && plugin.getModConnectionManager().isModReady(playerId)) {
             org.bukkit.entity.Player modPlayer = plugin.getServer().getPlayer(playerId);
             if (modPlayer != null && modPlayer.isOnline()) {
-                plugin.getModChannelHandler().sendHistoryTrim(modPlayer, trimmedCount);
+                plugin.getModChannelHandler().sendHistoryTrim(modPlayer, sessionId, trimmedCount);
             }
         }
     }

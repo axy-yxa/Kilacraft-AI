@@ -22,14 +22,14 @@ public final class SkillExecutionEvents {
      * 步骤开始 / 完成事件。
      * status / message / elapsedMs 在 start 时为 null / null / 0。
      */
-    public record StepEvent(UUID playerId, String stepId, String skillName, String action, SkillStatus status,
+    public record StepEvent(UUID playerId, long sessionId, String stepId, String skillName, String action, SkillStatus status,
                             String message, int round, long elapsedMs) {
     }
 
     /**
      * skill_log 审计写入事件（与持久化的 skill_log 同源数据）。
      */
-    public record SkillLogEvent(UUID playerId, String skillName, String action, String entities, SkillResult result,
+    public record SkillLogEvent(UUID playerId, long sessionId, String skillName, String action, String entities, SkillResult result,
                                 String source, int round) {
     }
 }

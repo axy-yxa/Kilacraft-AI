@@ -21,8 +21,8 @@ public final class KilacraftSkillLogEvent extends KilacraftLifecycleEvent {
     private final String source;
     private final int round;
 
-    public KilacraftSkillLogEvent(UUID playerId, String skillName, String action, String entities, String source, int round) {
-        super(playerId);
+    public KilacraftSkillLogEvent(UUID playerId, long sessionId, String skillName, String action, String entities, String source, int round) {
+        super(playerId, sessionId);
         this.skillName = skillName;
         this.action = action;
         this.entities = entities;

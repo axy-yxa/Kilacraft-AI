@@ -49,12 +49,17 @@ public final class SkillInternalCallSupport {
      * @param cacheCallType 缓存统计类型（null 表示不参与统计）
      * @return 响应 future：正文正常完成；§c 错误响应 / 请求失败 / 静默取消均以异常完成
      */
-    public static CompletableFuture<String> call(LLMProvider provider, String systemPrompt, String userMessage, @Nullable Player player, @Nullable UUID playerId, String playerName, String logModule, @Nullable CacheCallTypeEnum cacheCallType) {
+    public static CompletableFuture<String> call(LLMProvider provider, String systemPrompt, String userMessage, @Nullable Player player, @Nullable UUID playerId, long sessionId, String playerName, String logModule, @Nullable CacheCallTypeEnum cacheCallType) {
         CompletableFuture<String> responseFuture = new CompletableFuture<>();
         AIResponseHandler handler = new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
                 return playerId;
+            }
+
+            @Override
+            public long getSessionId() {
+                return sessionId;
             }
 
             @Override

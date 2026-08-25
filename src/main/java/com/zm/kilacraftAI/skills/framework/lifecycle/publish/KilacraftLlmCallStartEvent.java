@@ -19,8 +19,8 @@ public final class KilacraftLlmCallStartEvent extends KilacraftLifecycleEvent {
     private final boolean enableJson;
     private final boolean enableReasoning;
 
-    public KilacraftLlmCallStartEvent(UUID playerId, String cacheCallType, boolean enableJson, boolean enableReasoning) {
-        super(playerId);
+    public KilacraftLlmCallStartEvent(UUID playerId, long sessionId, String cacheCallType, boolean enableJson, boolean enableReasoning) {
+        super(playerId, sessionId);
         this.cacheCallType = cacheCallType;
         this.enableJson = enableJson;
         this.enableReasoning = enableReasoning;

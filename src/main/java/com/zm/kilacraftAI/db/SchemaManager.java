@@ -4,6 +4,8 @@ import com.zm.kilacraftAI.common.enums.DatabaseTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Schema 版本管理器
@@ -189,26 +191,10 @@ public class SchemaManager {
      * 对已有数据无影响（默认 NULL）。</p>
      */
     private void migrateV3(Connection conn) throws SQLException {
-        // 双库兼容的幂等加列：先查 INFORMATION_SCHEMA 判断列是否存在
+        // 双库兼容的幂等加列：先查 INFORMATION_SCHEMA 判断列是否存在（columnExists helper）
         String tableName = tablePrefix + "conversation";
-        boolean columnExists;
-        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'TRACE'")) {
-                ps.setString(1, tableName.toUpperCase());
-                try (ResultSet rs = ps.executeQuery()) {
-                    columnExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        } else {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'trace'")) {
-                ps.setString(1, tableName);
-                try (ResultSet rs = ps.executeQuery()) {
-                    columnExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        }
 
-        if (!columnExists) {
+        if (!columnExists(conn, tableName, "trace")) {
             try (Statement stmt = conn.createStatement()) {
                 stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN trace TEXT COMMENT '执行轨迹 JSON（各阶段 reasoning + 技能执行 + 裁决），终态一次性写入 / Execution trace JSON'");
             }
@@ -218,23 +204,7 @@ public class SchemaManager {
         }
 
         // conversation 加 elapsed_ms 列（assistant 回复端到端耗时 ms，user 为 0；历史回看耗时标注）
-        boolean elapsedExists;
-        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'ELAPSED_MS'")) {
-                ps.setString(1, tableName.toUpperCase());
-                try (ResultSet rs = ps.executeQuery()) {
-                    elapsedExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        } else {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'elapsed_ms'")) {
-                ps.setString(1, tableName);
-                try (ResultSet rs = ps.executeQuery()) {
-                    elapsedExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        }
-        if (!elapsedExists) {
+        if (!columnExists(conn, tableName, "elapsed_ms")) {
             try (Statement stmt = conn.createStatement()) {
                 stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN elapsed_ms BIGINT NOT NULL DEFAULT 0 COMMENT '回复端到端耗时 ms user=0 / Response elapsed ms'");
             }
@@ -245,24 +215,7 @@ public class SchemaManager {
 
         // skill_log 加 round 列（循环执行的轮数，1 起算：1=单轮，2+=裁决循环修正轮；幂等加列）
         String skillLogTable = tablePrefix + "skill_log";
-        boolean roundExists;
-        if (databaseTypeEnum == DatabaseTypeEnum.H2) {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = ? AND COLUMN_NAME = 'ROUND'")) {
-                ps.setString(1, skillLogTable.toUpperCase());
-                try (ResultSet rs = ps.executeQuery()) {
-                    roundExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        } else {
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = 'round'")) {
-                ps.setString(1, skillLogTable);
-                try (ResultSet rs = ps.executeQuery()) {
-                    roundExists = rs.next() && rs.getInt(1) > 0;
-                }
-            }
-        }
-
-        if (!roundExists) {
+        if (!columnExists(conn, skillLogTable, "round")) {
             try (Statement stmt = conn.createStatement()) {
                 stmt.execute("ALTER TABLE " + skillLogTable + " ADD COLUMN round INT NOT NULL DEFAULT 1 COMMENT '循环轮数 1起算 1=单轮 2+=修正轮 / Round number 1=first 2+=retry'");
             }
@@ -270,6 +223,26 @@ public class SchemaManager {
         } else {
             PluginLoggerUtil.info("数据库", "Schema v3 round 列已存在，跳过");
         }
+
+        // conversation 加 session_id 列（会话归属，0=旁路桶：greeting/人格/未回填遗留；幂等加列）
+        if (!columnExists(conn, tableName, "session_id")) {
+            try (Statement stmt = conn.createStatement()) {
+                stmt.execute("ALTER TABLE " + tableName + " ADD COLUMN session_id BIGINT NOT NULL DEFAULT 0 COMMENT '会话ID 0=不属于任何会话 / Session ID 0=no session'");
+            }
+            PluginLoggerUtil.info("数据库", "Schema v3 conversation 表已加 session_id 列");
+        } else {
+            PluginLoggerUtil.info("数据库", "Schema v3 session_id 列已存在，跳过");
+        }
+
+        // 会话表（多会话实体；列表按 last_message_at 倒序，EXISTS 过滤空会话）
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "conversation_session (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID / Player UUID'," + "title VARCHAR(64) NOT NULL DEFAULT '' COMMENT '会话标题（首条消息截断） / Session title (truncated first message)'," + "created_at BIGINT NOT NULL COMMENT '创建时间戳ms / Creation timestamp ms'," + "last_message_at BIGINT NOT NULL COMMENT '最近消息时间戳ms / Last message timestamp ms'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID（血缘记录，读取不过滤，与 conversation 一致） / Server ID (lineage only)'" + ")");
+        }
+        createIndex(conn, "idx_session_player_recent", "conversation_session", "player_uuid, last_message_at DESC");
+        createIndex(conn, "idx_conv_session", "conversation", "session_id, created_at DESC");
+        PluginLoggerUtil.info("数据库", "Schema v3 会话表已创建");
+
+        backfillLegacySessions(conn);
 
         // file_revision 表：AI 文件写操作的版本史（file_ops 的审计与回滚数据底座）
         try (Statement stmt = conn.createStatement()) {
@@ -279,5 +252,101 @@ public class SchemaManager {
         createIndex(conn, "idx_frev_player_time", "file_revision", "player_uuid, created_at DESC");
         createIndex(conn, "idx_frev_created", "file_revision", "created_at");
         PluginLoggerUtil.info("数据库", "Schema v3 file_revision 表已创建");
+    }
+
+    /**
+     * 双库兼容的幂等加列预检：查 INFORMATION_SCHEMA 判断列是否存在。
+     *
+     * <p>H2（MySQL 模式）将未加引号标识符存为大写且 schema 为 PUBLIC；MySQL 用 DATABASE()。</p>
+     */
+    private boolean columnExists(Connection conn, String tableName, String columnName) throws SQLException {
+        String table = databaseTypeEnum == DatabaseTypeEnum.H2 ? tableName.toUpperCase() : tableName;
+        String column = databaseTypeEnum == DatabaseTypeEnum.H2 ? columnName.toUpperCase() : columnName;
+        String schemaCond = databaseTypeEnum == DatabaseTypeEnum.H2 ? "TABLE_SCHEMA = 'PUBLIC'" : "TABLE_SCHEMA = DATABASE()";
+        String sql = "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE " + schemaCond + " AND TABLE_NAME = ? AND COLUMN_NAME = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, table);
+            ps.setString(2, column);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) > 0;
+            }
+        }
+    }
+
+    /**
+     * 旧数据回填：升级库的存量对话（chat/command/mod 来源、普通AI人格）按玩家归入一个遗留会话。
+     *
+     * <p>greeting（孤立 assistant）与 PLUGIN 人格行留在 session_id=0 旁路桶——会话加载按
+     * session_id 查询后不再有 source 过滤，归入遗留会话会把孤立消息混进 LLM 上下文。
+     * {@code WHERE session_id = 0} 谓词天然幂等（回填后不再命中）。标题取该玩家最早一条
+     * 消息截 32 code points，查不到则「历史对话」。</p>
+     */
+    private void backfillLegacySessions(Connection conn) throws SQLException {
+        String convTable = tablePrefix + "conversation";
+        String sessionTable = tablePrefix + "conversation_session";
+        String sourceFilter = "'chat','command','mod'";
+
+        List<String[]> players = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT player_uuid, MIN(created_at), MAX(created_at) FROM " + convTable + " WHERE session_id = 0 AND personality = '' AND source IN (" + sourceFilter + ") GROUP BY player_uuid")) {
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    players.add(new String[]{rs.getString(1), String.valueOf(rs.getLong(2)), String.valueOf(rs.getLong(3))});
+                }
+            }
+        }
+        if (players.isEmpty()) return;
+
+        int backfilledMessages = 0;
+        for (String[] p : players) {
+            String uuid = p[0];
+            long firstTs = Long.parseLong(p[1]);
+            long lastTs = Long.parseLong(p[2]);
+
+            String title = null;
+            try (PreparedStatement ps = conn.prepareStatement("SELECT content FROM " + convTable + " WHERE player_uuid = ? AND personality = '' AND source IN (" + sourceFilter + ") ORDER BY created_at ASC, id ASC LIMIT 1")) {
+                ps.setString(1, uuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) title = rs.getString(1);
+                }
+            }
+
+            long sessionId;
+            try (PreparedStatement ps = conn.prepareStatement("INSERT INTO " + sessionTable + " (player_uuid, title, created_at, last_message_at, server_id) VALUES (?, ?, ?, ?, '')", Statement.RETURN_GENERATED_KEYS)) {
+                ps.setString(1, uuid);
+                ps.setString(2, truncateTitle(title));
+                ps.setLong(3, firstTs);
+                ps.setLong(4, lastTs);
+                ps.executeUpdate();
+                try (ResultSet keys = ps.getGeneratedKeys()) {
+                    if (!keys.next()) throw new SQLException("backfill session insert returned no key");
+                    sessionId = keys.getLong(1);
+                }
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE " + convTable + " SET session_id = ? WHERE player_uuid = ? AND session_id = 0 AND personality = '' AND source IN (" + sourceFilter + ")")) {
+                ps.setLong(1, sessionId);
+                ps.setString(2, uuid);
+                backfilledMessages += ps.executeUpdate();
+            }
+        }
+        PluginLoggerUtil.info("数据库", "Schema v3 遗留对话回填完成：{} 个玩家 {} 条消息归入遗留会话", players.size(), backfilledMessages);
+    }
+
+    /**
+     * 标题截断：按 code point 截 32 个（避免切代理对），null/空回退「历史对话」。
+     */
+    private static String truncateTitle(String text) {
+        if (text == null || text.isEmpty()) {
+            return "历史对话";
+        }
+        StringBuilder sb = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < text.length() && count < 32; ) {
+            int cp = text.codePointAt(i);
+            sb.appendCodePoint(cp);
+            i += Character.charCount(cp);
+            count++;
+        }
+        return sb.toString();
     }
 }

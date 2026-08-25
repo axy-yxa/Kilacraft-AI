@@ -17,9 +17,11 @@ import java.util.UUID;
 public abstract class KilacraftLifecycleEvent extends Event {
 
     private final UUID playerId;
+    private final long sessionId;
 
-    protected KilacraftLifecycleEvent(UUID playerId) {
+    protected KilacraftLifecycleEvent(UUID playerId, long sessionId) {
         this.playerId = playerId;
+        this.sessionId = sessionId;
     }
 
     /**
@@ -27,6 +29,13 @@ public abstract class KilacraftLifecycleEvent extends Event {
      */
     public UUID getPlayerId() {
         return playerId;
+    }
+
+    /**
+     * 事件归属的会话 ID（0 = 无会话上下文，如问候等旁路调用）。
+     */
+    public long getSessionId() {
+        return sessionId;
     }
 
     @Override

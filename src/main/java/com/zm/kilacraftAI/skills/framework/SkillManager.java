@@ -204,6 +204,7 @@ public class SkillManager {
             executionContext.withConfirmed(context.isConfirmed());
             // 保留 ReAct 轮次标记（消毒重建不得丢失）
             executionContext.withRound(context.getRound());
+            executionContext.withSessionId(context.getSessionId());
         }
         // executionContext 可能被重新赋值（非 effectively final），lambda 需 final 局部捕获
         final SkillContext execContext = executionContext;
@@ -221,20 +222,20 @@ public class SkillManager {
         // 执行技能（带错误隔离，第三方 Skill 异常不影响核心流程）
         try {
             return skill.execute(execContext).thenApply(result -> {
-                submitSkillLog(playerUuid, skillName, action, sanitizedEntities, result, System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
+                submitSkillLog(playerUuid, execContext.getSessionId(), skillName, action, sanitizedEntities, result, System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
                 // needInfo 时捕获续体快照（此为单意图/多步骤 step 的统一咽喉）
                 if (result.getStatus() == SkillStatus.NEED_INFO && execContext.getPlayer() != null) {
-                    PendingResumeManager.getInstance().save(execContext.getPlayer().getUniqueId(), skillName, action, sanitizedEntities, result.getMessage());
+                    PendingResumeManager.getInstance().save(execContext.getPlayer().getUniqueId(), execContext.getSessionId(), skillName, action, sanitizedEntities, result.getMessage());
                 }
                 return result;
             }).exceptionally(ex -> {
                 PluginLoggerUtil.error("技能管理", I18nService.tr("技能执行异常（可能为第三方技能）：{} - {}", skillName, ex.getMessage()), ex);
-                submitSkillLog(playerUuid, skillName, action, sanitizedEntities, SkillResult.failure(ex.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
+                submitSkillLog(playerUuid, execContext.getSessionId(), skillName, action, sanitizedEntities, SkillResult.failure(ex.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
                 return SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员"));
             });
         } catch (Exception e) {
             PluginLoggerUtil.error("技能管理", I18nService.tr("技能执行失败：{} - {}", skillName, e.getMessage()), e);
-            submitSkillLog(playerUuid, skillName, action, sanitizedEntities, SkillResult.failure(e.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
+            submitSkillLog(playerUuid, execContext.getSessionId(), skillName, action, sanitizedEntities, SkillResult.failure(e.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource, execContext.getRound());
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员")));
         }
     }
@@ -242,7 +243,7 @@ public class SkillManager {
     /**
      * 提交技能执行审计日志（异步写入 DB）
      */
-    private void submitSkillLog(String playerUuid, String skillName, String action, Map<String, String> entities, SkillResult result, long elapsedMs, String triggerMessage, String executionSource, int round) {
+    private void submitSkillLog(String playerUuid, long sessionId, String skillName, String action, Map<String, String> entities, SkillResult result, long elapsedMs, String triggerMessage, String executionSource, int round) {
         if (plugin.getDatabaseManager() == null || playerUuid == null) return;
 
         try {
@@ -256,7 +257,7 @@ public class SkillManager {
             SkillResult auditResult = fileOperation ? SkillResult.auditProjection(result, auditMessage) : result;
 
             // 生命周期钩子：skill 审计写入。文件操作只发布脱敏投影。
-            LifecycleHookRegistry.getInstance().fireSkillLog(new SkillLogEvent(UUID.fromString(playerUuid), skillName, action, entitiesJson, auditResult, executionSource, round));
+            LifecycleHookRegistry.getInstance().fireSkillLog(new SkillLogEvent(UUID.fromString(playerUuid), sessionId, skillName, action, entitiesJson, auditResult, executionSource, round));
 
             FoliaCompat.getIOPool().submit(() -> {
                 try (var conn = plugin.getDatabaseManager().getConnection()) {

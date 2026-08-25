@@ -28,12 +28,12 @@ public class ConversationDao {
      * 批量插入对话记录
      *
      * @param conn     数据库连接
-     * @param messages 待写入的消息列表，每个元素为 [playerUuid, role, content, personality, source, createdAt]
+     * @param messages 待写入的消息列表，每个元素为 [playerUuid, role, content, personality, source, createdAt, trace?, elapsedMs?, sessionId?]
      */
     public void batchInsert(Connection conn, List<String[]> messages, String serverId) throws SQLException {
         if (messages == null || messages.isEmpty()) return;
 
-        String sql = "INSERT INTO " + tablePrefix + "conversation " + "(player_uuid, role, content, personality, source, created_at, server_id, trace, elapsed_ms) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO " + tablePrefix + "conversation " + "(player_uuid, role, content, personality, source, created_at, server_id, trace, elapsed_ms, session_id) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             for (String[] msg : messages) {
@@ -48,6 +48,8 @@ public class ConversationDao {
                 ps.setString(8, msg.length > 6 ? msg[6] : null);
                 // elapsed_ms（第 9 列，可选）
                 ps.setLong(9, msg.length > 7 ? Long.parseLong(msg[7]) : 0);
+                // session_id（第 10 列，可选；0=旁路桶）
+                ps.setLong(10, msg.length > 8 ? Long.parseLong(msg[8]) : 0L);
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -102,11 +104,8 @@ public class ConversationDao {
      * @param limit           最大加载条数
      * @return 消息列表（时间正序）
      */
-    public Deque<ConversationManager.Message> loadOlder(Connection conn, String playerUuid, String personality,
-                                                        String sourceFilter, long beforeTimestamp, int limit) throws SQLException {
-        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation "
-                + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") AND created_at < ? "
-                + "ORDER BY created_at DESC, id DESC LIMIT ?";
+    public Deque<ConversationManager.Message> loadOlder(Connection conn, String playerUuid, String personality, String sourceFilter, long beforeTimestamp, int limit) throws SQLException {
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") AND created_at < ? " + "ORDER BY created_at DESC, id DESC LIMIT ?";
         Deque<ConversationManager.Message> messages = new ArrayDeque<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
@@ -128,6 +127,53 @@ public class ConversationDao {
             }
         }
         return messages;
+    }
+
+    /**
+     * 加载指定会话的最近消息（会话切换/恢复的唯一读路径），返回时间正序的消息列表。
+     */
+    public Deque<ConversationManager.Message> loadBySession(Connection conn, long sessionId, int limit) throws SQLException {
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ?";
+        return queryAscending(conn, sql, ps -> {
+            ps.setLong(1, sessionId);
+            ps.setInt(2, limit);
+        });
+    }
+
+    /**
+     * 加载指定会话内某时间戳之前的更早消息（Mod 会话内上翻用）。
+     */
+    public Deque<ConversationManager.Message> loadOlderBySession(Connection conn, long sessionId, long beforeTimestamp, int limit) throws SQLException {
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE session_id = ? AND created_at < ? ORDER BY created_at DESC, id DESC LIMIT ?";
+        return queryAscending(conn, sql, ps -> {
+            ps.setLong(1, sessionId);
+            ps.setLong(2, beforeTimestamp);
+            ps.setInt(3, limit);
+        });
+    }
+
+    /**
+     * 会话维度查询的公共行映射：DESC 取最近 N 条后反转为时间正序。
+     */
+    private Deque<ConversationManager.Message> queryAscending(Connection conn, String sql, SQLExceptionThrowingBinder binder) throws SQLException {
+        Deque<ConversationManager.Message> messages = new ArrayDeque<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<ConversationManager.Message> temp = new ArrayList<>();
+                while (rs.next()) {
+                    temp.add(new ConversationManager.Message(rs.getString("role"), rs.getString("content"), rs.getLong("created_at"), rs.getString("trace"), rs.getLong("elapsed_ms")));
+                }
+                Collections.reverse(temp);
+                messages.addAll(temp);
+            }
+        }
+        return messages;
+    }
+
+    @FunctionalInterface
+    private interface SQLExceptionThrowingBinder {
+        void bind(PreparedStatement ps) throws SQLException;
     }
 
     /**
@@ -244,6 +290,39 @@ public class ConversationDao {
         String sql = "SELECT COUNT(*) FROM " + tablePrefix + "conversation WHERE player_uuid = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getInt(1);
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * 分页查询指定会话的消息（按时间倒序，/kila session show 用）。
+     */
+    public List<HistoryEntry> querySessionPage(Connection conn, long sessionId, int offset, int limit) throws SQLException {
+        String sql = "SELECT role, content, created_at FROM " + tablePrefix + "conversation " + "WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
+        List<HistoryEntry> results = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, sessionId);
+            ps.setInt(2, limit);
+            ps.setInt(3, offset);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    results.add(new HistoryEntry(rs.getString("role"), rs.getString("content"), rs.getLong("created_at")));
+                }
+            }
+        }
+        return results;
+    }
+
+    /**
+     * 统计指定会话的消息总条数（session show 分页总页数）。
+     */
+    public int countBySession(Connection conn, long sessionId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM " + tablePrefix + "conversation WHERE session_id = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, sessionId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return rs.getInt(1);
             }

@@ -43,7 +43,8 @@ import java.util.stream.Collectors;
  */
 public class FileOpsSkill implements Skill, DynamicContextProvider {
 
-    private static final String SKILL_NAME = "file_ops";
+    /** 技能名（Mod 面板等消费方按名识别 file_ops 的消息脱敏，单一真源） */
+    public static final String SKILL_NAME = "file_ops";
     private static final String LOG_PREFIX = "文件操作";
 
     /**
@@ -90,7 +91,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
         }
         // 编辑暂存与续体槽位同生命周期：续体被取消/清理/下线时同步清空对应暂存，
         // 防止旧 patch 被未来的确认请求误领
-        PendingResumeManager.registerCleanupCallback(this.pendingEditStash::clear);
+        PendingResumeManager.registerCleanupCallback((uuid, sid) -> this.pendingEditStash.clear(uuid, sid));
     }
 
     private SkillConfig getConfig() {
@@ -540,7 +541,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
         int[] innerCalls = {0};
         // 确认重放优先命中暂存：落盘玩家见过的那份预览（命中时零 LLM 调用）
         if (context.isConfirmed()) {
-            PendingEditStash.StashedEdit stashed = pendingEditStash.claim(player.getUniqueId());
+            PendingEditStash.StashedEdit stashed = pendingEditStash.claim(player.getUniqueId(), context.getSessionId());
             if (stashed != null) {
                 FilePatchExecutor.PatchResult applied = c.patchExecutor().apply(stashed.file(), stashed.oldText(), stashed.newText(), stashed.baseFingerprint());
                 if (!applied.isSuccess()) {
@@ -563,7 +564,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
             List<String> patterns = null;
             if (Files.isDirectory(resolved)) {
                 // DISCOVER：目录目标先经定位调用选文件
-                JsonObject plan = parseInnerLoopJson(callInnerLoop(provider, player, LOCATE_SYSTEM_PROMPT, buildLocateUserContent(intent, target, resolved, c), innerCalls, c.applyMaxCalls()));
+                JsonObject plan = parseInnerLoopJson(callInnerLoop(provider, player, context.getSessionId(), LOCATE_SYSTEM_PROMPT, buildLocateUserContent(intent, target, resolved, c), innerCalls, c.applyMaxCalls()));
                 file = c.sandbox().resolveRead(plan.has("file") && !plan.get("file").isJsonNull() ? plan.get("file").getAsString() : target);
                 patterns = extractPatterns(plan);
             } else {
@@ -588,7 +589,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 String locateFeedback = null;
                 for (int attempt = 1; attempt <= c.applyMaxRounds() && hitLine == 0; attempt++) {
                     if (patterns == null || patterns.isEmpty()) {
-                        JsonObject plan = parseInnerLoopJson(callInnerLoop(provider, player, LOCATE_SYSTEM_PROMPT, buildLocateUserContent(intent, target, resolved, c) + (locateFeedback == null ? "" : "\n" + I18nService.tr("[上一轮反馈] ") + locateFeedback), innerCalls, c.applyMaxCalls()));
+                        JsonObject plan = parseInnerLoopJson(callInnerLoop(provider, player, context.getSessionId(), LOCATE_SYSTEM_PROMPT, buildLocateUserContent(intent, target, resolved, c) + (locateFeedback == null ? "" : "\n" + I18nService.tr("[上一轮反馈] ") + locateFeedback), innerCalls, c.applyMaxCalls()));
                         patterns = extractPatterns(plan);
                     }
                     for (String candidate : patterns) {
@@ -613,7 +614,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 int around = round == 1 ? 30 : 60;
                 FileWindowReader.ReadResult window = wholeFile != null ? wholeFile : FileWindowReader.read(file, Math.max(1, hitLine - around), 80 + around, c.maxReadBytes(), c.maxReadLines(), c.protector());
 
-                String patchJson = callInnerLoop(provider, player, PATCH_SYSTEM_PROMPT, buildPatchUserContent(intent, window.numberedText(), feedback), innerCalls, c.applyMaxCalls());
+                String patchJson = callInnerLoop(provider, player, context.getSessionId(), PATCH_SYSTEM_PROMPT, buildPatchUserContent(intent, window.numberedText(), feedback), innerCalls, c.applyMaxCalls());
                 JsonObject patch = parseInnerLoopJson(patchJson);
                 String oldText = patch.has("old_text") ? patch.get("old_text").getAsString() : null;
                 String newText = patch.has("new_text") ? patch.get("new_text").getAsString() : null;
@@ -629,7 +630,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 if (validation.isSuccess()) {
                     // 暂存推导结果：确认重放时 claim 原样落盘，保证预览=应用。
                     // 同时保存文件指纹，阻止预览后外部修改被静默覆盖。
-                    pendingEditStash.put(player.getUniqueId(), new PendingEditStash.StashedEdit(fileDisplay, oldText, newText, FileFingerprint.of(file)));
+                    pendingEditStash.put(player.getUniqueId(), context.getSessionId(), new PendingEditStash.StashedEdit(fileDisplay, oldText, newText, FileFingerprint.of(file)));
                     String message = context.isConfirmed() ? I18nService.tr("原变更预览（文件 {}）已过期，请重新确认以下变更（- 为原文，+ 为新文）。回复「确认」执行，「取消」放弃。\n{}", fileDisplay, validation.preview()) : I18nService.tr("将修改 {}，以下为变更预览（- 为原文，+ 为新文）。回复「确认」执行，「取消」放弃。\n{}", fileDisplay, validation.preview());
                     return SkillResult.needInfo(message);
                 }
@@ -674,18 +675,18 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
      * 内环 LLM 调用：经治理标准入口，单次调用按配置超时（超时取消底层调用并视为本轮失败）；
      * callCounter/maxCalls 为共享调用预算（定位与创作共同计数）。
      */
-    private String callInnerLoop(LLMProvider provider, Player player, String systemPrompt, String userContent, int[] callCounter, int maxCalls) {
+    private String callInnerLoop(LLMProvider provider, Player player, long sessionId, String systemPrompt, String userContent, int[] callCounter, int maxCalls) {
         if (callCounter != null && ++callCounter[0] > maxCalls) {
             throw new FileOpsException(I18nService.tr("内环已达到最大模型调用次数 {}", maxCalls));
         }
         FileOpsComponents c = componentsConfig();
-        CompletableFuture<String> future = SkillInternalCallSupport.call(provider, systemPrompt, userContent, player, player != null ? player.getUniqueId() : null, player != null ? player.getName() : LOG_PREFIX, LOG_PREFIX, CacheCallTypeEnum.FILE_APPLY);
+        CompletableFuture<String> future = SkillInternalCallSupport.call(provider, systemPrompt, userContent, player, player != null ? player.getUniqueId() : null, sessionId, player != null ? player.getName() : LOG_PREFIX, LOG_PREFIX, CacheCallTypeEnum.FILE_APPLY);
         try {
             return future.get(c.applyCallTimeoutSeconds(), TimeUnit.SECONDS);
         } catch (TimeoutException e) {
             future.cancel(true);
             if (player != null) {
-                provider.cancelInFlight(player.getUniqueId());
+                provider.cancelInFlight(player.getUniqueId(), sessionId);
             }
             throw new FileOpsException(I18nService.tr("内环模型调用超时（{} 秒）", c.applyCallTimeoutSeconds()));
         } catch (Exception e) {

@@ -92,7 +92,7 @@ public class TaskExecutor {
      * 生产调用（请求生命周期内）必须用带 generation 的重载，否则 STOP 取消兜底静默失效。
      */
     public CompletableFuture<AnalysisSummary> executeTask(TaskPlan plan, SkillContext baseContext, Deque<ConversationManager.Message> history, String userMessage, @org.jetbrains.annotations.Nullable StepListener listener, @org.jetbrains.annotations.Nullable CumulativeResults cumulative) {
-        return executeTask(plan, baseContext, history, userMessage, listener, cumulative, 0);
+        return executeTask(plan, baseContext, history, userMessage, listener, cumulative, 0, 0);
     }
 
     /**
@@ -100,7 +100,7 @@ public class TaskExecutor {
      *
      * @param cumulative 跨轮累积结果（ReAct-Batch 闭环用：固化区跳过已提交操作；可 null）
      */
-    public CompletableFuture<AnalysisSummary> executeTask(TaskPlan plan, SkillContext baseContext, Deque<ConversationManager.Message> history, String userMessage, @org.jetbrains.annotations.Nullable StepListener listener, @org.jetbrains.annotations.Nullable CumulativeResults cumulative, long generation) {
+    public CompletableFuture<AnalysisSummary> executeTask(TaskPlan plan, SkillContext baseContext, Deque<ConversationManager.Message> history, String userMessage, @org.jetbrains.annotations.Nullable StepListener listener, @org.jetbrains.annotations.Nullable CumulativeResults cumulative, long sessionId, long generation) {
         PluginLoggerUtil.debug("任务执行", "共 {} 个步骤", plan.getStepCount());
 
         List<TaskStep> sortedSteps = topologicalSort(plan);
@@ -147,7 +147,7 @@ public class TaskExecutor {
         // 取消检查（generation > 0 表示有生命周期上下文）：STOP/下线后，等待型技能
         // （delay_wait 等）等待结束返回时在此短路——不执行当前及后续步骤。
         // 空摘要返回后由上层（BatchReActLoop 轮级 / outputTaskResult）的 isCancelled 检查收尾。
-        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, generation)) {
+        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, baseContext.getSessionId(), generation)) {
             return synthesizeResults(plan, baseContext, userMessage);
         }
 
@@ -164,7 +164,7 @@ public class TaskExecutor {
             // 依赖未满足，记录失败原因，跳过该步骤，继续执行
             plan.getContext().put(currentStep.getId(), SkillResultFormatter.skipped(I18nService.tr("依赖未满足：{}", dependencyError)));
             PluginLoggerUtil.debug("任务执行", "步骤 {} 因依赖未满足被跳过: {}", currentStep.getId(), dependencyError);
-            notifyStepComplete(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, dependencyError, 0);
+            notifyStepComplete(listener, pid, baseContext.getSessionId(), roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, dependencyError, 0);
             return executeSteps(plan, sortedSteps, stepIndex + 1, baseContext, history, userMessage, listener, cumulative, generation);
         }
 
@@ -176,7 +176,7 @@ public class TaskExecutor {
             // 占位符解析失败，记录失败原因，跳过该步骤，继续执行
             plan.getContext().put(currentStep.getId(), SkillResultFormatter.skipped(I18nService.tr("参数解析失败：{}", buildResult.errorMessage)));
             PluginLoggerUtil.debug("任务执行", "步骤 {} 因参数解析失败被跳过: {}", currentStep.getId(), buildResult.errorMessage);
-            notifyStepComplete(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, buildResult.errorMessage, 0);
+            notifyStepComplete(listener, pid, baseContext.getSessionId(), roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, buildResult.errorMessage, 0);
             return executeSteps(plan, sortedSteps, stepIndex + 1, baseContext, history, userMessage, listener, cumulative, generation);
         }
         SkillContext stepContext = buildResult.context;
@@ -191,7 +191,7 @@ public class TaskExecutor {
             }
             plan.getContext().put(currentStep.getId(), committed);
             PluginLoggerUtil.debug("任务执行", I18nService.tr("步骤 {} 已固化，跳过重跑"), currentStep.getId());
-            notifyStepComplete(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, committed.getMessage(), 0);
+            notifyStepComplete(listener, pid, baseContext.getSessionId(), roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), SkillStatus.SKIPPED, committed.getMessage(), 0);
             return executeSteps(plan, sortedSteps, stepIndex + 1, baseContext, history, userMessage, listener, cumulative, generation);
         }
 
@@ -201,16 +201,16 @@ public class TaskExecutor {
         }
 
         // 步骤开始（占位符解析成功后、技能实际执行前）
-        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, generation)) {
+        if (generation > 0 && pid != null && RequestLifecycleManager.getInstance().isCancelled(pid, baseContext.getSessionId(), generation)) {
             return synthesizeResults(plan, baseContext, userMessage);
         }
         long stepStartTime = System.currentTimeMillis();
-        notifyStepStart(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction());
+        notifyStepStart(listener, pid, baseContext.getSessionId(), roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction());
 
         return skillManager.executeSkill(currentStep.getSkillName(), stepContext).thenCompose(result -> {
             // 保存结果到上下文（无论成功失败）
             plan.getContext().put(currentStep.getId(), result);
-            notifyStepComplete(listener, pid, roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), result.getStatus(), result.getMessage(), System.currentTimeMillis() - stepStartTime);
+            notifyStepComplete(listener, pid, baseContext.getSessionId(), roundVal, currentStep.getId(), currentStep.getSkillName(), currentStep.getAction(), result.getStatus(), result.getMessage(), System.currentTimeMillis() - stepStartTime);
 
             return executeSteps(plan, sortedSteps, stepIndex + 1, baseContext, history, userMessage, listener, cumulative, generation);
         });
@@ -219,7 +219,7 @@ public class TaskExecutor {
     /**
      * 安全调用步骤开始通知——外部 listener 异常不影响任务执行链（隔离回调故障）。
      */
-    private void notifyStepStart(StepListener listener, UUID playerId, int round, String stepId, String skillName, String action) {
+    private void notifyStepStart(StepListener listener, UUID playerId, long sessionId, int round, String stepId, String skillName, String action) {
         if (listener != null) {
             try {
                 listener.onStepStart(stepId, skillName, action);
@@ -227,13 +227,13 @@ public class TaskExecutor {
                 PluginLoggerUtil.debug("任务执行", I18nService.tr("步骤开始通知异常: {}"), e.getMessage());
             }
         }
-        LifecycleHookRegistry.getInstance().fireStepStart(new StepEvent(playerId, stepId, skillName, action, null, null, round, 0));
+        LifecycleHookRegistry.getInstance().fireStepStart(new StepEvent(playerId, sessionId, stepId, skillName, action, null, null, round, 0));
     }
 
     /**
      * 安全调用步骤完成通知——外部 listener 异常不影响任务执行链（隔离回调故障）。
      */
-    private void notifyStepComplete(StepListener listener, UUID playerId, int round, String stepId, String skillName, String action, SkillStatus status, String message, long elapsedMs) {
+    private void notifyStepComplete(StepListener listener, UUID playerId, long sessionId, int round, String stepId, String skillName, String action, SkillStatus status, String message, long elapsedMs) {
         if (listener != null) {
             try {
                 listener.onStepComplete(stepId, skillName, action, status.name(), message);
@@ -241,7 +241,7 @@ public class TaskExecutor {
                 PluginLoggerUtil.debug("任务执行", I18nService.tr("步骤完成通知异常: {}"), e.getMessage());
             }
         }
-        LifecycleHookRegistry.getInstance().fireStepComplete(new StepEvent(playerId, stepId, skillName, action, status, message, round, elapsedMs));
+        LifecycleHookRegistry.getInstance().fireStepComplete(new StepEvent(playerId, sessionId, stepId, skillName, action, status, message, round, elapsedMs));
     }
 
     /**
@@ -356,6 +356,7 @@ public class TaskExecutor {
         stepContext.withAudit(baseContext.getTriggerMessage(), baseContext.getExecutionSource());
         stepContext.withConfirmed(baseContext.isConfirmed());
         stepContext.withRound(baseContext.getRound());
+        stepContext.withSessionId(baseContext.getSessionId());
         return new BuildContextResult(stepContext, null);
     }
 

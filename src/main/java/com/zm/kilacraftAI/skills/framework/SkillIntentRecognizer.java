@@ -181,7 +181,7 @@ public class SkillIntentRecognizer {
      *                  null 表示控制台。意图识别不注入玩家画像/实时状态（见 GenericLLMProvider.buildDynamicContext）
      * @return 识别结果（TaskPlan，异步）
      */
-    public CompletableFuture<TaskPlan> recognizeIntent(String userInput, Deque<ConversationManager.Message> history, Player caller) {
+    public CompletableFuture<TaskPlan> recognizeIntent(String userInput, Deque<ConversationManager.Message> history, Player caller, long sessionId) {
         if (configManager == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -195,7 +195,7 @@ public class SkillIntentRecognizer {
         // 生命周期钩子：意图识别开始
         if (caller != null) {
             LifecycleHookRegistry.getInstance().fireRecognitionStart(new RecognitionEvent(
-                    caller.getUniqueId(), userInput, null, false));
+                    caller.getUniqueId(), sessionId, userInput, null, false));
         }
 
         // 构建用户提示词（对话历史走 messages 数组，不拼进文本）
@@ -204,7 +204,7 @@ public class SkillIntentRecognizer {
         Deque<ConversationManager.Message> recentHistory = snapshotRecentHistory(history);
 
         // 静默 Handler：意图识别不向玩家输出
-        AIResponseHandler handler = buildSilentHandler("意图识别", caller != null ? caller.getUniqueId() : null);
+        AIResponseHandler handler = buildSilentHandler("意图识别", caller != null ? caller.getUniqueId() : null, sessionId);
 
         // Phase 1：Skill 分类（关闭知识检索）
         String phase1Skills = buildPhase1SkillDescription(caller);
@@ -239,7 +239,7 @@ public class SkillIntentRecognizer {
      *
      * @param attemptRecord 前轮尝试记录（BatchReActLoop.buildAttemptRecord 构建）
      */
-    public CompletableFuture<TaskPlan> recognizeIntentWithRetry(String userInput, Deque<ConversationManager.Message> history, Player caller, String attemptRecord) {
+    public CompletableFuture<TaskPlan> recognizeIntentWithRetry(String userInput, Deque<ConversationManager.Message> history, Player caller, String attemptRecord, long sessionId) {
         if (configManager == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -251,7 +251,7 @@ public class SkillIntentRecognizer {
 
         String userPrompt = buildUserPrompt(userInput, attemptRecord);
         Deque<ConversationManager.Message> recentHistory = snapshotRecentHistory(history);
-        AIResponseHandler handler = buildSilentHandler("意图识别重跑", caller != null ? caller.getUniqueId() : null);
+        AIResponseHandler handler = buildSilentHandler("意图识别重跑", caller != null ? caller.getUniqueId() : null, sessionId);
 
         String phase1Skills = buildPhase1SkillDescription(caller);
 
@@ -276,11 +276,16 @@ public class SkillIntentRecognizer {
      * <p>playerId 传入真实 UUID（注册 inFlightCalls 可被取消），但 countsToBudget()=false
      * 不计入玩家预算（意图识别属物理隔离内部步骤）。</p>
      */
-    private AIResponseHandler buildSilentHandler(String logLabel, UUID playerId) {
+    private AIResponseHandler buildSilentHandler(String logLabel, UUID playerId, long sessionId) {
         return new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
                 return playerId;
+            }
+
+            @Override
+            public long getSessionId() {
+                return sessionId;
             }
 
             @Override
@@ -326,7 +331,7 @@ public class SkillIntentRecognizer {
      * forcedSkillName 强制的技能名
      * 返回 TaskPlan；技能不存在/无权限/LLM 不可用/解析失败返回 null。
      */
-    public CompletableFuture<TaskPlan> recognizeForcedSkill(String userInput, Deque<ConversationManager.Message> history, Player caller, String forcedSkillName) {
+    public CompletableFuture<TaskPlan> recognizeForcedSkill(String userInput, Deque<ConversationManager.Message> history, Player caller, String forcedSkillName, long sessionId) {
         if (configManager == null || forcedSkillName == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -354,7 +359,7 @@ public class SkillIntentRecognizer {
 
         PluginLoggerUtil.debug("意图识别", "强制技能 Phase 2 开始：{}", forcedSkillName);
 
-        return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, buildSilentHandler("强制技能识别", caller != null ? caller.getUniqueId() : null), promptConfigManager.buildSystemPrompt(phase2Skills, selected), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(response -> {
+        return llmProvider.processRequestWithCustomSystemPrompt(userPrompt, caller, recentHistory, buildSilentHandler("强制技能识别", caller != null ? caller.getUniqueId() : null, sessionId), promptConfigManager.buildSystemPrompt(phase2Skills, selected), true, true, true, CacheCallTypeEnum.INTENT_PHASE2).thenApply(response -> {
             TaskPlan parsed = parseIntentFromResponse(response);
             if (parsed.isValid()) {
                 return parsed;
@@ -373,7 +378,7 @@ public class SkillIntentRecognizer {
      * @param caller    调用者（Player），用于注入运行时上下文，null 表示控制台
      * @return 恢复动作，或 null（无关 / 解析失败）
      */
-    public CompletableFuture<PendingAction> classifyPendingResponse(String userInput, PendingResume slot, Player caller) {
+    public CompletableFuture<PendingAction> classifyPendingResponse(String userInput, PendingResume slot, Player caller, long sessionId) {
         if (slot == null) {
             return CompletableFuture.completedFuture(null);
         }
@@ -392,7 +397,7 @@ public class SkillIntentRecognizer {
         String systemPrompt = promptConfigManager.getPendingClassifyPrompt();
         String pendingOpContext = promptConfigManager.buildPendingOpContext(slot.getSkillName(), slot.getAction(), slot.getMessage());
         String userContent = pendingOpContext + "\n" + I18nService.tr("玩家本轮回复：") + userInput;
-        AIResponseHandler handler = buildSilentHandler("待确认续体分类", caller != null ? caller.getUniqueId() : null);
+        AIResponseHandler handler = buildSilentHandler("待确认续体分类", caller != null ? caller.getUniqueId() : null, sessionId);
 
         PluginLoggerUtil.debug("意图识别", "待确认续体分类开始：{}.{}", slot.getSkillName(), slot.getAction());
 

@@ -9,6 +9,7 @@ import com.zm.kilacraftAI.common.exception.LLMException;
 import com.zm.kilacraftAI.common.util.LLMResponseUtil;
 import com.zm.kilacraftAI.common.util.LogSnippetUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
@@ -78,35 +79,35 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     /**
      * 在途请求注册表：玩家 UUID → 该玩家所有在途 OkHttp Call。玩家下线时取消未完成调用，避免 token/IO 线程浪费与离线后错乱回调。
      */
-    private final Map<UUID, Set<Call>> inFlightCalls = new ConcurrentHashMap<>();
+    private final Map<SessionKey, Set<Call>> inFlightCalls = new ConcurrentHashMap<>();
 
     /**
      * 静默取消标记——玩家主动 STOP_GENERATION 时设，SSE catch 检测到则不发 handleError
      * （玩家已知停止，不需要错误提示）。与下线取消（非静默，但离线 sendError 自然无害）区分。
      */
-    private final Set<UUID> silentCancelRequested = ConcurrentHashMap.newKeySet();
+    private final Set<SessionKey> silentCancelRequested = ConcurrentHashMap.newKeySet();
 
     /**
      * per-player 最近一次 LLM 调用的 totalTokens（prompt+completion）。
      * 供 Mod 端 STREAM_END 的 token 标注读取。per-player 在途互斥保证无并发覆盖。
      * -1 表示该玩家无可用数据（请求失败/无 usage/未发起过请求）。
      */
-    private final Map<UUID, Integer> lastTotalTokens = new ConcurrentHashMap<>();
+    private final Map<SessionKey, Integer> lastTotalTokens = new ConcurrentHashMap<>();
 
     /**
      * 注册在途 Call（请求发出前调用）。playerId 为 null 时（无玩家上下文）不注册。
      */
-    private void registerInFlight(UUID playerId, Call call) {
+    private void registerInFlight(UUID playerId, long sessionId, Call call) {
         if (playerId == null || call == null) return;
-        inFlightCalls.computeIfAbsent(playerId, k -> Collections.newSetFromMap(new ConcurrentHashMap<>())).add(call);
+        inFlightCalls.computeIfAbsent(new SessionKey(playerId, sessionId), k -> Collections.newSetFromMap(new ConcurrentHashMap<>())).add(call);
     }
 
     /**
      * 注销在途 Call（请求结束后调用）。
      */
-    private void unregisterInFlight(UUID playerId, Call call) {
+    private void unregisterInFlight(UUID playerId, long sessionId, Call call) {
         if (playerId == null || call == null) return;
-        inFlightCalls.computeIfPresent(playerId, (k, calls) -> {
+        inFlightCalls.computeIfPresent(new SessionKey(playerId, sessionId), (k, calls) -> {
             calls.remove(call);
             return calls.isEmpty() ? null : calls;
         });
@@ -119,11 +120,20 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      */
     @Override
     public void cancelInFlight(UUID playerId) {
-        // 玩家下线/主动停止时一并清理 per-player token 缓存（避免 Map 无界增长）
-        if (playerId != null) {
-            lastTotalTokens.remove(playerId);
-        }
+        if (playerId == null) return;
+        // 玩家下线时一并清理该玩家全部会话键的 token 缓存（避免 Map 无界增长）
+        lastTotalTokens.keySet().removeIf(k -> k.playerId().equals(playerId));
         cancelInFlightAndGetCount(playerId);
+    }
+
+    /**
+     * 取消指定会话的在途调用（会话级原语——内环超时自救等单会话粒度场景）。
+     * 与 {@link #cancelInFlightSilent} 的区别：不设静默标记，取消引发的失败按正常错误路径传播。
+     */
+    @Override
+    public void cancelInFlight(UUID playerId, long sessionId) {
+        if (playerId == null) return;
+        cancelKeyAndGetCount(new SessionKey(playerId, sessionId));
     }
 
     /**
@@ -131,7 +141,21 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      */
     private int cancelInFlightAndGetCount(UUID playerId) {
         if (playerId == null) return 0;
-        Set<Call> calls = inFlightCalls.remove(playerId);
+        int count = 0;
+        // 玩家级取消：遍历该玩家全部会话键（跨会话并发时逐键取消）
+        for (SessionKey key : inFlightCalls.keySet().toArray(new SessionKey[0])) {
+            if (key.playerId().equals(playerId)) {
+                count += cancelKeyAndGetCount(key);
+            }
+        }
+        return count;
+    }
+
+    /**
+     * 取消指定会话键的在途 Call 并返回实际取消数。
+     */
+    private int cancelKeyAndGetCount(SessionKey key) {
+        Set<Call> calls = inFlightCalls.remove(key);
         if (calls == null) return 0;
         int count = 0;
         for (Call call : calls) {
@@ -145,7 +169,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             }
         }
         if (count > 0) {
-            PluginLoggerUtil.debug("LLM请求", "已取消玩家 {} 的 {} 个在途 LLM 调用", playerId, count);
+            PluginLoggerUtil.debug("LLM请求", "已取消 {} 的 {} 个在途 LLM 调用", key, count);
         }
         return count;
     }
@@ -155,25 +179,26 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * SSE catch 检测到标记则不发 handleError（玩家已知停止，不弹错误提示）。
      * 若请求已自然完成（无在途 Call），不设标记，避免残留标记误静默后续无关错误。
      */
-    public void cancelInFlightSilent(UUID playerId) {
+    public void cancelInFlightSilent(UUID playerId, long sessionId) {
         if (playerId == null) return;
         // 先设标记再 cancel：cancel 触发的 IOException 在 SSE catch 检测标记，
         // 若 cancel 未实际取消任何 Call（请求已完成），立即 remove 标记避免残留。
-        silentCancelRequested.add(playerId);
-        int cancelled = cancelInFlightAndGetCount(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        silentCancelRequested.add(key);
+        int cancelled = cancelKeyAndGetCount(key);
         if (cancelled == 0) {
-            silentCancelRequested.remove(playerId);
+            silentCancelRequested.remove(key);
         }
     }
 
     /**
      * 缓存最近一次 LLM 调用的 totalTokens，供 Mod 端 STREAM_END 的 token 标注读取。
      */
-    private void cacheTotalTokens(UUID playerId, JsonObject usage) {
+    private void cacheTotalTokens(UUID playerId, long sessionId, JsonObject usage) {
         if (playerId == null) return;
         int total = extractTotalTokens(usage);
         if (total > 0) {
-            lastTotalTokens.put(playerId, total);
+            lastTotalTokens.put(new SessionKey(playerId, sessionId), total);
         }
     }
 
@@ -196,9 +221,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * 读取玩家最近一次 LLM 调用的 totalTokens（-1 表示无数据）。
      * 读取后清除（一次性消费，避免下次请求读到旧值）。
      */
-    public int consumeLastTotalTokens(UUID playerId) {
+    public int consumeLastTotalTokens(UUID playerId, long sessionId) {
         if (playerId == null) return -1;
-        Integer tokens = lastTotalTokens.remove(playerId);
+        Integer tokens = lastTotalTokens.remove(new SessionKey(playerId, sessionId));
         return tokens != null ? tokens : -1;
     }
 
@@ -385,6 +410,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         return CompletableFuture.supplyAsync(() -> {
             // 提升到 try 外：外层 catch 需要消费 silentCancelRequested 标记（STOP cancel 落在 execute() 阶段时）
             UUID inFlightPlayerId = null;
+            long inFlightSessionId = 0;
             // LLM 调用完成钩子数据（finally 里 fire——成功/失败/取消都配对）
             boolean llmSucceeded = false;
             String llmResult = null;
@@ -422,7 +448,8 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
                 okhttp3.Call httpCall = httpClient.newCall(request);
                 inFlightPlayerId = responseHandler != null ? responseHandler.getPlayerId() : null;
-                registerInFlight(inFlightPlayerId, httpCall);
+                inFlightSessionId = responseHandler != null ? responseHandler.getSessionId() : 0;
+                registerInFlight(inFlightPlayerId, inFlightSessionId, httpCall);
                 // 全局预算记账（所有 LLM 入口的唯一咽喉）：每次实际调 LLM 都记一次。
                 // 预算口径：意图识别（Phase1/Phase2/重跑/续体分类）注册 inFlightCalls（可被取消）但
                 // countsToBudget()=false 不计入——识别属物理隔离内部步骤；面向玩家的轮次开销
@@ -435,7 +462,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                     }
                 }
                 // 生命周期钩子：LLM 调用开始
-                LifecycleHookRegistry.getInstance().fireLlmCallStart(new LlmCallEvent(inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), null, null, 0));
+                LifecycleHookRegistry.getInstance().fireLlmCallStart(new LlmCallEvent(inFlightPlayerId, inFlightSessionId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), null, null, 0));
                 try {
                     try (Response response = httpCall.execute()) {
                         if (!response.isSuccessful()) {
@@ -479,9 +506,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                         return parseResult.content();
                     }
                 } finally {
-                    unregisterInFlight(inFlightPlayerId, httpCall);
+                    unregisterInFlight(inFlightPlayerId, inFlightSessionId, httpCall);
                     // 生命周期钩子：LLM 调用完成（无论成功/失败/取消都 fire——begin/complete 严格配对）
-                    LifecycleHookRegistry.getInstance().fireLlmCallComplete(new LlmCallEvent(inFlightPlayerId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), llmSucceeded ? llmResult : null, llmReasoning, llmTokens));
+                    LifecycleHookRegistry.getInstance().fireLlmCallComplete(new LlmCallEvent(inFlightPlayerId, inFlightSessionId, cacheCallTypeEnum, enableJsonOutput, isThinkingEnabled(player, cacheCallTypeEnum), llmSucceeded ? llmResult : null, llmReasoning, llmTokens));
                 }
 
             } catch (EmptyResponseException e) {
@@ -497,7 +524,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 // 消费静默取消标记：STOP_GENERATION 的 cancel 可能落在 execute() 阶段（连接建立期），
                 // 异常走外层 catch 而非 parseSSEStream——不消费会导致标记残留，下一次真实读流错误被误判静默
                 if (inFlightPlayerId != null) {
-                    silentCancelRequested.remove(inFlightPlayerId);
+                    silentCancelRequested.remove(new SessionKey(inFlightPlayerId, inFlightSessionId));
                 }
                 PluginLoggerUtil.error("LLM请求", "LLM 请求失败", e);
                 if (cachedDebugMode) {
@@ -921,7 +948,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                     if (responseHandler != null && responseHandler.isStreamOutputEnabled()) {
                                         responseHandler.showReasoningChunk(reasoningDelta, currentReasoning.toString());
                                     }
-                                    LifecycleHookRegistry.getInstance().fireReasoningChunk(new ReasoningEvent(playerId, cacheCallTypeEnum, reasoningDelta, currentReasoning.toString()));
+                                    LifecycleHookRegistry.getInstance().fireReasoningChunk(new ReasoningEvent(playerId, responseHandler != null ? responseHandler.getSessionId() : 0, cacheCallTypeEnum, reasoningDelta, currentReasoning.toString()));
                                 }
                             }
                             if (delta != null && delta.has("content")) {
@@ -959,7 +986,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         } catch (IOException e) {
             // 玩家主动 STOP_GENERATION 的静默取消——不发 handleError（玩家已知停止），
             // 返回 §c 错误串让上层 isErrorResponse 拦截（跳过 saveToHistory/推荐/广播）
-            boolean silent = playerId != null && silentCancelRequested.remove(playerId);
+            boolean silent = playerId != null && silentCancelRequested.remove(new SessionKey(playerId, responseHandler != null ? responseHandler.getSessionId() : 0));
             if (silent) {
                 PluginLoggerUtil.debug("LLM请求", "玩家 {} 主动停止生成，静默取消", playerId);
                 return new SSEParseResult(LLMResponseUtil.errorResponse("stopped"), null, null);
@@ -987,7 +1014,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
         // 先缓存 totalTokens 再 showResponse——showResponse 的 STREAM_END 发送链会同步 consume，
         // 顺序颠倒会导致首次恒 -1、之后永久偏移一轮。
-        cacheTotalTokens(playerId, lastUsage);
+        cacheTotalTokens(playerId, responseHandler != null ? responseHandler.getSessionId() : 0, lastUsage);
 
         // 流式输出完成后，调用 showResponse() 触发 completeGeneration()
         if (responseHandler != null) {

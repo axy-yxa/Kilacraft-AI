@@ -22,7 +22,7 @@ public final class LlmCallEvents {
      * LLM 调用开始 / 完成事件。
      * response / reasoning / totalTokens 在 start 时为 null / 0。
      */
-    public record LlmCallEvent(UUID playerId, CacheCallTypeEnum cacheCallType, boolean enableJson,
+    public record LlmCallEvent(UUID playerId, long sessionId, CacheCallTypeEnum cacheCallType, boolean enableJson,
                                boolean enableReasoning, String response, String reasoning, int totalTokens) {
     }
 
@@ -30,6 +30,6 @@ public final class LlmCallEvents {
      * 思考过程增量事件（SSE delta.reasoning_content）。
      * delta 为本次增量，accumulated 为当前阶段累计全文。
      */
-    public record ReasoningEvent(UUID playerId, CacheCallTypeEnum cacheCallType, String delta, String accumulated) {
+    public record ReasoningEvent(UUID playerId, long sessionId, CacheCallTypeEnum cacheCallType, String delta, String accumulated) {
     }
 }

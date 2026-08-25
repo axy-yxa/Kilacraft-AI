@@ -90,7 +90,7 @@ keywords: Words players might use to express this intent (optional, comma-separa
 | `permission:` | No | Server permission node. CommandSkill **filters by the player's permissions in real time**: commands the player lacks permission for are NOT injected into that player's prompt (the AI neither sees nor attempts to execute them). **Treated as unrestricted when missing** (visible to all players) |
 | `keywords:` | No | Words players might use to express this intent, comma-separated. Supplements synonyms / colloquial phrasings to improve recognition accuracy |
 
-> The command name may also carry argument placeholders, e.g. `## kila clear <player>`, `## home [home_name]`, to describe parameterized commands.
+> The command name may also carry argument placeholders, e.g. `## kila session switch <index>`, `## home [home_name]`, to describe parameterized commands.
 
 ---
 
@@ -108,7 +108,7 @@ Below shows how to append third-party plugin commands after the built-in ones. T
 # This file is independent from the knowledge base (knowledge/ directory),
 # used only for AI command execution skill intent recognition.
 
-# ...(built-in kila clear / kila usage / kila reload etc. omitted here)...
+# ...(built-in kila session / kila usage / kila reload etc. omitted here)...
 
 # ============ Add your commands below ============
 

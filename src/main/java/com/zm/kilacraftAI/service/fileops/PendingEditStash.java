@@ -1,5 +1,7 @@
 package com.zm.kilacraftAI.service.fileops;
 
+import com.zm.kilacraftAI.service.conversation.SessionKey;
+
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -39,7 +41,7 @@ public final class PendingEditStash {
     private record Entry(StashedEdit edit, long expireAtMillis) {
     }
 
-    private final ConcurrentHashMap<UUID, Entry> slots = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<SessionKey, Entry> slots = new ConcurrentHashMap<>();
     private final LongSupplier ttlSecondsSupplier;
 
     /**
@@ -53,18 +55,18 @@ public final class PendingEditStash {
      * 暂存（同玩家旧条目被覆盖——单槽语义）。每次暂存时顺带扫除全部过期条目：
      * 未确认的预览槽位若只靠 claim 惰性清理，玩家不再发起该操作时槽位永驻内存。
      */
-    public void put(UUID playerId, StashedEdit edit) {
+    public void put(UUID playerId, long sessionId, StashedEdit edit) {
         long ttl = Math.max(0, ttlSecondsSupplier.getAsLong());
         long now = System.currentTimeMillis();
         slots.entrySet().removeIf(e -> now >= e.getValue().expireAtMillis());
-        slots.put(playerId, new Entry(edit, now + TimeUnit.SECONDS.toMillis(ttl)));
+        slots.put(new SessionKey(playerId, sessionId), new Entry(edit, now + TimeUnit.SECONDS.toMillis(ttl)));
     }
 
     /**
      * 一次性取出：命中且未过期返回暂存编辑；空/过期返回 null（条目已移除，惰性清理）。
      */
-    public StashedEdit claim(UUID playerId) {
-        Entry entry = slots.remove(playerId);
+    public StashedEdit claim(UUID playerId, long sessionId) {
+        Entry entry = slots.remove(new SessionKey(playerId, sessionId));
         if (entry == null || System.currentTimeMillis() >= entry.expireAtMillis()) {
             return null;
         }
@@ -74,9 +76,9 @@ public final class PendingEditStash {
     /**
      * 取消/下线/终局时清理玩家暂存，避免未来确认请求误领旧 patch。
      */
-    public void clear(UUID playerId) {
+    public void clear(UUID playerId, long sessionId) {
         if (playerId != null) {
-            slots.remove(playerId);
+            slots.remove(new SessionKey(playerId, sessionId));
         }
     }
 

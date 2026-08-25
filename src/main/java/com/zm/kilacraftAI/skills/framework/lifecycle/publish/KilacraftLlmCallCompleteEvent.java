@@ -22,8 +22,8 @@ public final class KilacraftLlmCallCompleteEvent extends KilacraftLifecycleEvent
     private final String reasoning;
     private final int totalTokens;
 
-    public KilacraftLlmCallCompleteEvent(UUID playerId, String cacheCallType, boolean enableJson, boolean enableReasoning, String response, String reasoning, int totalTokens) {
-        super(playerId);
+    public KilacraftLlmCallCompleteEvent(UUID playerId, long sessionId, String cacheCallType, boolean enableJson, boolean enableReasoning, String response, String reasoning, int totalTokens) {
+        super(playerId, sessionId);
         this.cacheCallType = cacheCallType;
         this.enableJson = enableJson;
         this.enableReasoning = enableReasoning;

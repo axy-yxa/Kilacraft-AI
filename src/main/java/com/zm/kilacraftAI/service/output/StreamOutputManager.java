@@ -5,6 +5,7 @@ import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.OutputConfigManager;
+import com.zm.kilacraftAI.service.conversation.SessionKey;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
@@ -59,7 +60,7 @@ public class StreamOutputManager {
      * 玩家流式状态追踪
      * Key: Player UUID, Value: 当前生成状态
      */
-    private final Map<UUID, GenerationState> playerStates = new ConcurrentHashMap<>();
+    private final Map<SessionKey, GenerationState> playerStates = new ConcurrentHashMap<>();
 
     public StreamOutputManager(KilacraftAI plugin) {
         this.plugin = plugin;
@@ -84,25 +85,26 @@ public class StreamOutputManager {
      * @param channel 输出载体（由调用方传入场景配置）
      * @param silent  是否静默启动（不显示占位符，仅初始化状态机）
      */
-    public void startGeneration(Player player, OutputChannelEnum channel, boolean silent) {
+    public void startGeneration(Player player, long sessionId, OutputChannelEnum channel, boolean silent) {
         if (player == null || !config.isStreamEnabled()) {
             return;
         }
 
         if (FoliaCompat.isPrimaryThread()) {
-            startGenerationSync(player, channel, silent);
+            startGenerationSync(player, sessionId, channel, silent);
         } else {
-            FoliaCompat.runTask(plugin, () -> startGenerationSync(player, channel, silent));
+            FoliaCompat.runTask(plugin, () -> startGenerationSync(player, sessionId, channel, silent));
         }
     }
 
     /**
      * 同步开始流式生成（必须在主线程/区域线程调用）
      */
-    private void startGenerationSync(Player player, OutputChannelEnum channel, boolean silent) {
+    private void startGenerationSync(Player player, long sessionId, OutputChannelEnum channel, boolean silent) {
         UUID playerId = player.getUniqueId();
+        SessionKey key = new SessionKey(playerId, sessionId);
 
-        playerStates.put(playerId, GenerationState.GENERATING);
+        playerStates.put(key, GenerationState.GENERATING);
 
         if (!silent) {
             String placeholder = getPlaceholderMessage();
@@ -122,13 +124,14 @@ public class StreamOutputManager {
      * @param fullMessage 当前累积的完整消息（用于显示）
      * @param channel     输出载体（由调用方传入场景配置）
      */
-    public void updateStreamChunk(Player player, String chunk, String fullMessage, OutputChannelEnum channel) {
+    public void updateStreamChunk(Player player, long sessionId, String chunk, String fullMessage, OutputChannelEnum channel) {
         if (player == null || !config.isStreamEnabled()) {
             return;
         }
 
         UUID playerId = player.getUniqueId();
-        GenerationState state = playerStates.get(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        GenerationState state = playerStates.get(key);
 
         // 状态检查：只在 GENERATING 状态下接受更新
         // 防止：1) 未开始就收到片段  2) 完成后还收到残留片段
@@ -137,19 +140,20 @@ public class StreamOutputManager {
         }
 
         if (FoliaCompat.isPrimaryThread()) {
-            updateStreamChunkSync(player, chunk, fullMessage, channel);
+            updateStreamChunkSync(player, sessionId, chunk, fullMessage, channel);
         } else {
-            FoliaCompat.runTask(plugin, () -> updateStreamChunkSync(player, chunk, fullMessage, channel));
+            FoliaCompat.runTask(plugin, () -> updateStreamChunkSync(player, sessionId, chunk, fullMessage, channel));
         }
     }
 
     /**
      * 同步更新流式内容（必须在主线程/区域线程调用）
      */
-    private void updateStreamChunkSync(Player player, String chunk, String fullMessage, OutputChannelEnum channel) {
+    private void updateStreamChunkSync(Player player, long sessionId, String chunk, String fullMessage, OutputChannelEnum channel) {
         // 双重检查：防止线程切换期间状态变化
         UUID playerId = player.getUniqueId();
-        GenerationState state = playerStates.get(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        GenerationState state = playerStates.get(key);
         if (state != GenerationState.GENERATING) {
             return;
         }
@@ -171,15 +175,15 @@ public class StreamOutputManager {
      * @param formattedMessage 已格式化的最终消息（带 ai_prefix）
      * @param channel          输出载体
      */
-    public void completeGeneration(Player player, String formattedMessage, OutputChannelEnum channel) {
+    public void completeGeneration(Player player, long sessionId, String formattedMessage, OutputChannelEnum channel) {
         if (player == null || !config.isStreamEnabled()) {
             return;
         }
 
         if (FoliaCompat.isPrimaryThread()) {
-            completeGenerationSync(player, formattedMessage, channel);
+            completeGenerationSync(player, sessionId, formattedMessage, channel);
         } else {
-            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, formattedMessage, channel));
+            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, sessionId, formattedMessage, channel));
         }
     }
 
@@ -189,17 +193,19 @@ public class StreamOutputManager {
      * <p>在主线程中原子执行：先设置 COMPLETED 状态拒绝后续 chunk，再更新载体为最终内容</p>
      * <p>这保证了最终带前缀的内容不会被后续残留 chunk 覆盖</p>
      */
-    private void completeGenerationSync(Player player, String formattedMessage, OutputChannelEnum channel) {
+    private void completeGenerationSync(Player player, long sessionId, String formattedMessage, OutputChannelEnum channel) {
         UUID playerId = player.getUniqueId();
+        SessionKey key = new SessionKey(playerId, sessionId);
 
         // 先设置 COMPLETED，拒绝后续的 updateStreamChunk
-        playerStates.put(playerId, GenerationState.COMPLETED);
+        playerStates.put(key, GenerationState.COMPLETED);
+        playerStates.remove(new SessionKey(playerId, 0));
 
         // 更新载体为带前缀的最终消息（在 COMPLETED 之后，不会被后续 chunk 覆盖）
         dispatchToChannel(player, formattedMessage, channel);
 
-        // 延迟清理状态（避免立即清理导致闪烁）
-        FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(playerId), 20L);
+        // 延迟清理状态（避免立即清理导致闪烁）；须按本会话键清理——键类型是 SessionKey
+        FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(key), 20L);
     }
 
     /**
@@ -209,24 +215,26 @@ public class StreamOutputManager {
      *
      * @param player 目标玩家
      */
-    public void cancelGeneration(Player player) {
+    public void cancelGeneration(Player player, long sessionId) {
         if (player == null) {
             return;
         }
 
         if (FoliaCompat.isPrimaryThread()) {
-            cancelGenerationSync(player);
+            cancelGenerationSync(player, sessionId);
         } else {
-            FoliaCompat.runTask(plugin, () -> cancelGenerationSync(player));
+            FoliaCompat.runTask(plugin, () -> cancelGenerationSync(player, sessionId));
         }
     }
 
     /**
      * 同步取消流式生成（必须在主线程/区域线程调用）
      */
-    private void cancelGenerationSync(Player player) {
+    private void cancelGenerationSync(Player player, long sessionId) {
         UUID playerId = player.getUniqueId();
-        playerStates.remove(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        playerStates.remove(key);
+        playerStates.remove(new SessionKey(playerId, 0));
     }
 
     /**
@@ -243,13 +251,14 @@ public class StreamOutputManager {
     }
 
     /**
-     * 清理所有流式状态（插件卸载时调用）
-     *
-     * <p>释放资源：</p>
-     * <ul>
-     *   <li>清理所有玩家的流式状态映射</li>
-     *   <li>取消所有延迟清理任务（由 Bukkit 自动处理）</li>
-     * </ul>
+     * 清理该玩家全部会话键的流式状态（玩家下线用）。
+     */
+    public void cancelAllForPlayer(UUID playerId) {
+        playerStates.keySet().removeIf(k -> k.playerId().equals(playerId));
+    }
+
+    /**
+     * 清理全部流式状态（onDisable 调用）。
      */
     public void cleanup() {
         playerStates.clear();

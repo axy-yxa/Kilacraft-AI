@@ -59,7 +59,7 @@ public class VerdictService {
      * @param player    发起玩家（用于思考门控/inFlight 注册/下线取消；画像经 buildDynamicContext VERDICT 短路跳过）
      * @return 裁决结果；任何异常降级为 DONE
      */
-    public CompletableFuture<ExecutionVerdict> verdict(AnalysisSummary summary, int round, int maxRounds, @Nullable Player player) {
+    public CompletableFuture<ExecutionVerdict> verdict(AnalysisSummary summary, int round, int maxRounds, @Nullable Player player, long sessionId) {
 
         LLMProvider provider = plugin.getLlmManager().getCurrentProvider();
         if (provider == null) {
@@ -84,6 +84,11 @@ public class VerdictService {
             @Override
             public UUID getPlayerId() {
                 return playerId;
+            }
+
+            @Override
+            public long getSessionId() {
+                return sessionId;
             }
 
             @Override
@@ -112,7 +117,7 @@ public class VerdictService {
         };
 
         // 生命周期钩子：裁决开始
-        LifecycleHookRegistry.getInstance().fireVerdictStart(new VerdictEvent(playerId, round, maxRounds, summary, null));
+        LifecycleHookRegistry.getInstance().fireVerdictStart(new VerdictEvent(playerId, sessionId, round, maxRounds, summary, null));
 
         // 保留 LLM future 挂 whenComplete 兜底：静默取消（STOP）时 showResponse/handleError 都不触发，
         // 若不观察 future，responseFuture 只能靠 orTimeout 空挂——观察后取消立即以异常完成，不空挂
@@ -143,7 +148,7 @@ public class VerdictService {
             return doneFallback();
         }).thenApply(verdict -> {
             // 生命周期钩子：裁决完成（含降级）
-            LifecycleHookRegistry.getInstance().fireVerdictComplete(new VerdictEvent(playerId, round, maxRounds, summary, verdict));
+            LifecycleHookRegistry.getInstance().fireVerdictComplete(new VerdictEvent(playerId, sessionId, round, maxRounds, summary, verdict));
             return verdict;
         });
     }

@@ -19,8 +19,8 @@ public final class KilacraftResponseCompleteEvent extends KilacraftLifecycleEven
     private final String response;
     private final String reasoning;
 
-    public KilacraftResponseCompleteEvent(UUID playerId, String scenario, String response, String reasoning) {
-        super(playerId);
+    public KilacraftResponseCompleteEvent(UUID playerId, long sessionId, String scenario, String response, String reasoning) {
+        super(playerId, sessionId);
         this.scenario = scenario;
         this.response = response;
         this.reasoning = reasoning;

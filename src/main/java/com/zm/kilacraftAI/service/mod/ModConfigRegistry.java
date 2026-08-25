@@ -2,10 +2,10 @@ package com.zm.kilacraftAI.service.mod;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -50,9 +50,9 @@ public final class ModConfigRegistry {
     }
 
     private void registerDefaults() {
-        // 冷却秒数（settings.cooldown_seconds，int 0-300）
+        // 冷却秒数
         register("cooldown_seconds", "int", 0, 300, () -> String.valueOf(plugin.getConfigManager().getCooldownSeconds()), (val, cfg) -> writeMainConfig("settings.cooldown_seconds", Integer.parseInt(val)));
-        // 历史轮数（settings.max_history，int 0-100）
+        // 历史轮数
         register("max_history", "int", 0, 100, () -> String.valueOf(plugin.getConfigManager().getMaxHistory()), (val, cfg) -> {
             int rounds = Integer.parseInt(val);
             if (!writeMainConfig("settings.max_history", rounds)) return false;
@@ -63,11 +63,11 @@ public final class ModConfigRegistry {
             }
             return true;
         });
-        // 公屏回复（settings.public_reply，boolean）
+        // 公屏回复
         register("public_reply", "boolean", 0, 1, () -> String.valueOf(plugin.getConfigManager().isPublicReply()), (val, cfg) -> writeMainConfig("settings.public_reply", Boolean.parseBoolean(val)));
-        // 关键词触发（settings.enable_trigger，boolean）
+        // 关键词触发
         register("enable_trigger", "boolean", 0, 1, () -> String.valueOf(plugin.getConfigManager().isEnableTrigger()), (val, cfg) -> writeMainConfig("settings.enable_trigger", Boolean.parseBoolean(val)));
-        // 联网搜索（web.yml search.enabled，boolean）
+        // 联网搜索
         register("web_search", "boolean", 0, 1, () -> String.valueOf(plugin.getWebConfigManager() != null && plugin.getWebConfigManager().isSearchEnabled()), (val, cfg) -> {
             boolean ok = writeYamlSetting("web.yml", "search.enabled", Boolean.parseBoolean(val));
             if (!ok) return false;
@@ -77,7 +77,7 @@ public final class ModConfigRegistry {
             plugin.getModChannelHandler().resendHelloToAllReady();
             return true;
         });
-        // 对话推荐（behavior.yml suggestion.enabled，boolean）
+        // 对话推荐
         register("suggestion", "boolean", 0, 1, () -> String.valueOf(plugin.getSuggestionManager() != null && plugin.getSuggestionConfigManager() != null && plugin.getSuggestionConfigManager().isEnabled()), (val, cfg) -> {
             boolean ok = writeYamlSetting("behavior.yml", "suggestion.enabled", Boolean.parseBoolean(val));
             if (!ok) return false;
@@ -89,9 +89,7 @@ public final class ModConfigRegistry {
     }
 
     /**
-     * 写回主配置（config.yml）并刷新内存字段。
-     * 刷新方式：重新 loadConfig——它会重读磁盘 + 刷新全部 ConfigManager 字段与子管理器，
-     * 保证面板写回与 /kila reload 语义一致（改配置即生效）。
+     * 写回 config.yml 并重新 loadConfig——与 /kila reload 同语义（改即生效）。
      *
      * @return true 表示写盘成功
      */
@@ -100,7 +98,7 @@ public final class ModConfigRegistry {
         try {
             plugin.saveConfig();
         } catch (Exception e) {
-            PluginLoggerUtil.warn("Mod通道", I18nService.tr("写入 config.yml 失败: {}", e.getMessage()));
+            PluginLoggerUtil.warn("Mod通道", "写入 config.yml 失败: {}", e.getMessage());
             return false;
         }
         plugin.getConfigManager().loadConfig();
@@ -114,7 +112,7 @@ public final class ModConfigRegistry {
     private boolean writeYamlSetting(String fileName, String path, Object value) {
         File file = new File(plugin.getDataFolder(), fileName);
         if (!file.exists()) {
-            PluginLoggerUtil.warn("Mod通道", I18nService.tr("配置文件 {} 不存在，无法写回", fileName));
+            PluginLoggerUtil.warn("Mod通道", "配置文件 {} 不存在，无法写回", fileName);
             return false;
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
@@ -122,8 +120,8 @@ public final class ModConfigRegistry {
         try {
             yaml.save(file);
             return true;
-        } catch (java.io.IOException e) {
-            PluginLoggerUtil.warn("Mod通道", I18nService.tr("写入 {} 失败: {}", fileName, e.getMessage()));
+        } catch (IOException e) {
+            PluginLoggerUtil.warn("Mod通道", "写入 {} 失败: {}", fileName, e.getMessage());
             return false;
         }
     }

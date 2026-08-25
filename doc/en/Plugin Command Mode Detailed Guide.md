@@ -450,19 +450,16 @@ settings:
   max_history: 10  # Each UUID_personality combination saves up to 10 rounds of conversation
 ```
 
-### Clear History
+### Session Management
 
 ```
-# Clear specific player's all history
-/kila clear <player_name>
-
-# Player clears own history
-/kila clear
+/kila session list [page]
+/kila session new
+/kila session switch <index>
+/kila session show <index> [page] [-f]
 ```
 
----
-
-## FAQ
+Conversations are organized into sessions: `new` starts a fresh session (the old "clear" intent, but history is preserved in the session list and can be switched back to); `switch` loads context from the selected session; `show` read-only views a past session. Permission `kilacraft.session.use` (all players by default).
 
 ### Q1: How to retrieve the AI reply from commands without callbacks?
 

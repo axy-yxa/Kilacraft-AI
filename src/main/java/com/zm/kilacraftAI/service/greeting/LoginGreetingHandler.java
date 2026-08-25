@@ -17,6 +17,7 @@ import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
 import com.zm.kilacraftAI.service.announcement.AnnouncementService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.OfflineEventAggregator;
+import com.zm.kilacraftAI.service.lifecycle.RequestTraceCollector;
 import com.zm.kilacraftAI.service.profile.ProfileManager;
 import com.zm.kilacraftAI.skills.framework.task.LLMBudgetManager;
 import org.bukkit.entity.Player;
@@ -171,12 +172,12 @@ public class LoginGreetingHandler implements Listener {
         userMsgBuilder.append(context.isFirstLogin() ? I18nService.tr("请欢迎新玩家 {}", playerName) : I18nService.tr("请欢迎 {} 回来", playerName));
         String userMessage = userMsgBuilder.toString();
 
-        PlayerResponseHandler handler = new PlayerResponseHandler(KilacraftAI.getInstance(), player, OutputScenarioEnum.GREETING, null);
+        PlayerResponseHandler handler = new PlayerResponseHandler(KilacraftAI.getInstance(), player, OutputScenarioEnum.GREETING, null, 0);
 
         OutputConfigManager outputConfig = plugin.getConfigManager().getOutputConfigManager();
         if (outputConfig.isStreamEnabled()) {
             OutputChannelEnum channel = plugin.getResponsePipeline().getChannelForScenario(OutputScenarioEnum.GREETING);
-            plugin.getResponsePipeline().startStream(player, channel, true);
+            plugin.getResponsePipeline().startStream(player, channel, true, 0);
         }
 
         plugin.getLlmManager().getCurrentProvider().processRequestWithCustomSystemPrompt(userMessage, player, emptyHistory, handler, systemPrompt, false, true, false, CacheCallTypeEnum.GREETING).orTimeout(180, TimeUnit.SECONDS).thenAccept(greeting -> {
@@ -186,14 +187,16 @@ public class LoginGreetingHandler implements Listener {
                 // 问候是孤立 assistant（无配对 user），写入会破坏历史成对结构、并在裁剪时拆散成对消息。
                 ConversationPersistenceService persistence = plugin.getPersistenceService();
                 if (persistence != null) {
-                    persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue());
+                    persistence.submit(playerUuid, "assistant", greeting, "", ConversationSourceEnum.GREETING.getValue(), null, 0, 0);
                 }
                 updateGreetingTime(playerUuid);
             }
         }).exceptionally(throwable -> {
-            PluginLoggerUtil.warn("问候系统", "生成问候语失败: {}", throwable.getMessage());
+            PluginLoggerUtil.warn("问候系统", I18nService.tr("生成问候语失败: {}", throwable.getMessage()));
             return null;
-        });
+        }).whenComplete((g, t) ->
+                // 旁路桶消费：问候思考链落入 (pid, 0) 收集桶但无持久化消费方，主动清掉防跨登录累积
+                RequestTraceCollector.getInstance().getAndSerialize(playerUuid, 0));
     }
 
     private void updateGreetingTime(UUID playerUuid) {

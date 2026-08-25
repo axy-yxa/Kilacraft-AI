@@ -18,8 +18,8 @@ public final class KilacraftVerdictStartEvent extends KilacraftLifecycleEvent {
     private final int round;
     private final int maxRounds;
 
-    public KilacraftVerdictStartEvent(UUID playerId, int round, int maxRounds) {
-        super(playerId);
+    public KilacraftVerdictStartEvent(UUID playerId, long sessionId, int round, int maxRounds) {
+        super(playerId, sessionId);
         this.round = round;
         this.maxRounds = maxRounds;
     }

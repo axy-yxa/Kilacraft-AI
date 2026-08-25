@@ -40,8 +40,8 @@ public class KilacraftCommand implements CommandExecutor {
         String subCommand = args[0].toLowerCase(Locale.ROOT);
         switch (subCommand) {
             case "reload" -> ReloadCommand.handle(plugin, sender, args);
-            case "clear" -> ClearCommand.handle(plugin, sender, args);
             case "chat" -> ChatCommand.handle(plugin, sender, args, configManager);
+            case "session" -> SessionCommand.handle(plugin, sender, args);
             case "knowledge" -> KnowledgeCommand.handle(plugin, sender, args);
             case "plugins" -> PluginsCommand.handle(plugin, sender, args);
             case "personalities" -> PersonalitiesCommand.handle(plugin, sender, args);
@@ -51,7 +51,6 @@ public class KilacraftCommand implements CommandExecutor {
             case "notify" -> NotifyCommand.handle(plugin, sender, args);
             case "announcement" -> AnnouncementCommand.handle(plugin, sender, args);
             case "usage" -> UsageCommand.handle(plugin, sender, args);
-            case "history" -> HistoryCommand.handle(plugin, sender, args);
             case "memory" -> MemoryCommand.handle(plugin, sender, args);
             case "skills" -> SkillsCommand.handle(plugin, sender, args);
             case "run" -> RunCommand.handle(plugin, sender, args);
@@ -81,14 +80,6 @@ public class KilacraftCommand implements CommandExecutor {
             sender.sendMessage("");
         }
 
-        // 清除历史
-        if (PluginPermissionEnum.CLEAR_SELF.hasPermission(sender))
-            sender.sendMessage(languageManager.getHelpClearSelf());
-        if (PluginPermissionEnum.CLEAR_OTHER.hasPermission(sender))
-            sender.sendMessage(languageManager.getHelpClearOther());
-        if (PluginPermissionEnum.CLEAR_SELF.hasPermission(sender) || PluginPermissionEnum.CLEAR_OTHER.hasPermission(sender))
-            sender.sendMessage("");
-
         // 知识库 / 人格
         if (PluginPermissionEnum.KNOWLEDGE.hasPermission(sender))
             sender.sendMessage(languageManager.getHelpKnowledge());
@@ -108,10 +99,10 @@ public class KilacraftCommand implements CommandExecutor {
         // 查询命令
         if (PluginPermissionEnum.QUERY_SELF.hasPermission(sender)) {
             sender.sendMessage(languageManager.getHelpUsage());
-            sender.sendMessage(languageManager.getHelpHistory());
             sender.sendMessage(languageManager.getHelpMemory());
             sender.sendMessage("");
         }
+        sender.sendMessage(languageManager.getHelpSession());
 
         // 技能命令
         sender.sendMessage(languageManager.getHelpSkills());

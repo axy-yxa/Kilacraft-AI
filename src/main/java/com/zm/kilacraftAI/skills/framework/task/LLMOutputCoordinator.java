@@ -83,7 +83,7 @@ public class LLMOutputCoordinator {
      * @param showPlaceholder 是否显示占位符（主动请求=true，主动通知=false）
      * @return CompletableFuture<SkillResult> 分析结果
      */
-    public CompletableFuture<SkillResult> outputAnalysisResult(Player player, AnalysisSummary summary, SkillContext context, Deque<ConversationManager.Message> history, OutputScenarioEnum scenario, boolean showPlaceholder, @Nullable CacheCallTypeEnum cacheCallTypeEnum) {
+    public CompletableFuture<SkillResult> outputAnalysisResult(Player player, AnalysisSummary summary, SkillContext context, Deque<ConversationManager.Message> history, OutputScenarioEnum scenario, boolean showPlaceholder, @Nullable CacheCallTypeEnum cacheCallTypeEnum, long sessionId) {
         if (player == null || !player.isOnline()) {
             // 异步 LLM 链执行期间玩家下线：此 failure 会被调用方 thenAccept 静默丢弃，补一条日志便于排查
             PluginLoggerUtil.warn("LLM输出", "二次分析时玩家已离线，结果未送达：{}", player != null ? player.getName() : "null");
@@ -104,17 +104,17 @@ public class LLMOutputCoordinator {
         if (streamActive) {
             OutputChannelEnum channel = pipeline.getChannelForScenario(scenario);
             boolean silent = !showPlaceholder;
-            pipeline.startStream(player, channel, silent);
+            pipeline.startStream(player, channel, silent, sessionId);
         } else if (showPlaceholder) {
             MessageUtil.sendThinkingMessage(player);
         }
 
         // 创建支持流式的 Handler（streamActive 决定 chunk 是否走流式/Mod 通道）
-        AIResponseHandler handler = createStreamHandler(player, scenario, streamActive);
+        AIResponseHandler handler = createStreamHandler(player, scenario, streamActive, sessionId);
 
         // 生命周期钩子：回复生成开始（二次分析路径）
         LifecycleHookRegistry.getInstance().fireResponseStart(new ResponseEvent(
-                player.getUniqueId(), scenario, null, null));
+                player.getUniqueId(), sessionId, scenario, null, null));
 
         return analysisService.analyzeResultWithHandler(summary, context, history, handler, cacheCallTypeEnum);
     }
@@ -124,11 +124,16 @@ public class LLMOutputCoordinator {
      *
      * @param streamActive 是否走流式路径（Mod 主动对话 true，其余看全局配置）
      */
-    private AIResponseHandler createStreamHandler(Player player, OutputScenarioEnum scenario, boolean streamActive) {
+    private AIResponseHandler createStreamHandler(Player player, OutputScenarioEnum scenario, boolean streamActive, long sessionId) {
         return new AIResponseHandler() {
             @Override
             public UUID getPlayerId() {
                 return player.getUniqueId();
+            }
+
+            @Override
+            public long getSessionId() {
+                return sessionId;
             }
 
             @Override
@@ -139,9 +144,9 @@ public class LLMOutputCoordinator {
             @Override
             public void showResponse(String response) {
                 if (streamActive) {
-                    pipeline.completeStream(player, response, scenario);
+                    pipeline.completeStream(player, response, scenario, sessionId);
                 } else {
-                    pipeline.send(player, response, scenario);
+                    pipeline.send(player, response, scenario, sessionId);
                 }
             }
 
@@ -149,14 +154,14 @@ public class LLMOutputCoordinator {
             public void showStreamChunk(String chunk, String currentMessage) {
                 if (streamActive) {
                     OutputChannelEnum channel = pipeline.getChannelForScenario(scenario);
-                    pipeline.updateStream(player, chunk, currentMessage, channel);
+                    pipeline.updateStream(player, chunk, currentMessage, channel, sessionId);
                 }
             }
 
             @Override
             public void handleError(String errorMessage) {
                 if (streamActive) {
-                    pipeline.cancelStream(player);
+                    pipeline.cancelStream(player, sessionId);
                 }
                 pipeline.sendError(player, errorMessage);
             }

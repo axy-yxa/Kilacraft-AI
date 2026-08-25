@@ -20,8 +20,8 @@ public final class KilacraftRecognitionCompleteEvent extends KilacraftLifecycleE
     private final String goal;
     private final int stepCount;
 
-    public KilacraftRecognitionCompleteEvent(UUID playerId, String userInput, boolean valid, String goal, int stepCount) {
-        super(playerId);
+    public KilacraftRecognitionCompleteEvent(UUID playerId, long sessionId, String userInput, boolean valid, String goal, int stepCount) {
+        super(playerId, sessionId);
         this.userInput = userInput;
         this.valid = valid;
         this.goal = goal;

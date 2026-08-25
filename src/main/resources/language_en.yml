@@ -20,8 +20,7 @@ help:
 
   reload: " §b/kila reload §8- §fHot-reload all configuration"
 
-  clear-self: " §b/kila clear §8- §fClear your own chat history"
-  clear-other: " §b/kila clear §7<player> §8- §fClear a player's history"
+  session: " §b/kila session §7<list|new|switch|show> §8- §fManage chat sessions"
 
   knowledge: " §b/kila knowledge reload §8- §fReload knowledge base"
   personalities: " §b/kila personalities reload §8- §fReload personalities"
@@ -35,7 +34,6 @@ help:
   notify: " §b/kila notify test §8- §fTest external notification channels"
 
   usage: " §b/kila usage §7[player|all] [range] §8- §fView AI usage stats"
-  history: " §b/kila history §7[player] [page] [-f] §8- §fView chat history (-f show full content)"
   memory: " §b/kila memory §7[player] §8- §fView player profile"
 
   skills: " §b/kila skills §7[page] §8- §fList available skills"
@@ -54,8 +52,7 @@ help:
 # ==================== Permission Messages ====================
 permissions:
   reload: "§cYou don't have permission to reload the configuration!"
-  clear-self: "§cYou don't have permission to clear your own chat history!"
-  clear-other: "§cYou don't have permission to clear other players' history!"
+  session-use: "§cYou don't have permission to manage chat sessions!"
   knowledge: "§cYou don't have permission to manage the knowledge base!"
   personalities: "§cYou don't have permission to manage personality configuration!"
 
@@ -73,12 +70,16 @@ commands:
   reload-success: "§aConfiguration reloaded!"
   # /kila reload failure
   reload-failure: "§cConfiguration reload failed: "
-  # /kila clear cleared own history
-  clear-self-success: "§aYour chat history has been cleared!"
-  # /kila clear <player> cleared other's history — var: {player}=player name
-  clear-other-success: "§aCleared chat history for player {player}!"
-  # Console runs /kila clear without specifying a player
-  clear-console-hint: "§cPlease specify a player name to clear their history: /kila clear <player name>"
+  # /kila session list — var: {page}=page number {total}=total pages
+  session-list-title: "§6=== Sessions (Page {page}/{total}) ==="
+  # Session list row — var: {index}=index {title}=title {time}=last message time
+  session-list-item: "§e#{index} §f{title} §7· {time}"
+  session-list-empty: "§7No previous sessions."
+  session-new-success: "§aNew session started. Send a message to begin."
+  # Switch success — var: {title}=session title
+  session-switch-success: "§aSwitched to session: {title}"
+  session-switch-not-found: "§cSession not found or expired. Use /kila session list to see available sessions."
+  session-index-invalid: "§cInvalid session index. Run /kila session list first to see current page indexes."
 
   # Conversation sharing (/kila share)
   share-disabled: "§cConversation sharing is disabled."
@@ -418,8 +419,6 @@ logs:
   personalities-reloaded: "Personality configuration reloaded by {sender}"
   chat-mode-entered: "Player {player} entered continuous chat mode"
   chat-mode-exited: "Player {player} exited continuous chat mode"
-  clear-self-logged: "Player {player} cleared their chat history"
-  clear-other-logged: "{sender} cleared chat history for player {player}"
   player-command-attempt: "Player {player} attempted console-only command /kila plugins"
   ai-request-error: "AI request error: "
   plugin-command-ai-error: "Plugin command AI request error: "

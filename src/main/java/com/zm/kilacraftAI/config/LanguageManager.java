@@ -33,9 +33,11 @@ public class LanguageManager {
     @Getter
     private String helpReload;
     @Getter
-    private String helpClearSelf;
+    private String helpSession;
     @Getter
-    private String helpClearOther;
+    private String commandSessionSwitchNotFound;
+    @Getter
+    private String commandSessionIndexInvalid;
     @Getter
     private String helpKnowledge;
     @Getter
@@ -52,8 +54,6 @@ public class LanguageManager {
     private String helpNotify;
     @Getter
     private String helpUsage;
-    @Getter
-    private String helpHistory;
     @Getter
     private String helpShare;
 
@@ -447,9 +447,7 @@ public class LanguageManager {
     @Getter
     private String permissionReload;
     @Getter
-    private String permissionClearSelf;
-    @Getter
-    private String permissionClearOther;
+    private String permissionSessionUse;
     @Getter
     private String permissionKnowledge;
     @Getter
@@ -471,11 +469,11 @@ public class LanguageManager {
     @Getter
     private String commandReloadFailure;
     @Getter
-    private String commandClearSelfSuccess;
+    private String commandSessionListTitle;
     @Getter
-    private String commandClearOtherSuccess;
+    private String commandSessionListItem;
     @Getter
-    private String commandClearConsoleHint;
+    private String commandSessionListEmpty;
     @Getter
     private String commandKnowledgeReloadSuccess;
     @Getter
@@ -529,9 +527,9 @@ public class LanguageManager {
     @Getter
     private String logChatModeExited;
     @Getter
-    private String logClearSelfLogged;
+    private String commandSessionNewSuccess;
     @Getter
-    private String logClearOtherLogged;
+    private String commandSessionSwitchSuccess;
     @Getter
     private String logPlayerCommandAttempt;
     @Getter
@@ -584,8 +582,7 @@ public class LanguageManager {
         // 帮助消息
         this.helpMessages = config.getStringList("help.messages");
         this.helpReload = config.getString("help.reload", " §b/kila reload §8- §f热重载全部配置");
-        this.helpClearSelf = config.getString("help.clear-self", " §b/kila clear §8- §f清除自己的对话历史");
-        this.helpClearOther = config.getString("help.clear-other", " §b/kila clear §7<玩家名> §8- §f清除指定玩家的历史");
+        this.helpSession = config.getString("help.session", " §b/kila session §7<list|new|switch|show> §8- §f管理对话会话");
         this.helpKnowledge = config.getString("help.knowledge", " §b/kila knowledge reload §8- §f重载知识库");
         this.helpPersonalities = config.getString("help.personalities", " §b/kila personalities reload §8- §f重载人格配置");
         this.helpSuggestion = config.getString("help.suggestion", " §b/kila suggestion §7<on|off|status> §8- §f管理对话推荐");
@@ -594,7 +591,6 @@ public class LanguageManager {
         this.helpNotify = config.getString("help.notify", " §b/kila notify test §8- §f测试外部通知渠道");
         this.helpAnnouncement = config.getString("help.announcement", " §b/kila announcement list §8- §f查看官方公告");
         this.helpUsage = config.getString("help.usage", " §b/kila usage §7[玩家|all] [时间] §8- §f查看 AI 用量");
-        this.helpHistory = config.getString("help.history", " §b/kila history §7[玩家] [页码] [-f] §8- §f查看对话历史（-f 显示完整内容）");
         this.helpMemory = config.getString("help.memory", " §b/kila memory §7[玩家] §8- §f查看玩家画像");
         this.helpSkills = config.getString("help.skills", " §b/kila skills §7[页码] §8- §f列出可用技能");
         this.helpRun = config.getString("help.run", " §b/kila run §7<技能> <提示词> §8- §f强制指定技能执行");
@@ -607,8 +603,7 @@ public class LanguageManager {
 
         // 权限相关消息
         this.permissionReload = config.getString("permissions.reload", "§c你没有权限重载配置！");
-        this.permissionClearSelf = config.getString("permissions.clear-self", "§c你没有权限清除自己的对话历史记录！");
-        this.permissionClearOther = config.getString("permissions.clear-other", "§c你没有权限清除其他玩家的历史记录！");
+        this.permissionSessionUse = config.getString("permissions.session-use", "§c你没有权限管理对话会话！");
         this.permissionKnowledge = config.getString("permissions.knowledge", "§c你没有权限管理知识库！");
         this.permissionPersonalities = config.getString("permissions.personalities", "§c你没有权限管理人格配置！");
 
@@ -622,9 +617,13 @@ public class LanguageManager {
         // 命令执行结果消息
         this.commandReloadSuccess = config.getString("commands.reload-success", "§a配置已重载！");
         this.commandReloadFailure = config.getString("commands.reload-failure", "§c配置重载失败：");
-        this.commandClearSelfSuccess = config.getString("commands.clear-self-success", "§a已清除你的对话历史记录！");
-        this.commandClearOtherSuccess = config.getString("commands.clear-other-success", "§a已清除玩家 {player} 的对话历史记录！");
-        this.commandClearConsoleHint = config.getString("commands.clear-console-hint", "§c请在命令中添加玩家名称来清除其历史记录：/kila clear <玩家名称>");
+        this.commandSessionListTitle = config.getString("commands.session-list-title", "§6=== 会话列表（第 {page}/{total} 页）===");
+        this.commandSessionListItem = config.getString("commands.session-list-item", "§e#{index} §f{title} §7· {time}");
+        this.commandSessionListEmpty = config.getString("commands.session-list-empty", "§7暂无历史会话。");
+        this.commandSessionNewSuccess = config.getString("commands.session-new-success", "§a已开启新会话，发送下一条消息开始对话。");
+        this.commandSessionSwitchSuccess = config.getString("commands.session-switch-success", "§a已切换到会话：{title}");
+        this.commandSessionSwitchNotFound = config.getString("commands.session-switch-not-found", "§c会话不存在或已失效，请用 /kila session list 查看可用会话。");
+        this.commandSessionIndexInvalid = config.getString("commands.session-index-invalid", "§c无效的会话序号，请先执行 /kila session list 查看当前页序号。");
         this.commandKnowledgeReloadSuccess = config.getString("commands.knowledge-reload-success", "§a知识库已重载！");
         this.commandKnowledgeReloadFailure = config.getString("commands.knowledge-reload-failure", "§c知识库重载失败：");
         this.commandPersonalitiesReloadSuccess = config.getString("commands.personalities-reload-success", "§a人格配置已重载！");
@@ -840,8 +839,8 @@ public class LanguageManager {
         this.logPersonalitiesReloaded = config.getString("logs.personalities-reloaded", "人格配置已由 {sender} 重载");
         this.logChatModeEntered = config.getString("logs.chat-mode-entered", "玩家 {player} 已进入连续对话模式");
         this.logChatModeExited = config.getString("logs.chat-mode-exited", "玩家 {player} 已退出连续对话模式");
-        this.logClearSelfLogged = config.getString("logs.clear-self-logged", "玩家 {player} 已清除对话历史记录");
-        this.logClearOtherLogged = config.getString("logs.clear-other-logged", "{sender} 已清除玩家 {player} 的对话历史记录");
+
+
         this.logPlayerCommandAttempt = config.getString("logs.player-command-attempt", "玩家 {player} 尝试执行控制台专用命令 /kila plugins");
         this.logAiRequestError = config.getString("logs.ai-request-error", "AI 请求发生错误：");
         this.logPluginCommandAiError = config.getString("logs.plugin-command-ai-error", "插件命令 AI 请求发生错误：");

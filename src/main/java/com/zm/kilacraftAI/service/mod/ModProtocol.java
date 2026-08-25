@@ -60,8 +60,8 @@ public final class ModProtocol {
     public static final String TYPE_NEED_INFO = "NEED_INFO";
     public static final String TYPE_ERROR = "ERROR";
     /**
-     * 请求拒绝（在途互斥/冷却）——不写对话历史，客户端 toast 提示后自动消失。
-     * payload: message + reason（in_flight / cooldown）
+     * 请求拒绝（在途互斥/冷却/会话失效）——不写对话历史，客户端 toast 提示后自动消失。
+     * payload: message + reason（in_flight / cooldown / session_not_found）
      */
     public static final String TYPE_REJECTED = "REJECTED";
     /**
@@ -111,7 +111,17 @@ public final class ModProtocol {
      */
     public static final String TYPE_HISTORY_LOAD_MORE = "HISTORY_LOAD_MORE";
     /**
-     * 新会话（等价 /kila clear：清内存 + 插件命令历史 + 防回载标记，发空 HISTORY_SYNC，DB 不动）
+     * C→S 切换会话——点击会话列表项。payload: {sessionId}。
+     * 归属校验服务端做；响应用 HISTORY_SYNC（clear:true + messages）+ SESSION_LIST_SYNC。
+     */
+    public static final String TYPE_SESSION_SWITCH = "SESSION_SWITCH";
+    /**
+     * C→S 会话列表分页加载。payload: {offset}。响应 SESSION_LIST_SYNC（append:true）。
+     */
+    public static final String TYPE_SESSION_LIST_MORE = "SESSION_LIST_MORE";
+    /**
+     * C→S 新会话：视图重置（活跃会话归零，下一条消息懒建新会话行）。响应空
+     * HISTORY_SYNC（clear:true）+ SESSION_LIST_SYNC；旧会话行不动，列表可切回。
      */
     public static final String TYPE_NEW_CONVERSATION = "NEW_CONVERSATION";
     /**
@@ -148,6 +158,11 @@ public final class ModProtocol {
      */
     public static final String TYPE_STAGE_PUSH = "STAGE_PUSH";
     /**
+     * S→C 会话列表同步。payload: {sessions:[{id,title,lastMessageAt}], hasMore, append?, activeId}。
+     * 首页 replace（OPEN_UI/新建/切换/标题就绪触发），append:true 为分页追加。
+     */
+    public static final String TYPE_SESSION_LIST_SYNC = "SESSION_LIST_SYNC";
+    /**
      * 玩家选项同步（开关变化即时上报，不等到下次发消息）
      */
     public static final String TYPE_OPTION_UPDATE = "OPTION_UPDATE";
@@ -182,7 +197,8 @@ public final class ModProtocol {
      * 构造 HELLO 握手包 payload（含能力位）。
      *
      * @param webSearch    服主级联网搜索是否可用
-     * @param deepThinking 深度思考是否可用（服主 llm.yml 总开关 AND 玩家开关）
+     * @param deepThinking 深度思考是否可用（服主 llm.yml 总开关）
+     * @param shareEnabled 对话分享是否开放（config.yml share_enabled）
      * @return HELLO 的 payload
      */
     public static JsonObject helloCapabilities(boolean webSearch, boolean deepThinking, boolean shareEnabled) {

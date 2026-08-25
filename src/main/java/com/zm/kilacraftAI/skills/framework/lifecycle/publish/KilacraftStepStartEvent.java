@@ -20,8 +20,8 @@ public final class KilacraftStepStartEvent extends KilacraftLifecycleEvent {
     private final String action;
     private final int round;
 
-    public KilacraftStepStartEvent(UUID playerId, String stepId, String skillName, String action, int round) {
-        super(playerId);
+    public KilacraftStepStartEvent(UUID playerId, long sessionId, String stepId, String skillName, String action, int round) {
+        super(playerId, sessionId);
         this.stepId = stepId;
         this.skillName = skillName;
         this.action = action;

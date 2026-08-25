@@ -7,6 +7,7 @@ import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
 import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
@@ -41,26 +42,26 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
 
     private static final RequestTraceCollector INSTANCE = new RequestTraceCollector();
 
-    private final Map<UUID, TraceState> states = new ConcurrentHashMap<>();
+    private final Map<SessionKey, TraceState> states = new ConcurrentHashMap<>();
     /**
      * 当前正在进行的 reasoning（中断兜底：onLlmCallComplete 未触发时仍有累积值）
      */
-    private final Map<UUID, PendingReasoning> pendingReasoning = new ConcurrentHashMap<>();
+    private final Map<SessionKey, PendingReasoning> pendingReasoning = new ConcurrentHashMap<>();
     /**
      * reasoning 段开始时间（首次 onReasoningChunk 记录，onLlmCallComplete/中断兜底算耗时）
      */
-    private final Map<UUID, Long> reasoningStart = new ConcurrentHashMap<>();
+    private final Map<SessionKey, Long> reasoningStart = new ConcurrentHashMap<>();
     /**
      * reasoning 段的插入位置（首次 chunk 时记录的队列长度）。同一次 LLM 调用的响应回调链上，
      * showResponse（→裁决段入列）先于 fireLlmCallComplete（→思考段入列）同步执行——
      * 思考段按完成顺序追加会排到自己的产物（裁决段）之后，重开面板历史顺序错乱。
      * 按开始时捕获的位置插入即恢复时间序（调用串行，思考期间无其他段插入）。
      */
-    private final Map<UUID, Integer> reasoningInsertIndex = new ConcurrentHashMap<>();
+    private final Map<SessionKey, Integer> reasoningInsertIndex = new ConcurrentHashMap<>();
     /**
      * verdict 段开始时间（onVerdictStart 记录，onVerdictComplete 算耗时）
      */
-    private final Map<UUID, Long> verdictStart = new ConcurrentHashMap<>();
+    private final Map<SessionKey, Long> verdictStart = new ConcurrentHashMap<>();
 
     private RequestTraceCollector() {
     }
@@ -72,29 +73,32 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
     @Override
     public void onRequestBegin(RequestEvent event) {
         // 新请求开始：清理上一请求残留（防取消路径未消费导致泄漏）
-        states.remove(event.playerId());
-        pendingReasoning.remove(event.playerId());
-        reasoningStart.remove(event.playerId());
-        reasoningInsertIndex.remove(event.playerId());
-        verdictStart.remove(event.playerId());
+        SessionKey key = new SessionKey(event.playerId(), event.sessionId());
+        states.remove(key);
+        pendingReasoning.remove(key);
+        reasoningStart.remove(key);
+        reasoningInsertIndex.remove(key);
+        verdictStart.remove(key);
     }
 
     @Override
     public void onReasoningChunk(ReasoningEvent event) {
         if (event.playerId() == null) return;
         // 首次 chunk 记 reasoning 段开始时间 + 队列插入位置（onLlmCallComplete 算耗时/插回时间序）
-        reasoningStart.putIfAbsent(event.playerId(), System.currentTimeMillis());
-        reasoningInsertIndex.putIfAbsent(event.playerId(), stateFor(event.playerId()).stages.size());
+        SessionKey key = new SessionKey(event.playerId(), event.sessionId());
+        reasoningStart.putIfAbsent(key, System.currentTimeMillis());
+        reasoningInsertIndex.putIfAbsent(key, stateFor(key).stages.size());
         // 持续更新当前阶段的累积 reasoning（中断时 onLlmCallComplete 可能不触发，靠这里留底）
-        pendingReasoning.put(event.playerId(), new PendingReasoning(event.cacheCallType(), event.accumulated()));
+        pendingReasoning.put(key, new PendingReasoning(event.cacheCallType(), event.accumulated()));
     }
 
     @Override
     public void onLlmCallComplete(LlmCallEvent event) {
         if (event.playerId() == null) return;
-        PendingReasoning pr = pendingReasoning.remove(event.playerId());
-        Long start = reasoningStart.remove(event.playerId());
-        Integer insertIdx = reasoningInsertIndex.remove(event.playerId());
+        SessionKey key = new SessionKey(event.playerId(), event.sessionId());
+        PendingReasoning pr = pendingReasoning.remove(key);
+        Long start = reasoningStart.remove(key);
+        Integer insertIdx = reasoningInsertIndex.remove(key);
         // 优先用 event.reasoning()（完整）；回退 pendingReasoning.accumulated（中断兜底已写入则同值）
         String reasoning = event.reasoning();
         if (reasoning == null || reasoning.isEmpty()) {
@@ -108,7 +112,7 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
             if (start != null) {
                 stage.addProperty("elapsedMs", System.currentTimeMillis() - start);
             }
-            TraceState s = stateFor(event.playerId());
+            TraceState s = stateFor(key);
             int idx = insertIdx == null ? s.stages.size() : Math.min(insertIdx, s.stages.size());
             s.stages.add(idx, stage);
         }
@@ -134,19 +138,19 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         }
         stage.addProperty("round", event.round());
         stage.addProperty("elapsedMs", event.elapsedMs());
-        stateFor(event.playerId()).stages.add(stage);
+        stateFor(new SessionKey(event.playerId(), event.sessionId())).stages.add(stage);
     }
 
     @Override
     public void onVerdictStart(VerdictEvent event) {
         if (event.playerId() == null) return;
-        verdictStart.put(event.playerId(), System.currentTimeMillis());
+        verdictStart.put(new SessionKey(event.playerId(), event.sessionId()), System.currentTimeMillis());
     }
 
     @Override
     public void onVerdictComplete(VerdictEvent event) {
         if (event.playerId() == null || event.verdict() == null) return;
-        Long start = verdictStart.remove(event.playerId());
+        Long start = verdictStart.remove(new SessionKey(event.playerId(), event.sessionId()));
         JsonObject stage = new JsonObject();
         stage.addProperty("type", "verdict");
         stage.addProperty("round", event.round());
@@ -158,16 +162,17 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         if (start != null) {
             stage.addProperty("elapsedMs", System.currentTimeMillis() - start);
         }
-        stateFor(event.playerId()).stages.add(stage);
+        stateFor(new SessionKey(event.playerId(), event.sessionId())).stages.add(stage);
     }
 
     /**
      * 是否有可持久化的轨迹内容（中断兜底用——无内容则不写历史，这轮丢弃）。
      */
-    public boolean hasContent(UUID playerId) {
+    public boolean hasContent(UUID playerId, long sessionId) {
         if (playerId == null) return false;
-        if (pendingReasoning.containsKey(playerId)) return true;
-        TraceState s = states.get(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        if (pendingReasoning.containsKey(key)) return true;
+        TraceState s = states.get(key);
         return s != null && !s.stages.isEmpty();
     }
 
@@ -176,13 +181,14 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
      * 含残留 pendingReasoning 的封段（中断时思考到一半的内容）。
      * 无内容返回 null。
      */
-    public String getAndSerialize(UUID playerId) {
+    public String getAndSerialize(UUID playerId, long sessionId) {
         if (playerId == null) return null;
-        TraceState s = states.remove(playerId);
-        PendingReasoning pr = pendingReasoning.remove(playerId);
-        Long reasoningElapsedStart = reasoningStart.remove(playerId);
-        reasoningInsertIndex.remove(playerId);
-        verdictStart.remove(playerId);
+        SessionKey key = new SessionKey(playerId, sessionId);
+        TraceState s = states.remove(key);
+        PendingReasoning pr = pendingReasoning.remove(key);
+        Long reasoningElapsedStart = reasoningStart.remove(key);
+        reasoningInsertIndex.remove(key);
+        verdictStart.remove(key);
         // 中断兜底：残留的 pendingReasoning 封段（onLlmCallComplete 未触发）——
         // phase 复用缓存类型标注（PendingReasoning 记录了 cacheCallType），客户端展示语义不变
         if (pr != null && pr.accumulated() != null && !pr.accumulated().isEmpty()) {
@@ -210,10 +216,11 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
      * 不消费状态（getAndSerialize 会消费）。
      * 完全无内容返回 null（调用方据此跳过写入）。
      */
-    public String buildInterruptSummary(UUID playerId) {
+    public String buildInterruptSummary(UUID playerId, long sessionId) {
         if (playerId == null) return null;
-        TraceState s = states.get(playerId);
-        boolean hasPending = pendingReasoning.get(playerId) != null;
+        SessionKey key = new SessionKey(playerId, sessionId);
+        TraceState s = states.get(key);
+        boolean hasPending = pendingReasoning.get(key) != null;
         if (s == null && !hasPending) return null;
 
         List<JsonObject> skills = new ArrayList<>();
@@ -235,8 +242,8 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         return I18nService.tr("[任务中断，正在思考中]");
     }
 
-    private TraceState stateFor(UUID playerId) {
-        return states.computeIfAbsent(playerId, k -> new TraceState());
+    private TraceState stateFor(SessionKey key) {
+        return states.computeIfAbsent(key, k -> new TraceState());
     }
 
     private String phaseLabel(CacheCallTypeEnum type) {

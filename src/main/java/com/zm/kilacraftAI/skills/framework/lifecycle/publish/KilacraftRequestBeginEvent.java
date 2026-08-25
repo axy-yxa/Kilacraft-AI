@@ -20,8 +20,8 @@ public final class KilacraftRequestBeginEvent extends KilacraftLifecycleEvent {
     private final long generation;
     private final long elapsedMs;
 
-    public KilacraftRequestBeginEvent(UUID playerId, String message, String source, long generation, long elapsedMs) {
-        super(playerId);
+    public KilacraftRequestBeginEvent(UUID playerId, long sessionId, String message, String source, long generation, long elapsedMs) {
+        super(playerId, sessionId);
         this.message = message;
         this.source = source;
         this.generation = generation;

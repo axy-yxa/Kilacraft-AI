@@ -18,8 +18,8 @@ public final class KilacraftReplanEvent extends KilacraftLifecycleEvent {
     private final int round;
     private final String attemptRecord;
 
-    public KilacraftReplanEvent(UUID playerId, int round, String attemptRecord) {
-        super(playerId);
+    public KilacraftReplanEvent(UUID playerId, long sessionId, int round, String attemptRecord) {
+        super(playerId, sessionId);
         this.round = round;
         this.attemptRecord = attemptRecord;
     }

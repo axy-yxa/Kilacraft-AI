@@ -46,6 +46,7 @@ modules:
   "命令技能": "Cmd Skill"
   "命令文档": "Cmd Doc"
   "历史管理": "History"
+  "会话": "Session"
   "历史": "History"
   "画像": "Profile"
   "用量": "Usage"
@@ -202,6 +203,7 @@ messages:
   "从知识库语料播种 {} 个词典候选词": "Seeded {} dictionary candidate words from the knowledge base corpus"
 
   # ==================== EmbeddingService ====================
+  "Embedding API URL: {}": "Embedding API URL: {}"
   "Embedding 模型: {}": "Embedding model: {}"
   "Embedding 未配置，已降级到 BM25 检索": "Embedding not configured, falling back to BM25 search"
   "Embedding 预计算失败，后续请求将走 BM25 降级": "Embedding precomputation failed, subsequent requests will use BM25 fallback"
@@ -366,6 +368,8 @@ messages:
   "LLM调用开始钩子异常: {}": "LLM call start hook exception: {}"
   "LLM调用完成钩子异常: {}": "LLM call complete hook exception: {}"
   "思考过程钩子异常: {}": "Reasoning chunk hook exception: {}"
+  "步骤开始钩子异常: {}": "Step start hook exception: {}"
+  "步骤完成钩子异常: {}": "Step complete hook exception: {}"
   "技能审计钩子异常: {}": "Skill log hook exception: {}"
   "生命周期事件队列已满，丢弃事件（活跃: {}，队列: {}）": "Lifecycle event queue full, dropping event (active: {}, queue: {})"
   "生命周期事件分发器强制关闭，残留事件: {}": "Lifecycle event dispatcher force-shut down, remaining events: {}"
@@ -377,6 +381,8 @@ messages:
   "第 {} / {} 轮": "Round {} / {}"
 
   # ==================== SkillIntentRecognizer ====================
+  "重跑 Phase 1 判定为非技能请求": "Phase 1 retry classified as non-skill request"
+  "重跑 Phase 2 完成": "Phase 2 retry completed"
   "意图识别结果: {}": "Intent recognition result: {}"
   "意图识别错误: {}": "Intent recognition error: {}"
   "动态构建系统提示词: {}": "Dynamically built system prompt: {}"
@@ -562,6 +568,23 @@ messages:
   "玩家未在睡觉": "Player is not sleeping"
   "玩家已死亡": "Player is dead"
   "玩家存活": "Player is alive"
+  "世界边界：大小={}格，中心：X={}, Z={}": "World border: size={} blocks, center: X={}, Z={}"
+  "世界：{}, 类型：{}, 难度：{}": "World: {}, type: {}, difficulty: {}"
+  "高度范围：{} ~ {}": "Height range: {} ~ {}"
+  "当前世界实体总数：{}": "Total entities in current world: {}"
+  "当前世界玩家数量：{}": "Players in current world: {}"
+  "当前世界生物数量：{}": "Mobs in current world: {}"
+  "允许怪物：{}, 允许动物：{}": "Monsters allowed: {}, animals allowed: {}"
+  "服务器版本：{}, Bukkit 版本：{}": "Server version: {}, Bukkit version: {}"
+  "允许飞行：{}, 允许下界：{}, 允许末地：{}": "Flight allowed: {}, Nether allowed: {}, End allowed: {}"
+  "允许飞行：{}, 正在飞行：{}": "Flight allowed: {}, currently flying: {}"
+  "是否在载具中：{}": "In vehicle: {}"
+  "生命值：{}/{}": "Health: {}/{}"
+  "饱食度：{}/20, 饱和度：{}": "Hunger: {}/20, saturation: {}"
+  "氧气：{}/{} tick": "Oxygen: {}/{} ticks"
+  "无敌帧：{}/{} tick": "Invulnerability frames: {}/{} ticks"
+  "是否冰冻：{}, 冰冻程度：{}/{} tick": "Frozen: {}, freeze ticks: {}/{} ticks"
+  "正在睡觉：{}, 睡眠时间：{} tick": "Sleeping: {}, sleep timer: {} ticks"
 
   # ==================== CommandSkill ====================
   "此功能仅限玩家使用": "This feature is only available to players"
@@ -868,6 +891,7 @@ messages:
   "需确认": "Needs confirm"
 
   # ==================== LLMProvider ====================
+  "已取消 {} 的 {} 个在途 LLM 调用": "Cancelled {} in-flight LLM call(s) for {}"
   "LLM 请求失败": "LLM request failed"
   "读取响应流失败": "Failed to read response stream"
   "API 响应为空": "API response is empty"
@@ -992,6 +1016,7 @@ messages:
   "记录社交关系: {} → {} (tpa_interaction)": "Recorded social relation: {} → {} (tpa_interaction)"
 
   # ==================== LoginGreetingHandler ====================
+  "LLM 预算熔断中，跳过本次问候（玩家 {}）": "LLM budget circuit-breaker active, skipping greeting (player {})"
   "玩家 {} 在冷却期内，跳过问候": "Player {} is in cooldown period, skipping greeting"
   "Bukkit Stats 采集失败，降级跳过: {}": "Bukkit Stats collection failed, degraded skip: {}"
   "玩家画像加载失败，跳过问候: {}": "Player profile load failed, skipping greeting: {}"
@@ -1005,6 +1030,7 @@ messages:
   "returning_login_prompt 含已废弃占位符 {}，请迁移到纯静态模板（动态数据已自动注入用户消息）": "returning_login_prompt contains deprecated placeholder {}; please migrate to a purely static template (dynamic data is now auto-injected into the user message)"
 
   # ==================== DatabaseConfigManager ====================
+  "mysql.table_prefix 含非法字符（仅允许字母/数字/下划线）: {}，回退到默认 kca_": "mysql.table_prefix contains illegal characters (letters/digits/underscore only): {}, falling back to default kca_"
   "数据库配置文件不存在，使用默认 H2 配置": "Database config file not found, using default H2 config"
   "数据库配置已加载，类型: {}": "Database config loaded, type: {}"
   "数据库配置解析失败，使用默认 H2 配置: {}": "Database config parse failed, using default H2 config: {}"
@@ -1016,8 +1042,21 @@ messages:
   "Schema 已迁移到版本 {}": "Schema migrated to version {}"
   "Schema v1 建表完成（6张表）": "Schema v1 table creation complete (6 tables)"
   "Schema v2 群组服索引已创建（3个 server_id 索引）+ 画像快照表": "Schema v2 group server indexes created (3 server_id indexes) + profile snapshot table"
+  "Schema v3 conversation 表已加 trace 列": "Schema v3: trace column added to conversation table"
+  "Schema v3 trace 列已存在，跳过": "Schema v3: trace column already exists, skipping"
+  "Schema v3 conversation 表已加 elapsed_ms 列": "Schema v3: elapsed_ms column added to conversation table"
+  "Schema v3 elapsed_ms 列已存在，跳过": "Schema v3: elapsed_ms column already exists, skipped"
+  "Schema v3 skill_log 表已加 round 列": "Schema v3: round column added to skill_log table"
+  "Schema v3 round 列已存在，跳过": "Schema v3: round column already exists, skipping"
+  "Schema v3 conversation 表已加 session_id 列": "Schema v3: session_id column added to conversation table"
+  "Schema v3 session_id 列已存在，跳过": "Schema v3: session_id column already exists, skipped"
+  "Schema v3 会话表已创建": "Schema v3: session table created"
+  "Schema v3 file_revision 表已创建": "Schema v3: file_revision table created"
+  "Schema v3 遗留对话回填完成：{} 个玩家 {} 条消息归入遗留会话": "Schema v3: legacy conversation backfill completed, {} player(s), {} message(s) grouped into legacy sessions"
 
   # ==================== ConversationPersistenceService ====================
+  "会话 last_message_at 维护失败（不影响消息落盘）: {}": "Failed to maintain session last_message_at (messages still persisted): {}"
+  "会话列表查询失败: {}": "Failed to query session list: {}"
   "已刷盘玩家 {} 的 {} 条待写入消息": "Flushed {} pending messages for player {}"
   "已刷盘全部 {} 条待写入消息": "Flushed all {} pending messages"
   "关闭时刷盘失败，丢失 {} 条消息: {}": "Shutdown flush failed, lost {} messages: {}"
@@ -1788,6 +1827,7 @@ messages:
 
   # ==================== 待确认续体机制 / Pending Resume ====================
   # ==================== PendingResumeManager ====================
+  "清理回调异常: {}": "Cleanup callback error: {}"
   "保存待确认续体：{}.{}（round={}，TTL={}ms）": "Saved pending resume: {}.{} (round={}, TTL={}ms)"
   "玩家 {} 的待确认续体 {}.{} 超过最大恢复次数 {}，已清空以防死循环": "Player {}'s pending resume {}.{} exceeded max resume rounds {}, cleared to prevent infinite loop"
   "玩家 {} 的待确认续体已过期，已清空": "Player {}'s pending resume expired, cleared"
@@ -1825,6 +1865,7 @@ messages:
   "查询对话历史失败: {}": "Failed to query conversation history: {}"
   "查询玩家画像失败: {}": "Failed to query player profile: {}"
   "查询用量统计失败: {}": "Failed to query usage stats: {}"
+  "健康监控：{} | 外部通知：{}（{}渠道）| 推理模型：{} | 登录问候：{}": "Health monitor: {} | External notify: {} ({} channel) | Reasoning model: {} | Login greeting: {}"
   "基础": "Basic"
   "AI 能力": "AI Capabilities"
   "可观测与集成": "Observability & Integration"
@@ -1871,6 +1912,11 @@ messages:
   "[系统提示：玩家通过 /kila run {} 指定技能执行，但未能解析出可执行意图。请根据玩家原始需求协助，如需必要参数请直接询问。]": "[System: The player used /kila run {} to force-execute a skill, but no executable intent could be parsed. Help with the player's original request; ask for any required parameters directly.]"
   "自检执行失败: {}": "Diagnostics failed: {}"
 
+  # ==================== QueryTarget ====================
+  "§c控制台需指定玩家名或 all。": "§cConsole must specify a player name or all."
+  "§c你没有权限查看其他玩家的数据。": "§cYou don't have permission to view other players' data."
+  "§c你没有权限查看自己的数据。": "§cYou don't have permission to view your own data."
+
   # ==================== PlayerMetaCollector ====================
   "【玩家实时状态（系统自动注入）】": "[Player Real-time Status (auto-injected by the system)]"
   "玩家名称: {}": "Player name: {}"
@@ -1903,6 +1949,7 @@ messages:
   "夜晚": "Night"
   "雷雨": "Thunderstorm"
   "雨天": "Rain"
+  "晴天": "Clear"
   "开": "On"
   "关": "Off"
   "飞行中": "Flying"
@@ -1914,11 +1961,12 @@ messages:
 
   # ==================== PlayerStateService ====================
   "采集附近实体失败: {}": "Failed to collect nearby entities: {}"
+  "配置文件不存在: {}": "Config file not found: {}"
+
+  # ==================== LLMBudgetManager（预算熔断） ====================
   "LLM 预算熔断中，跳过本次输出（玩家 {}，场景 {}）": "LLM budget tripped, skipping output (player {}, scenario {})"
   "LLM 预算熔断": "LLM budget tripped"
-  "LLM 预算熔断：玩家 {} 1 小时内调用 {} 次超阈值 {}，被动输出降级 1 小时": "LLM budget tripped: player {} made {} calls within 1 hour exceeding threshold {}, passive output degraded for 1 hour"
-  "LLM 预算超限：玩家 {} 1 小时内调用 {} 次超阈值 {}（玩家主动请求仍响应）": "LLM budget exceeded: player {} made {} calls within 1 hour exceeding threshold {} (player-active requests still served)"
-  "配置文件不存在: {}": "Config file not found: {}"
+  "玩家 {} 1 小时内调用 {} 次超阈值 {}，被动输出降级 1 小时": "Player {} made {} calls exceeding threshold {} within 1 hour, passive output degraded for 1 hour"
 
   # ==================== PlayerWatch ====================
   "PlayerWatch 系统已初始化": "PlayerWatch system initialized"
@@ -2223,6 +2271,7 @@ messages:
   "玩家 {} 握手成功（mod={}, proto={}），启用 Mod 通道": "Player {} handshake succeeded (mod={}, proto={}), Mod channel enabled"
   "玩家 {} 的 Mod 协议版本 {} 低于最低要求 {}，降级聊天框": "Player {}'s mod protocol version {} is below minimum required {}, degrading to chat"
   "玩家 {} 发来无法解析的包": "Player {} sent an unparseable packet"
+  "处理 Mod 消息异常: {} {}": "Error processing mod message: {} {}"
   "未知消息类型 {} 来自 {}": "Unknown message type {} from {}"
   "玩家 {} 进服，已调度握手": "Player {} joined, handshake scheduled"
   "玩家 {} 握手超时，判定为未安装 Mod": "Player {} handshake timed out, determined as no Mod installed"
@@ -2230,6 +2279,7 @@ messages:
   "§c请等待 {} 秒后再试": "§cPlease wait {} seconds before trying again"
   "查询执行记录失败: {}": "Failed to query execution records: {}"
   "加载更早历史失败: {}": "Failed to load earlier history: {}"
+  "拒绝加载非本人会话历史：玩家 {} 会话 {}": "Rejected loading history of a session not owned by the player: {} session {}"
   "§c该命令仅控制台可用": "§cThis command is console-only"
   "§c命令执行异常: {}": "§cCommand execution error: {}"
   "命令执行异常: {}": "Command execution error: {}"
@@ -2241,15 +2291,8 @@ messages:
   "配置文件 {} 不存在，无法写回": "Config file {} does not exist, cannot write back"
   "写入 {} 失败: {}": "Failed to write {}: {}"
   "配置更新失败: {}": "Config update failed: {}"
-  "§cMod 面板不支持查看其他玩家的对话历史，请使用控制台执行此操作": "§cThe Mod panel cannot view other players' chat history. Please use the console."
   "分享生成失败: {}": "Share generation failed: {}"
   "读取配置项 {} 失败: {}": "Failed to read config key {}: {}"
-
-  # ==================== SchemaManager ====================
-  "Schema v3 conversation 表已加 trace 列": "Schema v3: trace column added to conversation table"
-  "Schema v3 trace 列已存在，跳过": "Schema v3: trace column already exists, skipping"
-  "Schema v3 skill_log 表已加 round 列": "Schema v3: round column added to skill_log table"
-  "Schema v3 round 列已存在，跳过": "Schema v3: round column already exists, skipping"
 
   # ==================== RequestTraceCollector ====================
   "[任务中断，执行进度]": "[Task interrupted, execution progress]"
@@ -2257,6 +2300,17 @@ messages:
   "执行轨迹序列化：{} 个阶段": "Execution trace serialized: {} stage(s)"
   "中断摘要生成：{} 个技能段": "Interrupt summary generated: {} skill stage(s)"
 
-  # ==================== RequestLifecycleManager ====================
-  "互斥拒绝：玩家 {} 已有在途请求": "Mutex rejected: player {} already has a request in flight"
-  "取消在途请求：原因 {}，世代 {}": "Cancelling in-flight request: cause {}, generation {}"
+  # ==================== RequestLifecycleManager（会话级互斥/取消） ====================
+  "互斥拒绝：玩家 {} 会话 {} 已有在途请求": "Mutex rejected: player {} session {} already has a request in flight"
+  "取消在途请求：会话 {}，原因 {}，世代 {}": "Cancelling in-flight request: session {}, cause {}, generation {}"
+
+  # ==================== 会话系统（ConversationManager / SessionCommand / ModChannelHandler / ChatListener / NormalChatCommand） ====================
+  "会话创建失败，降级为内存会话: {}": "Session creation failed, degraded to in-memory session: {}"
+  "会话历史加载失败: {}": "Failed to load session history: {}"
+  "会话暂时不可用，请稍后重试。": "Sessions are temporarily unavailable, please try again later."
+  "§c会话不存在或已失效，请刷新会话列表": "§cSession not found or expired, please refresh the session list"
+  "§c该命令仅玩家可用。": "§cThis command is only available to players."
+  "玩家 {} 开启新会话": "Player {} started a new session"
+  "玩家 {} 开启新会话（命令）": "Player {} started a new session (command)"
+  "玩家 {} 切换到会话 {}（{}）": "Player {} switched to session {} ({})"
+  "玩家 {} 会话 {} 的历史记录数量：{}": "Player {} session {} history size: {}"

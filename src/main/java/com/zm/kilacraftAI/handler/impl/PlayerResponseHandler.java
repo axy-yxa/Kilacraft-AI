@@ -23,16 +23,18 @@ public class PlayerResponseHandler implements AIResponseHandler {
     private final Player player;
     private final OutputScenarioEnum scenario;
     private final Consumer<String> customSendResponse;  // 自定义发送逻辑（如公屏广播）
+    private final long sessionId;
     /**
      * 思考内容累积（ResponseEvent 回传用）
      */
     private final StringBuilder reasoningBuffer = new StringBuilder();
 
-    public PlayerResponseHandler(KilacraftAI plugin, Player player, OutputScenarioEnum scenario, Consumer<String> customSendResponse) {
+    public PlayerResponseHandler(KilacraftAI plugin, Player player, OutputScenarioEnum scenario, Consumer<String> customSendResponse, long sessionId) {
         this.plugin = plugin;
         this.player = player;
         this.scenario = scenario;
         this.customSendResponse = customSendResponse;
+        this.sessionId = sessionId;
 
         // 注意：流式占位符已在 AIRequestHandler.handleNormalAIRequest() 中提前显示
         // 这里不再调用 startGeneration()，避免重复显示
@@ -41,6 +43,11 @@ public class PlayerResponseHandler implements AIResponseHandler {
     @Override
     public UUID getPlayerId() {
         return player.getUniqueId();
+    }
+
+    @Override
+    public long getSessionId() {
+        return sessionId;
     }
 
     @Override
@@ -58,17 +65,17 @@ public class PlayerResponseHandler implements AIResponseHandler {
 
         // 默认逻辑：流式模式（Mod 玩家主动对话恒流式，被动推送走原生）：通过管线完成流式输出
         if (plugin.getResponsePipeline().streamActiveFor(player, scenario)) {
-            plugin.getResponsePipeline().completeStream(player, response, scenario);
+            plugin.getResponsePipeline().completeStream(player, response, scenario, sessionId);
         } else {
             // 非流式模式：使用统一响应管线（普通对话场景）
-            plugin.getResponsePipeline().send(player, response, scenario);
+            plugin.getResponsePipeline().send(player, response, scenario, sessionId);
         }
     }
 
     @Override
     public void showStreamChunk(String chunk, String currentMessage) {
         OutputChannelEnum channel = plugin.getResponsePipeline().getChannelForScenario(scenario);
-        plugin.getResponsePipeline().updateStream(player, chunk, currentMessage, channel);
+        plugin.getResponsePipeline().updateStream(player, chunk, currentMessage, channel, sessionId);
     }
 
     @Override
@@ -93,7 +100,7 @@ public class PlayerResponseHandler implements AIResponseHandler {
     public void handleError(String errorMessage) {
         // 取消流式生成状态（被动推送场景不走流式）
         if (plugin.getResponsePipeline().streamActiveFor(player, scenario)) {
-            plugin.getResponsePipeline().cancelStream(player);
+            plugin.getResponsePipeline().cancelStream(player, sessionId);
         }
         // 错误消息使用 ERROR 场景配置
         plugin.getResponsePipeline().sendError(player, errorMessage);

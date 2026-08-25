@@ -43,86 +43,86 @@ public final class LifecycleEventPublisher implements RequestLifecycleHook, LlmC
 
     @Override
     public void onRequestBegin(RequestEvent event) {
-        publish(new KilacraftRequestBeginEvent(event.playerId(), event.message(), event.source() == null ? null : event.source().name(), event.generation(), event.elapsedMs()));
+        publish(new KilacraftRequestBeginEvent(event.playerId(), event.sessionId(), event.message(), event.source() == null ? null : event.source().name(), event.generation(), event.elapsedMs()));
     }
 
     @Override
     public void onRecognitionStart(RecognitionEvent event) {
-        publish(new KilacraftRecognitionStartEvent(event.playerId(), event.userInput()));
+        publish(new KilacraftRecognitionStartEvent(event.playerId(), event.sessionId(), event.userInput()));
     }
 
     @Override
     public void onRecognitionComplete(RecognitionEvent event) {
-        publish(new KilacraftRecognitionCompleteEvent(event.playerId(), event.userInput(), event.isValid(), goalOf(event.taskPlan()), stepCountOf(event.taskPlan())));
+        publish(new KilacraftRecognitionCompleteEvent(event.playerId(), event.sessionId(), event.userInput(), event.isValid(), goalOf(event.taskPlan()), stepCountOf(event.taskPlan())));
     }
 
     @Override
     public void onExecutionStart(ExecutionEvent event) {
-        publish(new KilacraftExecutionStartEvent(event.playerId(), goalOf(event.plan()), stepCountOf(event.plan()), event.maxRounds()));
+        publish(new KilacraftExecutionStartEvent(event.playerId(), event.sessionId(), goalOf(event.plan()), stepCountOf(event.plan()), event.maxRounds()));
     }
 
     @Override
     public void onVerdictStart(VerdictEvent event) {
-        publish(new KilacraftVerdictStartEvent(event.playerId(), event.round(), event.maxRounds()));
+        publish(new KilacraftVerdictStartEvent(event.playerId(), event.sessionId(), event.round(), event.maxRounds()));
     }
 
     @Override
     public void onVerdictComplete(VerdictEvent event) {
-        publish(new KilacraftVerdictCompleteEvent(event.playerId(), event.round(), event.maxRounds(), event.verdict() == null ? null : event.verdict().mode().name(), event.verdict() == null ? null : event.verdict().reasoning()));
+        publish(new KilacraftVerdictCompleteEvent(event.playerId(), event.sessionId(), event.round(), event.maxRounds(), event.verdict() == null ? null : event.verdict().mode().name(), event.verdict() == null ? null : event.verdict().reasoning()));
     }
 
     @Override
     public void onReplan(ReplanEvent event) {
-        publish(new KilacraftReplanEvent(event.playerId(), event.round(), event.attemptRecord()));
+        publish(new KilacraftReplanEvent(event.playerId(), event.sessionId(), event.round(), event.attemptRecord()));
     }
 
     @Override
     public void onResponseStart(ResponseEvent event) {
-        publish(new KilacraftResponseStartEvent(event.playerId(), event.scenario() == null ? null : event.scenario().name()));
+        publish(new KilacraftResponseStartEvent(event.playerId(), event.sessionId(), event.scenario() == null ? null : event.scenario().name()));
     }
 
     @Override
     public void onResponseComplete(ResponseEvent event) {
-        publish(new KilacraftResponseCompleteEvent(event.playerId(), event.scenario() == null ? null : event.scenario().name(), event.response(), event.reasoning()));
+        publish(new KilacraftResponseCompleteEvent(event.playerId(), event.sessionId(), event.scenario() == null ? null : event.scenario().name(), event.response(), event.reasoning()));
     }
 
     @Override
     public void onRequestEnd(RequestEvent event) {
-        publish(new KilacraftRequestEndEvent(event.playerId(), event.message(), event.source() == null ? null : event.source().name(), event.generation(), event.elapsedMs()));
+        publish(new KilacraftRequestEndEvent(event.playerId(), event.sessionId(), event.message(), event.source() == null ? null : event.source().name(), event.generation(), event.elapsedMs()));
     }
 
     @Override
     public void onCancel(CancelEvent event) {
-        publish(new KilacraftCancelEvent(event.playerId(), event.cause(), event.generation()));
+        publish(new KilacraftCancelEvent(event.playerId(), event.sessionId(), event.cause(), event.generation()));
     }
 
     @Override
     public void onLlmCallStart(LlmCallEvent event) {
-        publish(new KilacraftLlmCallStartEvent(event.playerId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.enableJson(), event.enableReasoning()));
+        publish(new KilacraftLlmCallStartEvent(event.playerId(), event.sessionId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.enableJson(), event.enableReasoning()));
     }
 
     @Override
     public void onReasoningChunk(ReasoningEvent event) {
-        publish(new KilacraftReasoningChunkEvent(event.playerId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.delta(), event.accumulated()));
+        publish(new KilacraftReasoningChunkEvent(event.playerId(), event.sessionId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.delta(), event.accumulated()));
     }
 
     @Override
     public void onLlmCallComplete(LlmCallEvent event) {
-        publish(new KilacraftLlmCallCompleteEvent(event.playerId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.enableJson(), event.enableReasoning(), event.response(), event.reasoning(), event.totalTokens()));
+        publish(new KilacraftLlmCallCompleteEvent(event.playerId(), event.sessionId(), event.cacheCallType() == null ? null : event.cacheCallType().name(), event.enableJson(), event.enableReasoning(), event.response(), event.reasoning(), event.totalTokens()));
     }
 
     @Override
     public void onStepStart(StepEvent event) {
-        publish(new KilacraftStepStartEvent(event.playerId(), event.stepId(), event.skillName(), event.action(), event.round()));
+        publish(new KilacraftStepStartEvent(event.playerId(), event.sessionId(), event.stepId(), event.skillName(), event.action(), event.round()));
     }
 
     @Override
     public void onStepComplete(StepEvent event) {
-        publish(new KilacraftStepCompleteEvent(event.playerId(), event.stepId(), event.skillName(), event.action(), event.status(), event.message(), event.round(), event.elapsedMs()));
+        publish(new KilacraftStepCompleteEvent(event.playerId(), event.sessionId(), event.stepId(), event.skillName(), event.action(), event.status(), event.message(), event.round(), event.elapsedMs()));
     }
 
     @Override
     public void onSkillLog(SkillLogEvent event) {
-        publish(new KilacraftSkillLogEvent(event.playerId(), event.skillName(), event.action(), event.entities(), event.source(), event.round()));
+        publish(new KilacraftSkillLogEvent(event.playerId(), event.sessionId(), event.skillName(), event.action(), event.entities(), event.source(), event.round()));
     }
 }

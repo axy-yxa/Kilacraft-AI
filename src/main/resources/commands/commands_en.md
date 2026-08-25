@@ -24,29 +24,35 @@
 #
 # ============ Kilacraft-AI Built-in Commands ============
 
-## kila clear
-description: Clear your AI conversation history
-example: kila clear
-permission: kilacraft.clear.self
-keywords: clear chat, reset conversation, start over
+## kila session
+description: Manage your chat sessions (list history sessions)
+example: kila session list
+permission: kilacraft.session.use
+keywords: session list, history sessions, previous topics, switch session
 
-## kila clear <player>
-description: Clear another player's AI conversation history (admin permission required)
-example: kila clear Steve
-permission: kilacraft.clear.other
-keywords: clear others chat, clear someone conversation
+## kila session new
+description: Start a new chat session
+example: kila session new
+permission: kilacraft.session.use
+keywords: new session, new chat, start over
 
-## kila usage
+## kila session switch <index>
+description: Switch to the session at the given index (see /kila session list)
+example: kila session switch 2
+permission: kilacraft.session.use
+keywords: switch session, back to previous topic, continue conversation
+
+## kila session show <index> [page]
+description: View history messages of the session at the given index (does not affect current session)
+example: kila session show 2 1
+permission: kilacraft.session.use
+keywords: view session content, session history, review conversation
+
+## kila usage## kila usage
 description: View your AI usage statistics
 example: kila usage
 permission: kilacraft.query.self
 keywords: usage, statistics, consumption
-
-## kila history
-description: View your AI conversation history
-example: kila history
-permission: kilacraft.query.self
-keywords: chat history, conversation log
 
 ## kila memory
 description: View your player profile and AI memory

@@ -37,7 +37,9 @@ import com.zm.kilacraftAI.service.knowledge.EmbeddingService;
 import com.zm.kilacraftAI.service.knowledge.InternalEnumRegistry;
 import com.zm.kilacraftAI.service.knowledge.KnowledgeBaseManager;
 import com.zm.kilacraftAI.service.knowledge.KnowledgeRetriever;
+import com.zm.kilacraftAI.service.lifecycle.CommittedActionCache;
 import com.zm.kilacraftAI.service.lifecycle.LifecycleEventDispatcher;
+import com.zm.kilacraftAI.service.lifecycle.RequestLifecycleManager;
 import com.zm.kilacraftAI.service.mod.ModChannelHandler;
 import com.zm.kilacraftAI.service.mod.ModConnectionManager;
 import com.zm.kilacraftAI.service.mod.ModListener;
@@ -69,6 +71,7 @@ import com.zm.kilacraftAI.skills.framework.SkillIntentRecognizer;
 import com.zm.kilacraftAI.skills.framework.SkillManager;
 import com.zm.kilacraftAI.skills.framework.SkillRegistry;
 import com.zm.kilacraftAI.skills.framework.SkillSecurityFilter;
+import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
 import com.zm.kilacraftAI.skills.framework.task.BatchReActLoop;
@@ -1160,6 +1163,10 @@ public final class KilacraftAI extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // 取消全部在途 AI 请求（PLUGIN_DISABLE）：在途链路在检查点短路，不再与后续
+        // 关闭步骤（刷盘/IO 池关闭/连接池关闭）竞态提交迟到写入或半途输出
+        RequestLifecycleManager.getInstance().cancelAll(CancelCause.PLUGIN_DISABLE);
+
         // 清理 AI 响应输出管线（释放 BossBar 等资源）
         if (responsePipeline != null) {
             responsePipeline.cleanup();
@@ -1245,6 +1252,8 @@ public final class KilacraftAI extends JavaPlugin {
 
         // 清除全部待确认续体（纯内存态，不落盘；高风险待确认操作绝不跨重启复活）
         PendingResumeManager.getInstance().clearAll();
+        // 清空跨请求 committed 签名缓存（静态单例跨 reload 存活，旧签名会抑制重载后续传执行）
+        CommittedActionCache.getInstance().clearAll();
         // 清空生命周期钩子注册表（内置消费者 ModLifecycleListener 已在 modChannelHandler.cleanup 注销，
         // 此处兜底清除剩余如 RequestTraceCollector 等未显式 unregister 的监听器，防引用残留）
         LifecycleHookRegistry.getInstance().clearAll();

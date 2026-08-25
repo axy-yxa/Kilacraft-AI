@@ -7,6 +7,7 @@ import com.zm.kilacraftAI.config.WatchConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.LLMProvider;
+import com.zm.kilacraftAI.service.lifecycle.RequestTraceCollector;
 import com.zm.kilacraftAI.service.suggestion.SuggestionDisplayer;
 import com.zm.kilacraftAI.skills.framework.task.LLMBudgetManager;
 import org.bukkit.entity.Player;
@@ -69,7 +70,7 @@ public class TriggerActionPresenter {
         // cacheCallTypeEnum 传 null：不参与缓存统计（token 极少、频率极低）。
         // inFlight 注册与预算记账经 handler 的真实 UUID 仍生效。
         String userMessage = I18nService.tr("事件：{}", triggerDesc) + "\n" + I18nService.tr("玩家意图：{}", intentText);
-        AIResponseHandler handler = SilentCallHandlerFactory.silent(player.getUniqueId(), player.getName(), LOG_MODULE);
+        AIResponseHandler handler = SilentCallHandlerFactory.silent(player.getUniqueId(), 0, player.getName(), LOG_MODULE);
         LLMProvider provider = plugin.getLlmManager().getCurrentProvider();
         if (provider == null) {
             return;
@@ -92,7 +93,9 @@ public class TriggerActionPresenter {
         }).exceptionally(throwable -> {
             PluginLoggerUtil.debug(LOG_MODULE, "触发指令构造失败（玩家 {}）: {}", player.getName(), throwable.getMessage());
             return null;
-        });
+        }).whenComplete((i, t) ->
+                // 旁路桶消费：构造思考链落入 (pid, 0) 收集桶但无持久化消费方，主动清掉防触发累积
+                RequestTraceCollector.getInstance().getAndSerialize(player.getUniqueId(), 0));
     }
 
     /**

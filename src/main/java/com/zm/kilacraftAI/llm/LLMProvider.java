@@ -57,4 +57,11 @@ public interface LLMProvider {
      */
     default void cancelInFlight(UUID playerId) {
     }
+
+    /**
+     * 取消指定会话的在途 LLM 调用（会话级 STOP）。default 退化为玩家级（接口实现未细分时）。
+     */
+    default void cancelInFlight(UUID playerId, long sessionId) {
+        cancelInFlight(playerId);
+    }
 }
