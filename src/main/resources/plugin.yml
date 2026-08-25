@@ -175,7 +175,7 @@ permissions:
 
   # 服务器文件操作权限（服主级运维）/ Server file operation permissions (server-ops)
   kilacraft.server.read:
-    description: 读取服务器文件（插件配置、日志读取、内容搜索、目录列表）
+    description: 读取服务器文件（插件配置阅读与对照、服务器日志检索、内容搜索、目录列表）
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission
   kilacraft.server.write:
     description: 修改服务器文件（行级编辑、整文件写、语义修改；均经确认与备份）

@@ -209,14 +209,15 @@ pending_resume:
 # Sandbox & defense config for the file_ops skill: path whitelist, read caps,
 # sensitive item list, and apply_intent inner-loop parameters
 server_ops:
-  # 总开关：关闭后 file_ops 技能从意图识别列表移除
-  # Master switch; when off the file_ops skill is removed from intent recognition
+  # 总开关：关闭后 file_ops / log_analyze / config_read 技能从意图识别列表移除
+  # Master switch; when off the file_ops / log_analyze / config_read skills are removed from intent recognition
   enabled: true
   # 可访问目录白名单（相对服务器根或绝对路径；world 类目录请勿加入）
   # Accessible directory whitelist (relative to server root or absolute; never add world dirs)
   allowed_dirs:
     - "plugins"
     - "logs"
+    - "crash-reports"
   # 单文件读取行数上限（行号窗口读的钳制值）
   # Max lines per single-file read (clamp for windowed reads)
   max_read_lines: 1000

@@ -43,7 +43,9 @@ import java.util.stream.Collectors;
  */
 public class FileOpsSkill implements Skill, DynamicContextProvider {
 
-    /** 技能名（Mod 面板等消费方按名识别 file_ops 的消息脱敏，单一真源） */
+    /**
+     * 技能名（Mod 面板等消费方按名识别 file_ops 的消息脱敏，单一真源）
+     */
     public static final String SKILL_NAME = "file_ops";
     private static final String LOG_PREFIX = "文件操作";
 
@@ -198,7 +200,10 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
         return new FileOpsComponents(sandbox, protector, executor, serverRoot, dirs, cm != null ? cm.getServerOpsMaxReadLines() : 1000, cm != null ? cm.getServerOpsMaxReadBytes() : 256 * 1024L, cm != null ? cm.getServerOpsApplyMaxRounds() : 3, cm != null ? cm.getServerOpsApplyMaxCalls() : 5, cm != null ? cm.getServerOpsApplyCallTimeoutSeconds() : 45, store, backupRoot);
     }
 
-    private static Path resolveServerRoot(KilacraftAI plugin, Path dataFolder) {
+    /**
+     * 服务器根目录定位——file_ops 域内各 skill（file/log/config）共用的沙箱解析基准
+     */
+    static Path resolveServerRoot(KilacraftAI plugin, Path dataFolder) {
         if (plugin != null && plugin.getServer() != null && plugin.getServer().getWorldContainer() != null) {
             return plugin.getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
         }

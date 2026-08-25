@@ -33,6 +33,12 @@ public final class SensitiveItemProtector {
      */
     private static final Pattern KEY_VALUE_LINE = Pattern.compile("^(\\s*[\\w.\\-]+)\\s*[:=].*$");
 
+    /**
+     * 行中部 key=value 对捕获（日志行形如「... (password=xxx) ...」）。值截止于空白与
+     * 常见成对/分隔标点；仅读侧掩码使用，写侧拦截仍走行首精确判定。
+     */
+    private static final Pattern EMBEDDED_PAIR = Pattern.compile("([\\w.\\-]+)\\s*([:=])\\s*(\"[^\"]*\"|'[^']*'|[^\\s,;&)}\\]]+)");
+
     private final List<String> sensitiveKeys;
 
     public SensitiveItemProtector() {
@@ -93,9 +99,31 @@ public final class SensitiveItemProtector {
 
     private String maskLine(String line) {
         Matcher m = KEY_VALUE_LINE.matcher(line);
-        if (!m.matches() || !isSensitiveLine(line)) {
+        if (m.matches() && isSensitiveLine(line)) {
+            return m.group(1) + ": ***";
+        }
+        return maskEmbeddedPairs(line);
+    }
+
+    /**
+     * 行中部敏感对掩码：key 归一化后命中敏感词即把值替换为 ***（保留 key 与分隔符原形）。
+     * 行首已由 {@link #maskLine} 折叠处理；此处覆盖日志行等 key 不在行首的形态。
+     */
+    private String maskEmbeddedPairs(String line) {
+        Matcher m = EMBEDDED_PAIR.matcher(line);
+        StringBuilder sb = new StringBuilder();
+        boolean changed = false;
+        while (m.find()) {
+            String normalized = normalizeKey(m.group(1));
+            boolean sensitive = sensitiveKeys.stream().anyMatch(normalized::contains);
+            String replacement = sensitive ? m.group(1) + m.group(2) + "***" : m.group();
+            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            changed |= sensitive;
+        }
+        if (!changed) {
             return line;
         }
-        return m.group(1) + ": ***";
+        m.appendTail(sb);
+        return sb.toString();
     }
 }

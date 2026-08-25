@@ -410,11 +410,11 @@ public class ConfigManager {
         this.announcementFetchIntervalMinutes = config.getInt("announcement.fetch_interval_minutes", 60);
         this.announcementPlayerMessagesEnabled = config.getBoolean("announcement.player_messages.enabled", true);
 
-        // 服主级文件操作配置（file_ops skill）
+        // 服主级文件操作配置（file_ops / log_analyze / config_read）
         this.serverOpsEnabled = config.getBoolean("server_ops.enabled", true);
         this.serverOpsAllowedDirs = new ArrayList<>(config.getStringList("server_ops.allowed_dirs"));
         if (this.serverOpsAllowedDirs.isEmpty()) {
-            this.serverOpsAllowedDirs = new ArrayList<>(List.of("plugins", "logs"));
+            this.serverOpsAllowedDirs = new ArrayList<>(List.of("plugins", "logs", "crash-reports"));
         }
         this.serverOpsMaxReadLines = Math.max(100, Math.min(5000, config.getInt("server_ops.max_read_lines", 1000)));
         this.serverOpsMaxReadBytes = Math.max(64, config.getInt("server_ops.max_read_bytes_kb", 256)) * 1024L;

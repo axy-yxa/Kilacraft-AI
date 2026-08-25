@@ -1,0 +1,64 @@
+# English version of ConfigReadSkill.yml — keep action keys in sync with the Chinese version
+
+description: |
+  Read and understand plugin configuration: read a plugin's config file (raw text or flattened
+  key-value view), diff it against the defaults packaged inside the plugin JAR, and query plugin
+  metadata (version, commands, permissions, dependencies). For server-owner Q&A scenarios: "what does
+  this config option do", "what is this plugin's current setting", "what commands does this plugin
+  have", "how does my config differ from defaults", "setting up a database connection — check how it's
+  configured now". Does not read server logs (use log_analyze); performs no
+  modifications (use file_ops to edit); does not query in-game player data.
+
+action_descriptions:
+  read: |
+    Function: read a config file from the plugin's data directory. The raw view returns the original
+    text with line numbers and comments (for locating edit positions); the structure view returns a
+    flattened key-value structure (for a quick overview).
+    Parameters:
+      - plugin (required, string): plugin name (matches the data directory under plugins, case-insensitive)
+      - file (optional, default config.yml, string): config file path (relative to the plugin data
+        directory, subdirectories allowed)
+      - view (optional, default raw, string): view type, values raw/structure
+      - offset (optional, default 1, number (integer)): starting line/item number
+      - limit (optional, default 80, range 10-200, number (integer)): lines/items to read
+    Returns data fields: plugin, dir, file, view, total_lines, start_line, end_line, truncated
+    (structure view: keys_total, start_index, end_index).
+    Precondition: the plugin must have generated its data directory (may not exist before first run).
+
+  compare_defaults: |
+    Function: diff the plugin's current config against the default config packaged in the plugin JAR,
+    line by line, returning the differences (sanitized) — for identifying "which settings were changed"
+    and "how far the current value drifted from default".
+    Parameters:
+      - plugin (required, string): plugin name
+      - file (optional, default config.yml, string): config file path
+    Returns data fields: plugin, file, identical, truncated.
+    Precondition: fails when the JAR does not package a same-named default file (some plugins don't).
+
+  plugin_meta: |
+    Function: query plugin metadata: name, version, main class, API version, authors, website,
+    description, dependencies and soft-dependencies, command list, permission list. Prefers the loaded
+    plugin instance; falls back to plugin.yml inside the JAR when not loaded.
+    Parameters:
+      - plugin (required, string): plugin name
+    Returns data fields: name, version, main, api_version, authors (array), website, description,
+    depend (array), softdepend (array), commands (array, each item has name, description),
+    permissions (array), loaded.
+
+hints:
+  - |
+    When a parameter value depends on a previous step's result (e.g. search the log for errors first, then
+    read the involved plugin's config) and cannot be determined yet, leave it empty — a blank is treated as
+    a missing parameter and routed through the correction/guidance flow; never fill in placeholder words like
+    "TBD", which would be looked up as a real plugin name and fail.
+  - |
+    Config Q&A orchestration: start with read (structure view) to overview the keys and locate the target,
+    then read (raw view) with a line window when comments and context are needed; use compare_defaults for
+    "is this the default / what was changed"; use plugin_meta for plugin-level info (version/commands/
+    permissions/dependencies). Actual config changes go through file_ops (write after confirmation).
+  - |
+    Server-owned configs (server.properties, bukkit.yml, etc.) are outside the default accessible whitelist;
+    the owner must add them to server_ops.allowed_dirs to view them — otherwise suggest manual inspection.
+  - |
+    Sensitive config values (database passwords, api_key, etc.) display as *** in all views and diff
+    results; no action can read the plaintext. When asked, state this honestly and suggest manual inspection.

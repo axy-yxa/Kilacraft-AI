@@ -80,7 +80,9 @@ import com.zm.kilacraftAI.skills.framework.task.VerdictService;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketActionSkill;
 import com.zm.kilacraftAI.skills.globalmarketplus.MarketQuerySkill;
 import com.zm.kilacraftAI.skills.playerwatch.PlayerWatchSkill;
+import com.zm.kilacraftAI.skills.server.ConfigReadSkill;
 import com.zm.kilacraftAI.skills.server.FileOpsSkill;
+import com.zm.kilacraftAI.skills.server.LogAnalyzeSkill;
 import com.zm.kilacraftAI.skills.utility.UtilitySkill;
 import com.zm.kilacraftAI.skills.watch.WatchSkill;
 import com.zm.kilacraftAI.skills.webfetch.WebFetchSkill;
@@ -899,6 +901,10 @@ public final class KilacraftAI extends JavaPlugin {
 
         // 服务器文件操作技能（无外部依赖；可用性由 server_ops.enabled 配置闸门控制）
         skillManager.registerSkill(new FileOpsSkill());
+
+        // 服务器运维语义层技能（复用 file_ops 沙箱底座与 server_ops 配置闸门，纯只读）
+        skillManager.registerSkill(new LogAnalyzeSkill());
+        skillManager.registerSkill(new ConfigReadSkill());
 
         // 管理员技能（无外部依赖，数据源为项目数据库表或 Release API）
         skillManager.registerSkill(new ServerHealthSkill());

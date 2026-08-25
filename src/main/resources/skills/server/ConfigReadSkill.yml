@@ -1,0 +1,60 @@
+# ═══════════════════════════════════════════════════════════
+# 插件配置阅读（ConfigReadSkill）
+# 阅读插件配置文件与插件元数据：原文/结构化双视图读取、与 JAR 内置默认配置对照、plugin.yml 元数据查询。
+# 仅管理员可用（kilacraft.server.read 权限）；纯只读，路径安全依赖 server_ops 文件白名单。
+# ═══════════════════════════════════════════════════════════
+
+description: |
+  阅读与理解插件配置：读取插件配置文件（原文或键值结构视图）、对照插件 JAR 内置的默认配置找出差异、
+  查询插件元数据（版本、命令、权限、依赖）。
+  适用于服主答疑场景：「这个配置项是干嘛的」「某插件现在的某设置是多少」「这个插件都有什么命令」
+  「我的配置跟默认的比改过哪里」「要配数据库连接，先看看现在怎么配的」。
+  不读取服务器日志（用 log_analyze）；不做任何修改（改配置用 file_ops）；不查询游戏内玩家数据。
+
+action_descriptions:
+  read: |
+    功能：读取插件数据目录下的配置文件。raw 视图返回带行号与注释的原文（定位编辑位置用）；
+    structure 视图返回扁平化键值结构（快速总览配置项用）。
+    参数：
+      - plugin（必填，字符串）：插件名（对应 plugins 下的数据目录名，大小写不敏感）
+      - file（可选，默认 config.yml，字符串）：配置文件相对路径（相对插件数据目录，可含子目录）
+      - view（可选，默认 raw，字符串）：视图类型，取值 raw/structure
+      - offset（可选，默认 1，数值（整数））：起始行/项序号
+      - limit（可选，默认 80，范围 10-200，数值（整数））：读取行/项数
+    返回 data 字段：plugin、dir、file、view、total_lines、start_line、end_line、truncated
+    （structure 视图为 keys_total、start_index、end_index）。
+    前置条件：插件必须已生成数据目录（首次运行前可能不存在）。
+
+  compare_defaults: |
+    功能：把插件当前配置与插件 JAR 内打包的默认配置逐行对照，返回差异内容（已脱敏）——
+    用于识别「改过哪些配置」「当前值偏离默认多少」。
+    参数：
+      - plugin（必填，字符串）：插件名
+      - file（可选，默认 config.yml，字符串）：配置文件相对路径
+    返回 data 字段：plugin、file、identical、truncated。
+    前置条件：JAR 内未打包同名默认文件时返回失败（部分插件不打包默认配置）。
+
+  plugin_meta: |
+    功能：查询插件元数据：名称、版本、主类、API 版本、作者、网站、描述、依赖与软依赖、命令清单、
+    权限清单。优先取已加载插件的信息，未加载时读取 JAR 内 plugin.yml。
+    参数：
+      - plugin（必填，字符串）：插件名
+    返回 data 字段：name、version、main、api_version、authors（数组）、website、description、
+    depend（数组）、softdepend（数组）、commands（数组，每项含 name、description）、
+    permissions（数组）、loaded。
+
+hints:
+  - |
+    参数值依赖前一步结果（如先查日志报错、再读涉及插件的配置）而当前无法确定时，该参数留空——
+    空白会被识别为参数缺失并走修正/引导流程；禁止填「待定」类占位词，占位词会被当作真实插件名
+    查找失败。
+  - |
+    配置答疑的编排：先 read（structure 视图）总览配置项定位目标键，需要看注释与上下文时再 read
+    （raw 视图）按行号窗口读取；「这个值是不是默认的/改过哪里」用 compare_defaults 对照；插件本身的
+    信息（版本/命令/权限/依赖）用 plugin_meta。改配置本身用 file_ops（确认后写入）。
+  - |
+    服务器自身配置（server.properties、bukkit.yml 等）不在默认可访问白名单内；需要查看时服主须在
+    server_ops.allowed_dirs 中加入对应路径，否则只建议人工查看。
+  - |
+    敏感配置项（数据库密码、api_key 等）的值在所有视图与对照结果中显示为 ***，任何 action 都读不到
+    明文；被问及时如实说明并建议人工查看修改。

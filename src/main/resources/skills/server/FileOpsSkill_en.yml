@@ -1,13 +1,14 @@
 # English version of FileOpsSkill.yml — keep action keys in sync with the Chinese version
 
 description: |
-  Read and modify files on the server: view plugin config files, read server logs, search file contents,
-  list directories, and edit config files. For server-owner ops scenarios: "check the latest errors in the log",
-  "what does this config option mean", "change this parameter in that config", "where is this config file".
-  Wanting to adjust a plugin's behavior without mentioning config files (e.g. "make knowledge retrieval return
-  a few more each time") also belongs here — achieved by locating and editing that plugin's config.
-  Does not handle in-game player data queries (player status/inventory/stats use the corresponding query skills);
-  does not execute server commands.
+  Read and modify files on the server: view text files such as plugin configs, search file contents,
+  list directories, and edit config files. For server-owner ops scenarios: "what does this config option
+  mean", "change this parameter in that config", "where is this config file", "search for a snippet inside
+  the files". Wanting to adjust a plugin's behavior without mentioning config files (e.g. "make knowledge
+  retrieval return a few more each time") also belongs here — achieved by locating and editing that plugin's
+  config. Does not handle in-game player data queries (player status/inventory/stats use the corresponding
+  query skills); does not execute server commands; time-window server log searching uses log_analyze, and
+  semantic plugin config reading and default comparison use config_read.
 
 action_descriptions:
   file_read: |
