@@ -96,6 +96,20 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
         PendingResumeManager.registerCleanupCallback((uuid, sid) -> this.pendingEditStash.clear(uuid, sid));
     }
 
+    /**
+     * file_ops 生命周期载荷（message / evidence）脱敏统一入口——trace 段、Mod 段推送等
+     * StepEvent 消费方共用；非 file_ops 技能的载荷原样返回。插件实例未就绪（单测环境）
+     * 时退默认敏感键集。
+     */
+    public static String sanitizeLifecyclePayload(String skillName, String payload) {
+        if (payload == null || !SKILL_NAME.equals(skillName)) {
+            return payload;
+        }
+        ConfigManager config = KilacraftAI.getInstance() != null ? KilacraftAI.getInstance().getConfigManager() : null;
+        SensitiveItemProtector protector = config == null ? new SensitiveItemProtector() : new SensitiveItemProtector(config.getServerOpsSensitiveKeys());
+        return FileOpsAuditSanitizer.sanitizeText(payload, protector);
+    }
+
     private SkillConfig getConfig() {
         return configManager != null ? configManager.getSkillConfig(this) : null;
     }

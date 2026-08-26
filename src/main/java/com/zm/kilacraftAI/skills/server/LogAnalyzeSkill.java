@@ -31,9 +31,9 @@ import java.util.zip.GZIPInputStream;
  * 服务器日志分析技能（服主级运维，纯只读）。
  *
  * <p>在 file_ops 沙箱底座之上提供日志域语义入口：时间窗跨文件检索（latest.log 与
- * 日期轮转的 .gz）、日志尾部读取。message 按诊断级证据规范组织——摘要在前，
- * 原文摘录（敏感项掩码、带 file:line 锚点）以「── 证据 ──」分隔在后；证据块即
- * evidence 通道落地后的载荷形态，迁移时原样平移。崩溃报告不在此解析——它是普通
+ * 日期轮转的 .gz）、日志尾部读取。search 的原文摘录（敏感项掩码、带 file:line 锚点）
+ * 走 {@code SkillResult.evidence} 证据通道（预算内供裁决/二次分析消费），message 为
+ * 纯摘要；tail 的行内容即应答交付物，留在 message。崩溃报告不在此解析——它是普通
  * 文本文件，由 file_ops 通用读取（日志检索可索引到其路径，编排循环内自取）。</p>
  *
  * @author Zm_Mmm
@@ -47,9 +47,9 @@ public class LogAnalyzeSkill implements Skill {
     public static final String SKILL_NAME = "log_analyze";
 
     /**
-     * message 内证据摘录行数上限（超出只计数不展开；data 不受此限）
+     * 证据摘录行数上限（超出只计数不展开；data 不受此限）
      */
-    private static final int EVIDENCE_LINES_IN_MESSAGE = 40;
+    private static final int EVIDENCE_LINES = 40;
     /**
      * 单条证据行字符上限
      */
@@ -237,16 +237,16 @@ public class LogAnalyzeSkill implements Skill {
                 StringBuilder evidence = new StringBuilder();
                 int shown = 0;
                 for (LogHit hit : hits) {
-                    if (shown++ >= EVIDENCE_LINES_IN_MESSAGE) {
+                    if (shown++ >= EVIDENCE_LINES) {
                         break;
                     }
                     evidence.append('[').append(hit.file()).append(':').append(hit.line()).append("] ").append(hit.text()).append('\n');
                 }
-                String message = summary + "\n" + I18nService.tr("── 证据 ──") + "\n" + evidence.substring(0, evidence.length() - 1);
-                if (hits.size() > EVIDENCE_LINES_IN_MESSAGE) {
-                    message += "\n" + I18nService.tr("（另有 {} 处命中未展开）", hits.size() - EVIDENCE_LINES_IN_MESSAGE);
+                String message = summary;
+                if (hits.size() > EVIDENCE_LINES) {
+                    message += "\n" + I18nService.tr("（另有 {} 处命中未展开）", hits.size() - EVIDENCE_LINES);
                 }
-                return SkillResult.success(message, data);
+                return SkillResult.success(message, data).withEvidence(evidence.substring(0, evidence.length() - 1));
             } catch (FileOpsException e) {
                 return SkillResult.failure(e.getMessage());
             } catch (IOException e) {

@@ -20,16 +20,18 @@ public final class SkillExecutionEvents {
 
     /**
      * 步骤开始 / 完成事件。
-     * status / message / elapsedMs 在 start 时为 null / null / 0。
+     * status / message / evidence / elapsedMs 在 start 时为 null / null / null / 0。
+     * evidence 为 {@code SkillResult.evidence} 的原始摘录（构造点已按单步封顶截断），
+     * 供 trace / Mod 段推送 / 公开事件消费。
      */
-    public record StepEvent(UUID playerId, long sessionId, String stepId, String skillName, String action, SkillStatus status,
-                            String message, int round, long elapsedMs) {
+    public record StepEvent(UUID playerId, long sessionId, String stepId, String skillName, String action,
+                            SkillStatus status, String message, String evidence, int round, long elapsedMs) {
     }
 
     /**
      * skill_log 审计写入事件（与持久化的 skill_log 同源数据）。
      */
-    public record SkillLogEvent(UUID playerId, long sessionId, String skillName, String action, String entities, SkillResult result,
-                                String source, int round) {
+    public record SkillLogEvent(UUID playerId, long sessionId, String skillName, String action, String entities,
+                                SkillResult result, String source, int round) {
     }
 }

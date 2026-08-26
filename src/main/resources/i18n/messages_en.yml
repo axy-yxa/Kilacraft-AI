@@ -430,6 +430,10 @@ messages:
   "依赖未满足：{}": "Dependency not met: {}"
   "参数解析失败：{}": "Parameter parsing failed: {}"
 
+  # ==================== EvidenceBudget ====================
+  "证据": "Evidence"
+  "[证据已截断]": "[Evidence truncated]"
+
   # ==================== BukkitStatsSkill ====================
   "执行统计查询失败": "Failed to execute statistics query"
   "无法获取玩家对象": "Cannot get player object"
@@ -2328,7 +2332,6 @@ messages:
   "时间窗 {} 内搜索日志「{}」（级别 {}）：命中 {} 处（扫描 {} 个日志文件）": "Searched logs for \"{}\" (level {}) within window {}: {} hit(s) ({} log file(s) scanned)"
   "时间窗 {} 内搜索日志「{}」：命中 {} 处（扫描 {} 个日志文件）": "Searched logs for \"{}\" within window {}: {} hit(s) ({} log file(s) scanned)"
   "时间窗 {} 内级别 {} 日志：命中 {} 处（扫描 {} 个日志文件）": "Level {} log lines within window {}: {} hit(s) ({} log file(s) scanned)"
-  "── 证据 ──": "── Evidence ──"
   "（另有 {} 处命中未展开）": "({} more hit(s) not shown)"
   "日志文件名不支持路径分隔符: {}": "Log file name must not contain path separators: {}"
   "日志文件不存在: {}（可用 latest.log 或 logs 目录下日期命名的轮转日志）": "Log file not found: {} (available: latest.log or date-named rotated logs under the logs directory)"
@@ -2353,7 +2356,7 @@ messages:
   "未找到插件 JAR: {}": "Plugin JAR not found: {}"
   "JAR 内无默认配置: {}（该插件可能不打包默认配置文件）": "No default config in JAR: {} (the plugin may not package a default config file)"
   "插件 {} 的 {} 与 JAR 默认配置一致（无差异）": "Plugin {} — {} is identical to the JAR default (no differences)"
-  "插件 {} 的 {} 与 JAR 默认配置对照（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）：\n{}": "Plugin {} — {} compared against the JAR default (sanitized; '-' = JAR-default-only, '+' = current-config-only):\n{}"
+  "插件 {} 的 {} 与 JAR 默认配置存在差异（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）": "Plugin {} — {} differs from the JAR default (sanitized; '-' = JAR-default-only, '+' = current-config-only)"
   "未找到插件: {}（既未加载也无匹配 JAR）": "Plugin not found: {} (neither loaded nor a matching JAR)"
   "读取插件信息失败: {}": "Failed to read plugin info: {}"
   "插件：{}": "Plugin: {}"

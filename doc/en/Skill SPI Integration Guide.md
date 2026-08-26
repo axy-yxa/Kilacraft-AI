@@ -45,6 +45,7 @@ Before diving in, establish a high-level mental model:
 
 - **Skill**: implement the `Skill` interface; discovered and executed by the framework through `SkillProvider` (see [§3](#3-architecture--data-flow), [§4](#4-quick-start-5-minute-integration)).
 - **SkillResult has three states**: `success` (success, can carry data), `failure` (hard failure), `needInfo` (soft pause: needs a parameter supplemented or needs player confirmation). The message is plain text; `[STATUS]` markers are added uniformly by the framework (see [§6](#6-result-status-markers--normalization)).
+- **Evidence channel**: `SkillResult` may optionally carry `evidence` (a raw excerpt) consumed by the framework's verdict & relay stages within a character budget — the proper path for "raw material" from diagnostic/retrieval skills, no need to stuff it into message (see [§5.5](#55-evidence-channel-evidence-optional)).
 - **needInfo continuation**: when a Skill pauses via `needInfo(...)`, the framework snapshots the parameters and resumes execution after the player's next reply (confirm / supply a value / cancel). The confirmation state is read via `context.isConfirmed()` (see [§7](#7-needs-info--confirmation-needinfo)).
 - **Multi-step data**: the `data` from `success(msg, data)` can be referenced by later steps using `{step_x.field}` placeholders (see [§8](#8-multi-step-task-data-passing)).
 
@@ -215,6 +216,31 @@ Full signatures of the factory and instance methods: see [§18 API Reference](#1
 - Status enum: `SUCCESS` / `FAILURE` / `NEED_INFO` (there is also `SKIPPED`, internal only — third-party Skills must not produce it)
 - `message` is plain text without a `[STATUS]` prefix; marker & normalization rules in [§6](#6-result-status-markers--normalization)
 - `needInfo(...)` continuation contract in [§7](#7-needs-info--confirmation-needinfo); `data` passing convention in [§8](#8-multi-step-task-data-passing)
+- `evidence` (optional) is the raw excerpt consumed by the framework's verdict & relay stages within a character budget — see [§5.5](#55-evidence-channel-evidence-optional)
+
+### 5.5 Evidence Channel (evidence, optional)
+
+`SkillResult` carries three payload fields with separated responsibilities — putting content in the wrong field won't error out, but it degrades relay quality and display experience:
+
+| Field | Consumed by | What goes in |
+|--------|-------------|--------------|
+| `data` | Machines (placeholders / watch thresholds) | Structured key-values (see [§8](#8-multi-step-task-data-passing)) |
+| `message` | Player panel + LLM relay | Human-readable semantic summary (plain text) |
+| `evidence` | LLM verdict/relay (within budget) + collapsed panel detail | Raw excerpts: log hit lines, diffs, error originals, etc. |
+
+**When to use evidence**: your skill produces a large block of "raw material", but the answer the player wants is a summary/conclusion — when the original text is only needed by the framework's verdict and relay stages to verify authenticity and pinpoint problems, hand it to the evidence channel via `withEvidence` and keep message to the summary line. Examples: log search (summary in message, hit-line originals in evidence), config comparison (conclusion in message, diff in evidence).
+
+**When NOT to use it**: when the original text itself is the deliverable the player asked for (file reads, search result lists, web page bodies) — keep that in message; copying it into evidence would only get clipped by the budget.
+
+**Budget constraints (enforced by the framework; skills need not care)**: an over-long single piece of evidence is truncated and marked `[Evidence truncated]`; when several pieces together exceed the budget, shares are split fairly per step. Therefore put the most informative lines at the **beginning** of your evidence (truncation keeps the head).
+
+```java
+// Typical shape: summary in message, raw excerpt in evidence (mask sensitive content yourself first)
+return CompletableFuture.completedFuture(
+    SkillResult.success(summaryMessage, data).withEvidence(evidenceExcerpt));
+```
+
+**Note**: evidence content is assembled into LLM input — never put secrets, tokens, or other sensitive originals in it (mask before entering the channel); it is also not internationalized (raw excerpts pass through as-is).
 
 ## 6. Result Status Markers & Normalization
 
@@ -700,6 +726,8 @@ A: See [§8](#8-multi-step-task-data-passing): document the returned data fields
 | `getData()` | `Object` | data object |
 | `getDataMap()` | `Map<String,Object>` | convenience data-Map accessor |
 | `getData(Class<T>)` | `T` | typed data accessor |
+| `withEvidence(String evidence)` | `SkillResult` | copy of this result carrying an evidence excerpt ([§5.5](#55-evidence-channel-evidence-optional)) |
+| `getEvidence()` | `String` | evidence excerpt (null when unset) |
 | `toFuture()` | `CompletableFuture<SkillResult>` | convert to Future |
 
 ### SkillStatus enum

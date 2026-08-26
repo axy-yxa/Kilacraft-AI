@@ -45,6 +45,7 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 
 - **Skill**：实现 `Skill` 接口，经 `SkillProvider` 自动发现并由框架执行（见 [§3](#3-架构总览与数据流)、[§4](#4-快速开始5-分钟接入)）。
 - **SkillResult 三态**：`success`（成功，可带 data）、`failure`（硬失败）、`needInfo`（软暂停：需补参或二次确认）。message 为裸文本，`[STATUS]` 标记由框架统一添加（见 [§6](#6-结果状态标记与归一化)）。
+- **证据通道**：`SkillResult` 可选携带 `evidence`（原始摘录），供框架的裁决与转述环节在字符预算内消费——诊断/检索类 skill 的「原文材料」走正道，不必塞满 message（见 [§5.5](#55-证据通道evidence可选)）。
 - **needInfo 续体**：Skill 返回 `needInfo(...)` 暂停后，框架自动快照参数、在玩家下轮回复（确认/补值/取消）后恢复执行；确认状态经 `context.isConfirmed()` 读取（见 [§7](#7-需补充信息--二次确认needinfo)）。
 - **多步骤数据**：`success(msg, data)` 的 `data` 可被后续步骤用 `{step_x.field}` 占位符引用（见 [§8](#8-多步骤任务数据传递)）。
 
@@ -215,6 +216,31 @@ public class SkillContext {
 - 状态枚举：`SUCCESS` / `FAILURE` / `NEED_INFO`（另有 `SKIPPED` 仅供框架内部使用，第三方不得产生）
 - `message` 是裸文本，不要自带 `[STATUS]` 前缀，marker 与归一化规则见 [§6](#6-结果状态标记与归一化)
 - `needInfo(...)` 的续体契约见 [§7](#7-需补充信息--二次确认needinfo)；`data` 的传递约定见 [§8](#8-多步骤任务数据传递)
+- `evidence`（可选）是给框架裁决/转述环节消费的原始证据摘录，见 [§5.5](#55-证据通道evidence可选)
+
+### 5.5 证据通道（evidence，可选）
+
+`SkillResult` 有三个载荷字段，职责三分——写错位置不会报错，但会劣化转述质量与展示体验：
+
+| 字段 | 给谁消费 | 放什么 |
+|------|---------|--------|
+| `data` | 机器（占位符 / 监听阈值） | 结构化键值（见 [§8](#8-多步骤任务数据传递)） |
+| `message` | 玩家面板 + LLM 转述 | 人读语义摘要（裸文本） |
+| `evidence` | LLM 裁决/转述（预算内）+ 面板折叠明细 | 原始摘录：日志命中行、diff、错误原文等 |
+
+**什么时候用 evidence**：你的 skill 产出一大段「原文材料」，但玩家要的答案是摘要/结论——原文仅供框架的裁决与转述环节核对真实性与定位问题时，用 `withEvidence` 交给证据通道，message 只写摘要行。例如日志检索（摘要在 message、命中行原文在 evidence）、配置对照（结论在 message、diff 在 evidence）。
+
+**什么时候不要用**：原文本身就是玩家要的交付物（读文件、搜索结果列表、网页正文）——这类内容留在 message，复制进 evidence 反而会在预算截断中受损。
+
+**预算约束（框架侧强制，无需 skill 关心）**：单条证据超长会被截断并标注 `[证据已截断]`；多条证据合计超预算时按步骤公平分摊。因此 evidence 的开头应放最有信息量的行（截断保头部）。
+
+```java
+// 典型形态：摘要在 message，原文摘录进 evidence（敏感内容须先自行掩码）
+return CompletableFuture.completedFuture(
+    SkillResult.success(summaryMessage, data).withEvidence(evidenceExcerpt));
+```
+
+**注意**：evidence 内容会被拼入 LLM 输入——绝不要把密钥、令牌等敏感原文放进去（先掩码再入通道）；也不做国际化（原文摘录原样透传）。
 
 ## 6. 结果状态标记与归一化
 
@@ -699,6 +725,8 @@ A: 见 [§8](#8-多步骤任务数据传递)：在 description / action 描述�
 | `getData()` | `Object` | 数据对象 |
 | `getDataMap()` | `Map<String,Object>` | 便捷获取 data Map |
 | `getData(Class<T>)` | `T` | 泛型获取 data |
+| `withEvidence(String evidence)` | `SkillResult` | 复制本结果并携带证据摘录（[§5.5](#55-证据通道evidence可选)） |
+| `getEvidence()` | `String` | 证据摘录（未设置为 null） |
 | `toFuture()` | `CompletableFuture<SkillResult>` | 转为 Future |
 
 ### SkillStatus 枚举

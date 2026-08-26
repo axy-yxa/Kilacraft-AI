@@ -219,9 +219,9 @@ public class BatchReActLoop {
             // 前轮累积步骤带其原始执行轮次与实参元数据（裁决输入需据此标注轮次、追溯参数）
             CumulativeResults.StepInfo info = cumulative.getStep(stepId);
             if (info != null) {
-                summary.addResult(stepId, info.skillName(), info.action(), info.entities(), info.round(), sr.getStatus().name(), sr.getMessage());
+                summary.addResult(stepId, info.skillName(), info.action(), info.entities(), info.round(), sr.getStatus().name(), sr.getMessage(), sr.getEvidence());
             } else {
-                summary.addResult(stepId, sr.getStatus().name(), sr.getMessage());
+                summary.addResult(stepId, sr.getStatus().name(), sr.getMessage(), sr.getEvidence());
             }
             merged++;
         }

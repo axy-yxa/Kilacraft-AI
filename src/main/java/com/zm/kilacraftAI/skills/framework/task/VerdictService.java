@@ -10,6 +10,7 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.LLMProvider;
+import com.zm.kilacraftAI.skills.framework.EvidenceBudget;
 import com.zm.kilacraftAI.skills.framework.SkillResultFormatter;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.VerdictEvent;
@@ -155,7 +156,7 @@ public class VerdictService {
 
     /**
      * 组装裁决调用的 user 消息——含当前时间、玩家原始问题、跨轮累积的步骤结果
-     * （stepId + skill.action(实参) + 轮次 + 状态 + 内容）。
+     * （stepId + skill.action(实参) + 轮次 + 状态 + 内容 + 预算内证据）。
      */
     private String buildVerdictUserContent(AnalysisSummary summary, int round, int maxRounds) {
         StringBuilder sb = new StringBuilder();
@@ -165,7 +166,11 @@ public class VerdictService {
         sb.append(I18nService.tr("[玩家原始问题]")).append("\n");
         sb.append(summary.getUserMessage()).append("\n\n");
         sb.append(I18nService.tr("[本轮结果]")).append("\n");
-        for (AnalysisSummary.StepResult result : summary.getResults()) {
+        List<AnalysisSummary.StepResult> results = summary.getResults();
+        // 全局证据预算一次分配（与二次分析 [执行结果] 同一治理），按步骤序追加
+        int[] evidenceShares = EvidenceBudget.allocateShares(results.stream().map(AnalysisSummary.StepResult::evidence).toList());
+        for (int i = 0; i < results.size(); i++) {
+            AnalysisSummary.StepResult result = results.get(i);
             sb.append("- ");
             if (result.stepId() != null) {
                 sb.append(result.stepId());
@@ -181,6 +186,7 @@ public class VerdictService {
                 sb.append(" ").append(I18nService.tr("[第 {} 轮]", result.round()));
             }
             sb.append(": ").append(SkillResultFormatter.toLlmText(result.status(), result.message())).append("\n");
+            EvidenceBudget.appendStepEvidence(sb, result.evidence(), evidenceShares[i]);
         }
         sb.append("\n").append(I18nService.tr("[当前轮次]")).append(" ").append(I18nService.tr("第 {} / {} 轮", round, maxRounds));
         return sb.toString();

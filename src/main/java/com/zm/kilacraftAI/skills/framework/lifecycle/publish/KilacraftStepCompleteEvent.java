@@ -21,17 +21,18 @@ public final class KilacraftStepCompleteEvent extends KilacraftLifecycleEvent {
     private final String action;
     private final SkillStatus status;
     private final String message;
+    private final String evidence;
     private final int round;
     private final long elapsedMs;
 
-    public KilacraftStepCompleteEvent(UUID playerId, long sessionId, String stepId, String skillName, String action,
-                                      SkillStatus status, String message, int round, long elapsedMs) {
+    public KilacraftStepCompleteEvent(UUID playerId, long sessionId, String stepId, String skillName, String action, SkillStatus status, String message, String evidence, int round, long elapsedMs) {
         super(playerId, sessionId);
         this.stepId = stepId;
         this.skillName = skillName;
         this.action = action;
         this.status = status;
         this.message = message;
+        this.evidence = evidence;
         this.round = round;
         this.elapsedMs = elapsedMs;
     }
@@ -69,6 +70,13 @@ public final class KilacraftStepCompleteEvent extends KilacraftLifecycleEvent {
      */
     public String getMessage() {
         return message;
+    }
+
+    /**
+     * 原始证据摘录（{@code SkillResult.evidence}，已单步封顶；无证据为 null）。
+     */
+    public String getEvidence() {
+        return evidence;
     }
 
     /**

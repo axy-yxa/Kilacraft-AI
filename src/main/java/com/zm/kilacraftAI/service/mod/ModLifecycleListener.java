@@ -2,10 +2,8 @@ package com.zm.kilacraftAI.service.mod;
 
 import com.google.gson.JsonObject;
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
-import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
@@ -179,13 +177,10 @@ public class ModLifecycleListener implements RequestLifecycleHook, LlmCallHook, 
         stage.addProperty("action", event.action());
         stage.addProperty("status", event.status() != null ? event.status().name() : "COMPLETED");
         if (event.message() != null) {
-            String message = event.message();
-            if (FileOpsSkill.SKILL_NAME.equals(event.skillName())) {
-                ConfigManager config = KilacraftAI.getInstance() != null ? KilacraftAI.getInstance().getConfigManager() : null;
-                SensitiveItemProtector protector = config == null ? new SensitiveItemProtector() : new SensitiveItemProtector(config.getServerOpsSensitiveKeys());
-                message = FileOpsAuditSanitizer.sanitizeText(message, protector);
-            }
-            stage.addProperty("message", message);
+            stage.addProperty("message", FileOpsSkill.sanitizeLifecyclePayload(event.skillName(), event.message()));
+        }
+        if (event.evidence() != null && !event.evidence().isEmpty()) {
+            stage.addProperty("evidence", FileOpsSkill.sanitizeLifecyclePayload(event.skillName(), event.evidence()));
         }
         stage.addProperty("round", event.round());
         stage.addProperty("elapsedMs", event.elapsedMs());

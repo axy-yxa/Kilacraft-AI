@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.skills.framework.task;
 
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.skills.framework.EvidenceBudget;
 import com.zm.kilacraftAI.skills.framework.SkillResultFormatter;
 import lombok.Getter;
 
@@ -72,7 +73,15 @@ public class AnalysisSummary {
      * 添加步骤结果（多步骤任务场景）
      */
     public AnalysisSummary addResult(String stepId, String status, String message) {
-        this.results.add(new StepResult(stepId, null, null, null, null, status, message));
+        this.results.add(new StepResult(stepId, null, null, null, null, status, message, null));
+        return this;
+    }
+
+    /**
+     * 添加步骤结果（多步骤任务场景，带证据）
+     */
+    public AnalysisSummary addResult(String stepId, String status, String message, String evidence) {
+        this.results.add(new StepResult(stepId, null, null, null, null, status, message, EvidenceBudget.capForStep(evidence)));
         return this;
     }
 
@@ -82,7 +91,16 @@ public class AnalysisSummary {
      * 裁决构造 entityOverrides 修正参数时以它们为唯一合法参数名来源，杜绝参数名自造。</p>
      */
     public AnalysisSummary addResult(String stepId, String skill, String action, Map<String, String> entities, Integer round, String status, String message) {
-        this.results.add(new StepResult(stepId, skill, action, entities, round, status, message));
+        this.results.add(new StepResult(stepId, skill, action, entities, round, status, message, null));
+        return this;
+    }
+
+    /**
+     * 添加带步骤元数据与证据的步骤结果——证据按 {@link EvidenceBudget#PER_STEP_CAP} 单步封顶，
+     * 进提示词时再受全局预算约束（{@code buildPrompt} / 裁决输入组装）。
+     */
+    public AnalysisSummary addResult(String stepId, String skill, String action, Map<String, String> entities, Integer round, String status, String message, String evidence) {
+        this.results.add(new StepResult(stepId, skill, action, entities, round, status, message, EvidenceBudget.capForStep(evidence)));
         return this;
     }
 
@@ -124,7 +142,7 @@ public class AnalysisSummary {
      */
     public AnalysisSummary injectEventTrigger(String eventDescription) {
         if (eventDescription != null && !eventDescription.isEmpty()) {
-            this.results.add(0, new StepResult(null, null, null, null, null, "SUCCESS", eventDescription));
+            this.results.add(0, new StepResult(null, null, null, null, null, "SUCCESS", eventDescription, null));
             this.successCount++;
         }
         return this;
@@ -152,12 +170,16 @@ public class AnalysisSummary {
         }
 
         sb.append(I18nService.tr(MARKER_RESULTS)).append("\n");
-        for (StepResult result : results) {
+        // 全局证据预算一次分配（与裁决输入同一治理），按步骤序追加
+        int[] evidenceShares = EvidenceBudget.allocateShares(results.stream().map(StepResult::evidence).toList());
+        for (int i = 0; i < results.size(); i++) {
+            StepResult result = results.get(i);
             sb.append("- ");
             if (result.stepId() != null) {
                 sb.append(result.stepId()).append(": ");
             }
             sb.append(SkillResultFormatter.toLlmText(result.status(), result.message())).append("\n");
+            EvidenceBudget.appendStepEvidence(sb, result.evidence(), evidenceShares[i]);
         }
 
         sb.append("\n").append(I18nService.tr(MARKER_STATS)).append(" ").append(I18nService.tr("成功")).append(": ").append(successCount).append(", ").append(I18nService.tr("失败")).append(": ").append(failureCount);
@@ -171,9 +193,10 @@ public class AnalysisSummary {
     }
 
     /**
-     * 步骤结果（skill/action/entities/round 供裁决输入展示，转述提示词不使用）
+     * 步骤结果（skill/action/entities/round 供裁决输入展示，转述提示词不使用；
+     * evidence 为单步封顶后的原始证据，进提示词受全局预算约束）
      */
     public record StepResult(String stepId, String skill, String action, Map<String, String> entities, Integer round,
-                             String status, String message) {
+                             String status, String message, String evidence) {
     }
 }

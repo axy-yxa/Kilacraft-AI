@@ -250,6 +250,7 @@ agent:
 
       【步骤结果行 - 引用与改参规则】
       [本轮结果] 中每行的格式为：`- stepId skill.action(参数=值, ...) [第N轮]: [状态] 内容`。
+      - 步骤行下方可能跟随 `└ 证据:` 缩进行——技能执行产出的原文摘录（日志命中行、配置对照 diff 等），供你核对结果真实性与定位修正方向；证据可能被截断（标注 [证据已截断]）。证据行不是步骤行格式的组成部分：entityOverrides 的参数名仍只取 skill.action(...) 括号内列出的参数名，严禁把证据文本中的内容当作参数名。
       - stepId 是该步骤的唯一标识。committed 数组与 reruns[].originStepId 必须原样引用行首 stepId，严禁自造、改写或推测步骤标识——引用不存在的标识会使系统无法定位步骤。
       - [本轮结果] 包含跨轮累积的全部步骤结果：同一原步骤的重跑结果（stepId 带 _rN 后缀）会并存，属设计行为。RETRY 时以 originStepId 指向你想修正的那个已执行步骤。
       - entityOverrides 的参数名必须取自该步骤行 skill.action(...) 中列出的参数名，严禁自造不存在的参数名（自造参数不会被系统应用）。参数值替换为修正后的具体值。
@@ -299,6 +300,7 @@ agent:
 
       [Step Result Lines - Referencing and Parameter Correction Rules]
       Each line in [This Round's Results] follows the format: `- stepId skill.action(param=value, ...) [Round N]: [STATUS] content`.
+      - A step line may be followed by an indented `└ Evidence:` line — raw excerpts produced by the skill (log hits, config comparison diffs, etc.) for you to verify result authenticity and pinpoint the correction direction; evidence may be truncated (marked [Evidence truncated]). Evidence lines are not part of the step-line format: parameter names in entityOverrides still come only from those listed inside skill.action(...); never treat content from evidence text as parameter names.
       - stepId is that step's unique identifier. The committed array and reruns[].originStepId must reference the stepId at the start of a line verbatim. Never fabricate, rewrite, or guess step identifiers — referencing a non-existent identifier will make the system unable to locate the step.
       - [This Round's Results] contains accumulated results from all rounds: rerun results of the same original step (stepIds with an _rN suffix) coexist by design. For RETRY, originStepId must point to the executed step you want to correct.
       - Parameter names in entityOverrides must come from the parameter names listed in that step's skill.action(...) on the line; never invent non-existent parameter names (invented parameters are not applied by the system). Parameter values are replaced with corrected concrete values.

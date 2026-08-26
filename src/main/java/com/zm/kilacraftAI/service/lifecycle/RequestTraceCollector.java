@@ -2,14 +2,11 @@ package com.zm.kilacraftAI.service.lifecycle;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
-import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.SkillExecutionHook;
@@ -18,6 +15,7 @@ import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.Reasoni
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RequestEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.VerdictEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.StepEvent;
+import com.zm.kilacraftAI.skills.server.FileOpsSkill;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -128,13 +126,10 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
         stage.addProperty("action", event.action());
         stage.addProperty("status", event.status().name());
         if (event.message() != null) {
-            String message = event.message();
-            if ("file_ops".equals(event.skillName())) {
-                ConfigManager config = KilacraftAI.getInstance() != null ? KilacraftAI.getInstance().getConfigManager() : null;
-                SensitiveItemProtector protector = config == null ? new SensitiveItemProtector() : new SensitiveItemProtector(config.getServerOpsSensitiveKeys());
-                message = FileOpsAuditSanitizer.sanitizeText(message, protector);
-            }
-            stage.addProperty("message", message);
+            stage.addProperty("message", FileOpsSkill.sanitizeLifecyclePayload(event.skillName(), event.message()));
+        }
+        if (event.evidence() != null && !event.evidence().isEmpty()) {
+            stage.addProperty("evidence", FileOpsSkill.sanitizeLifecyclePayload(event.skillName(), event.evidence()));
         }
         stage.addProperty("round", event.round());
         stage.addProperty("elapsedMs", event.elapsedMs());

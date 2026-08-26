@@ -31,8 +31,9 @@ import java.util.stream.Collectors;
  * 插件配置阅读技能（服主级运维，纯只读）
  *
  * <p>三个入口共享 plugins 目录沙箱：原文/结构化双视图读取、与 JAR 内置默认配置
- * 对照（脱敏 diff）、plugin.yml 元数据查询。原始证据（对照 diff 等）以摘录形态进
- * message 并带来源锚点，与日志域的证据规范同构，evidence 通道落地后原样平移。</p>
+ * 对照（脱敏 diff）、plugin.yml 元数据查询。compare_defaults 的对照 diff 走
+ * {@code SkillResult.evidence} 证据通道（预算内供裁决/二次分析消费），message 只留
+ * 对照结论与侧向说明；read 的配置项原文引用即应答交付物，留在 message。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-25
@@ -294,8 +295,8 @@ public class ConfigReadSkill implements Skill {
                 if (diff.text().isBlank()) {
                     return SkillResult.success(I18nService.tr("插件 {} 的 {} 与 JAR 默认配置一致（无差异）", pluginName, file), data);
                 }
-                String message = I18nService.tr("插件 {} 的 {} 与 JAR 默认配置对照（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）：\n{}", pluginName, file, diff.text());
-                return SkillResult.success(message, data);
+                String message = I18nService.tr("插件 {} 的 {} 与 JAR 默认配置存在差异（已脱敏；- 为 JAR 默认独有，+ 为当前配置独有）", pluginName, file);
+                return SkillResult.success(message, data).withEvidence(diff.text());
             } catch (FileOpsException e) {
                 return SkillResult.failure(e.getMessage());
             } catch (IOException e) {

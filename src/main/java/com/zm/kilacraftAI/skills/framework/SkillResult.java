@@ -43,6 +43,18 @@ public class SkillResult {
     private final Object data;
 
     /**
+     * 原始证据摘录（可选，默认 null）——供裁决与二次分析在预算内消费的原文材料
+     * （日志命中行、配置 diff 等），与 {@link #message}（人读语义摘要）、{@link #data}
+     * （纯机器消费）三分。只装原始摘录本身：原文即应答交付物的内容
+     * （整文件读取、搜索结果全文等）留在 message，勿复制进 evidence。
+     * <p>消费者：裁决输入、二次分析输入（各自受 {@code EvidenceBudget} 全局预算约束）、
+     * trace skill 段、Mod STAGE_PUSH、公开生命周期事件；不进对话历史、流式输出与
+     * data 消费路径（占位符 / Watch 阈值）。经 {@link #withEvidence(String)} 设置，
+     * 框架在 StepEvent / StepResult 构造点按 {@code EvidenceBudget.PER_STEP_CAP} 封顶。</p>
+     */
+    private final String evidence;
+
+    /**
      * 创建成功的结果（无数据）
      *
      * @param message 成功消息
@@ -130,10 +142,26 @@ public class SkillResult {
 
     // 包级可见：供同包内部类 SkillResultFormatter 构造 SKIPPED 等；不进 SPI 公开 API（第三方跨包不可见）
     SkillResult(boolean success, SkillStatus status, String message, Object data) {
+        this(success, status, message, data, null);
+    }
+
+    SkillResult(boolean success, SkillStatus status, String message, Object data, String evidence) {
         this.success = success;
         this.status = status;
         this.message = message;
         this.data = data;
+        this.evidence = evidence;
+    }
+
+    /**
+     * 复制工厂：以本结果为底本返回携带证据的副本（原结果不变）。
+     * <p>证据内容应为原文摘录（敏感项须在 skill 侧先行掩码），不做国际化处理。</p>
+     *
+     * @param evidence 原始证据摘录
+     * @return 携带证据的新结果
+     */
+    public SkillResult withEvidence(String evidence) {
+        return new SkillResult(this.success, this.status, this.message, this.data, evidence);
     }
 
     /**

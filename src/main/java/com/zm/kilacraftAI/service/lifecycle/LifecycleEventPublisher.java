@@ -118,7 +118,7 @@ public final class LifecycleEventPublisher implements RequestLifecycleHook, LlmC
 
     @Override
     public void onStepComplete(StepEvent event) {
-        publish(new KilacraftStepCompleteEvent(event.playerId(), event.sessionId(), event.stepId(), event.skillName(), event.action(), event.status(), event.message(), event.round(), event.elapsedMs()));
+        publish(new KilacraftStepCompleteEvent(event.playerId(), event.sessionId(), event.stepId(), event.skillName(), event.action(), event.status(), event.message(), event.evidence(), event.round(), event.elapsedMs()));
     }
 
     @Override
