@@ -3,8 +3,8 @@
 > The first plugin that gives every server an AI agent that understands you better the more you use it — powered by LLM intent recognition and skill execution framework
 
 [![GitHub Tag](https://img.shields.io/github/v/tag/axy-yxa/Kilacraft-AI?label=Release&color=blue)](https://github.com/axy-yxa/Kilacraft-AI/tags)
-[![MC](https://img.shields.io/badge/MC-1.16.5--1.21+-green.svg)](https://github.com/axy-yxa/Kilacraft-AI)
-[![Java](https://img.shields.io/badge/Java-17+-orange.svg)](https://adoptium.net/)
+[![MC](https://img.shields.io/badge/MC-26.3+-green.svg)](https://github.com/axy-yxa/Kilacraft-AI)
+[![Java](https://img.shields.io/badge/Java-25+-orange.svg)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/axy-yxa/Kilacraft-AI/blob/main/LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2.svg)](https://discord.gg/nNmhcZHDxr)
 
@@ -12,15 +12,14 @@
 
 ## Version Compatibility
 
-**Minimum Requirements: Minecraft 1.16.5 + Java 17**
+**Minimum Requirements: Minecraft 26.3 (Paper) + Java 25**
 
 | Minecraft Version | Java Requirement | Supported Servers |
 | :---: | :---: | :---: |
-| **1.16.5** | Java 17+ | Paper / Purpur / Leaf / Folia |
-| **1.17 - 1.19** | Java 17+ | All |
-| **1.20 - 1.21+** | Java 21+ | All |
+| **26.3 and newer** | Java 25+ | Paper / Folia |
+| **1.16.5 - 1.21.x (legacy)** | Java 17+ / 21+ | Use plugin 2.2.0 (not supported since 2.3.0) |
 
-> One JAR compatible with all versions. Developed on Spigot 1.16.5 API, fully supports Folia regional thread scheduling.
+> Since 2.3.0 the compile target is the Paper 26.3 API with `api-version: '26.3'`, and Folia regional thread scheduling is fully supported. Older servers (including Spigot/Purpur/Leaf 1.21 and earlier) should stay on 2.2.0.
 
 ### Optional Dependencies
 
@@ -128,12 +127,12 @@ Run `/kila knowledge reload` to load. AI automatically retrieves and cites relev
 
 ### Web Search
 
-Let AI break through training-data cutoff limits and query Minecraft version updates, mod recommendations, today's gold price/exchange rates, sports scores, wiki articles, and more in real time. Built-in **9 search-engine providers**, auto-routed by server language (`provider: auto`), or manually specified:
+Let AI break through training-data cutoff limits and query Minecraft version updates, mod recommendations, today's gold price/exchange rates, sports scores, wiki articles, and more in real time. Built-in **10 search-engine providers**, auto-routed by server language (`provider: auto`), or manually specified:
 
-- 5 domestic (China): Zhipu AI, Baidu Qianfan, Volcengine Doubao, Qiniu Baidu, Aliyun Bailian IQS
+- 6 domestic (China): DeepSeek Web Search, Zhipu AI, Baidu Qianfan, Volcengine Doubao, Qiniu Baidu, Aliyun Bailian IQS
 - 4 international: Tavily, Brave, Exa, You.com
 
-All providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
+All providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. DeepSeek Web Search shares the same API Key as the chat model (`web.search.deepseek.api_key`); its returned summaries are written for the model, making it a natural pick when DeepSeek is your chat provider. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
 
 ### Web Fetch
 
@@ -346,7 +345,7 @@ AI interacts with the server through Skills, each corresponding to a category of
 | **CMI Integration** | 5 queries (home/warp/player info/online/AFK) + 3 teleports | CMI | `kilacraft.cmi.*` |
 | **Player Watch** | Custom condition/event watches, 11 event types (see Advanced Features above) | None | `kilacraft.watch` |
 | **Cross-Player Watch** | Subscribe to friends' online/offline notifications (see Advanced Features above) | None | `kilacraft.player_watch` |
-| **Web Search** | Real-time web search, 9 search engine providers, time-range filtering | None (requires API Key) | `kilacraft.websearch` |
+| **Web Search** | Real-time web search, 10 search engine providers, time-range filtering | None (requires API Key) | `kilacraft.websearch` |
 | **Web Fetch** | Fetch page body from a given URL, zero-config, built-in SSRF protection | None | `kilacraft.webfetch` |
 | **Version Info** | Query plugin version, changelog, new version detection | None | `kilacraft.admin.info` |
 | **Utility** | Timed delay, proactive notification, server-wide broadcast | None | `kilacraft.utility` |

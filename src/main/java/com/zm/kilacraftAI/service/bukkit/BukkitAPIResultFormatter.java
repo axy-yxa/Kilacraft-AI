@@ -385,6 +385,7 @@ public final class BukkitAPIResultFormatter {
             case SPIN_ATTACK -> I18nService.isZh() ? "旋转攻击" : "Spin attack";
             case SNEAKING -> I18nService.isZh() ? "潜行" : "Sneaking";
             case DYING -> I18nService.isZh() ? "死亡" : "Dead";
+            default -> pose.name();
         };
         return I18nService.tr("当前姿势：{}", displayName);
     }

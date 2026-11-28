@@ -8,9 +8,9 @@
 
 ## 0. 一句话定位
 
-Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自然语言对话，插件经两阶段意图识别路由到「技能（Skill）」执行，再用 LLM 做二次总结后输出；另有两套 AI 主动层——**玩家自定义监听（WatchSkill）**与**跨玩家上下线订阅（PlayerWatch）**，在玩家非即时感知的时机主动发声。支持知识库 RAG 检索、玩家画像、第三方插件集成，兼容 Spigot/Paper/Folia。
+Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自然语言对话，插件经两阶段意图识别路由到「技能（Skill）」执行，再用 LLM 做二次总结后输出；另有两套 AI 主动层——**玩家自定义监听（WatchSkill）**与**跨玩家上下线订阅（PlayerWatch）**，在玩家非即时感知的时机主动发声。支持知识库 RAG 检索、玩家画像、第三方插件集成，兼容 Paper/Folia（运行期要求 Paper 26.3+ / Java 25+）。
 
-- **技术栈**：Java 17 · Maven · Bukkit/Paper/Folia（api-version 1.16）· OkHttp + Gson · HikariCP · H2/MySQL · HanLP（中文分词）· bStats · Lombok
+- **技术栈**：Java 25 · Maven · Paper/Folia（paper-api 26.3，api-version 26.3）· OkHttp + Gson · HikariCP · H2/MySQL · HanLP（中文分词）· bStats · Lombok
 - **主类**：`com.zm.kilacraftAI.KilacraftAI`（单例，`KilacraftAI.getInstance()`）
 - **命令**：`/kilacraft`（别名 `kila` / `ai` / `zm`），文档统一用 `/kila`
 - **分支**：`master` 为主干（PR 目标）；特性分支命名如 `future-<版本>-<日期>`
@@ -26,6 +26,8 @@ mvn -o clean test
 ```
 
 - **测试规模**：约 775 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **JDK 25**：`java.version` / `<release>` 均为 25，与 paper-api 26.3 对齐（Paper 26.3 运行期要求 Java 25+）。shade 插件必须是 3.6.x 及以上——3.5.3 的 ASM 不认 class file 69，报 `Unsupported class file major version 69`。
+- **MythicMobs 依赖源**：`io.lumine:Mythic-Dist` 来自 mvn.lumine.io，大文件常被截断（`Premature end of Content-Length delimited message body`），需 `curl -C -` 续传后放入 `~/.m2` 并清掉 `.lastUpdated`。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
@@ -105,8 +107,8 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 | `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/clear/chat/knowledge/plugins/personalities/tasks/profile/notify/usage/history/memory/skills/run/doctor/about）+ TabCompleter |
 | `common/enums` | 枚举（权限 `PluginPermissionEnum`、输出载体/场景（含 `OutputScenarioEnum.GUARDIAN`）、对话来源（含 `ConversationSourceEnum.GUARDIAN`）、权限（含 `PluginPermissionEnum.GUARDIAN`）等） |
 | `common/util` | 工具类：`PluginLoggerUtil`（自带 i18n）、`LLMResponseUtil`（§c 协议）、`FoliaCompat` 委托等 |
-| `compat/folia` | `FoliaCompat` + `FoliaReflection`：Spigot/Folia 调度抽象、IO 线程池、命令派发 |
-| `compat/{cmi,globalmarketplus,mythicmobs}` | 第三方插件条件集成（市场/CMI/MythicMobs 占位符） |
+| `compat/folia` | `FoliaCompat` + `FoliaReflection`：Paper/Folia 调度抽象、IO 线程池、命令派发 |
+| `compat/{cmi,globalmarketplus,mythicmobs}` | 第三方插件条件集成（市场/CMI/MythicMobs 占位符）。**CMI 与 GlobalMarketPlus 全部走反射**（两者无公共 Maven 构件，见 §7），MythicMobs 为真实 provided 依赖 |
 | `config` | 各 ConfigManager（config/llm/output/knowledge/personalities/intent_prompts/greeting/admin/database/skill/**watch**），`LanguageManager` |
 | `db` / `db/dao` / `db/model` / `db/service` | 持久化：`DatabaseManager`/`SchemaManager`（迁移）、H2/MySQL Provider、各 DAO、`ConversationPersistenceService`（write-behind） |
 | `handler` / `handler/impl` | `AIRequestHandler`（请求编排）、`AIResponseHandler`/`PlayerResponseHandler` |
@@ -235,6 +237,8 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。
+- **第三方插件 API 的获取方式（勿改成编译期引用）**：CMI 与 GlobalMarketPlus 均无公共 Maven 构件（CMI 付费、GMP 未发布 jar），因此 `compat/cmi/CMIAPI` 与 `compat/globalmarketplus/GlobalMarketPlusAPI` 全部按类名/方法名反射调用，GMP 的 `MerchandiseSellEvent` / `TransactionResultEvent` 也由 `MarketEventCollector.register(Plugin)` 按类名 `Bukkit.getPluginManager().registerEvent(...)` 动态注册。插件缺失或签名变动时只跳过集成，绝不能让插件本体加载失败。MythicMobs（`io.lumine:Mythic-Dist`）有可用构件，保持 provided 依赖，不走反射。
+- **运行期基线 Paper 26.3**：`plugin.yml` 的 `api-version` 为 `26.3`，`pom.xml` 编译目标 Java 25；不再声明兼容 1.16–1.21.x。改这两处等于改最低支持版本。
 - **`language.yml` 的 `commands:` 段 key 必须无前缀嵌套写**（段内 `reload-success:`，读取为 `commands.reload-success`）；带 `commands.` 前缀的扁平 key 在 Bukkit `getString` 下静默失败、服主改了不生效。
 - **H2 TCP Server 默认无认证**：`allow_others=true` 会暴露全部数据，仅可信内网调试用。
 - **玩家自定义监听（WatchSkill）**：玩家指定监听条件（如"盯铁锭到64个""BOSS刷新了提醒我"）由 `WatchSkill` + `WatchService` 实现。**两类监听来源**（按触发机制分）：**轮询型（POLLING）**——定时执行内置 skill 的只读查询 action 取返回值字段比较（复刻旧挂机任务系统 CUSTOM 类型的成熟执行链路：直接 `skill.execute` 带 5s 超时 + SkillSecurityFilter 消毒，绕过审计表）；**事件型（EVENT）**——`PlayerWatchListener`（每玩家一实例）监听 12 种高价值 Bukkit 事件（熔炉烧好/作物成熟/实体死亡/生成/爆炸/玩家死亡/传送/升级/换世界/方块破坏/钓鱼/聊天），命中 filter 即触发。事件归属三模式：玩家自身（O(1)）、击杀者归属、坐标距离（世界名粗筛+distance）。**触发后只通知 AI，不做回调执行**（复用 `LLMOutputCoordinator.outputAnalysisResult`）。取值类型 number/boolean/string 运行时自动识别（`ProbeValue.from`）。监听**内存态、不持久化**——下线暂停 + 延迟删除窗口。完成写 `server_event`（`PLAYER_WATCH_TRIGGERED`）。**放弃第三方 SPI Skill 自动注入**（风险不可控）——只支持内置 skill 的 `ProbeSource` 标注 action（内部接口不进 SPI）。分类上限：轮询≤3/事件≤5 + 全局 200 + 同玩家轮询合并为单定时器。CAS 防重入 + 连续失败 3 次自动删除。旧系统技术细节已融入：熔炉末次烧炼判定（source.amount<=1）、作物 getNewState()+Ageable maxAge 成熟度判定、EntityExplode entity null 防护、PlayerFish state 过滤、聊天 keyword 包含匹配。

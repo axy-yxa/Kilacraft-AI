@@ -48,6 +48,7 @@ public class WebSearchSkill implements Skill {
         KilacraftAI plugin = KilacraftAI.getInstance();
         this.providers = new ArrayList<>();
         // 国内供应商（按优先级顺序）
+        providers.add(new DeepSeekSearchProvider(plugin));
         providers.add(new ZhipuSearchProvider(plugin));
         providers.add(new BaiduQianfanSearchProvider(plugin));
         providers.add(new QiniuBaiduSearchProvider(plugin));
@@ -201,7 +202,7 @@ public class WebSearchSkill implements Skill {
      * 判断供应商是否为国内供应商
      */
     private static boolean isDomestic(String providerName) {
-        return providerName.equals("zhipu") || providerName.equals("baidu_qianfan") || providerName.equals("qiniu_baidu") || providerName.equals("volcengine_doubao") || providerName.equals("alibaba_iqs");
+        return providerName.equals("deepseek") || providerName.equals("zhipu") || providerName.equals("baidu_qianfan") || providerName.equals("qiniu_baidu") || providerName.equals("volcengine_doubao") || providerName.equals("alibaba_iqs");
     }
 
     /**
