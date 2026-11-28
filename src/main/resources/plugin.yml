@@ -5,7 +5,7 @@ version: '${project.version}'
 # 主类路径 / Main class path
 main: com.zm.kilacraftAI.KilacraftAI
 # Bukkit API 版本 / Bukkit API version
-api-version: '1.16'
+api-version: '26.3'
 # 声明支持 Folia 区域化线程调度 / Declare support for Folia regionalized thread scheduling
 folia-supported: true
 # 作者 / author

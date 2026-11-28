@@ -33,7 +33,7 @@ public interface SearchProvider {
     /**
      * 供应商标识名（与 web.yml 中 provider 配置项匹配）
      *
-     * @return 如 "zhipu" / "tavily"
+     * @return 如 "deepseek" / "tavily"
      */
     String getProviderName();
 }

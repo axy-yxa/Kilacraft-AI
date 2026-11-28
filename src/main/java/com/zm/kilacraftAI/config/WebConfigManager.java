@@ -66,6 +66,9 @@ public class WebConfigManager {
     private volatile String youComApiKey;
 
     @Getter
+    private volatile String deepSeekApiKey;
+
+    @Getter
     private volatile boolean fetchEnabled;
     @Getter
     private volatile int fetchMaxBodySizeMb;
@@ -110,6 +113,7 @@ public class WebConfigManager {
         this.braveApiKey = yaml.getString("web.search.brave.api_key", "");
         this.exaApiKey = yaml.getString("web.search.exa.api_key", "");
         this.youComApiKey = yaml.getString("web.search.you_com.api_key", "");
+        this.deepSeekApiKey = yaml.getString("web.search.deepseek.api_key", "");
 
         this.fetchEnabled = yaml.getBoolean("web.fetch.enabled", true);
         this.fetchMaxBodySizeMb = yaml.getInt("web.fetch.max_body_size_mb", 2);
@@ -159,5 +163,9 @@ public class WebConfigManager {
 
     public boolean isYouComConfigured() {
         return youComApiKey != null && !youComApiKey.isEmpty();
+    }
+
+    public boolean isDeepSeekConfigured() {
+        return deepSeekApiKey != null && !deepSeekApiKey.isEmpty();
     }
 }

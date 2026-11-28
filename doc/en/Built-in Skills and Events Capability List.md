@@ -473,7 +473,7 @@ Player: Watch my elytra flight distance, celebrate with fireworks when it exceed
 
 #### Core Features
 
-- ✅ **9 search engine providers**: 5 domestic (Zhipu/Baidu Qianfan/Volcengine Doubao/Qiniu Baidu/Alibaba IQS) + 4 international (Tavily/Brave/Exa/You.com); `provider: auto` routes by server language
+- ✅ **10 search engine providers**: 6 domestic (DeepSeek/Zhipu/Baidu Qianfan/Volcengine Doubao/Qiniu Baidu/Alibaba IQS) + 4 international (Tavily/Brave/Exa/You.com); `provider: auto` routes by server language
 - ✅ **Time range filtering**: `recency` accepts day/week/month/year
 - ✅ **Auto multi-step search**: complex queries split into up to 5 sub-searches
 - ✅ Requires `kilacraft.websearch` permission + API Key configured by server owner
@@ -667,8 +667,8 @@ In addition to event watches, WatchSkill supports **polling watches** (`polling`
 
 ---
 
-> **Last Updated**: 2026-08-04
-> **Plugin Version**: 2.2.0+
+> **Last Updated**: 2026-11-28
+> **Plugin Version**: 2.3.0+
 > **Total Built-in Skills**: 20
 > **Total API Actions**: 71 read-only queries (5 Bukkit query skills combined) + 8 (CMISkill) + 2 (BukkitFXSkill) + 8 (MarketQuerySkill, incl. `query_seller_items`) + 9 (MarketActionSkill) + 3 (UtilitySkill), etc.
 > **Event Watch Types**: 11 (WatchSkill, global singleton Listener + reverse index)

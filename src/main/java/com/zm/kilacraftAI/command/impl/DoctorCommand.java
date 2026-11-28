@@ -189,6 +189,7 @@ public final class DoctorCommand {
 
     private static String collectConfiguredProviders(WebConfigManager wcm) {
         List<String> configured = new ArrayList<>();
+        if (wcm.isDeepSeekConfigured()) configured.add("deepseek");
         if (wcm.isTavilyConfigured()) configured.add("tavily");
         if (wcm.isBraveConfigured()) configured.add("brave");
         if (wcm.isExaConfigured()) configured.add("exa");

@@ -500,7 +500,7 @@ PlayerWatchSkill (AI skill, skill_name=player_watch)
 ```
 WebSearchSkill (skill_name=web_search, action=search)
   ├── web.yml config (provider: auto, routed by server language)
-  ├── 9 providers: 5 domestic + 4 international
+  ├── 10 providers: 6 domestic + 4 international
   ├── Time range filtering (today/last week/last month)
   └── Auto multi-step search (up to 5 sub-searches)
 
