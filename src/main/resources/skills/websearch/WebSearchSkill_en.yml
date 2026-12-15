@@ -1,7 +1,7 @@
 # English version of WebSearchSkill.yml — keep action keys in sync with the Chinese version
 # ═══════════════════════════════════════════════════════════
 # Web Search (WebSearchSkill)
-# Retrieve real-time information from the internet; multi-provider pluggable (domestic: Zhipu/Baidu Qianfan/Qiniu/Volcano/Alibaba; international: Tavily/Brave/Exa/You).
+# Retrieve real-time information from the internet; multi-provider pluggable (domestic: DeepSeek/Zhipu/Baidu Qianfan/Qiniu/Volcano/Alibaba; international: Tavily/Brave/Exa/You).
 # Auto-selects the first configured provider by i18n language and config; results are summarized by the AI before being shown to the player.
 # Permission: WEB_SEARCH (depends on search.enabled being on in web.yml).
 # ═══════════════════════════════════════════════════════════

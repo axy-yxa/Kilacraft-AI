@@ -1,7 +1,27 @@
 # Kilacraft-AI Changelog
 
-> **Last Updated**: 2026-08-07  
+> **Last Updated**: 2026-11-28  
 > **Description**: This file records all important changes to the Kilacraft-AI plugin  
+
+---
+
+## v2.3.0 - Paper 26.3 Support & DeepSeek Web Search
+
+### ✨ New Features
+
+- **DeepSeek web search (highlight of this release)**: `web.yml` gains a `deepseek` provider that **reuses the same DeepSeek API Key as the chat model** (`web.search.deepseek.api_key`) — servers already chatting via DeepSeek can enable web search without applying for a separate search service. Provider count rises to **10** (6 domestic: DeepSeek/Zhipu/Baidu Qianfan/Doubao/Qiniu/Alibaba IQS; 4 international: Tavily/Brave/Exa/You.com); `provider: auto` routes by server language and tries DeepSeek first for Chinese servers. DeepSeek results ship a ~600-character model-facing `summary` (much richer than a classic `snippet`), so AI summaries are more accurate; time-range filtering is supported (converted to the `after:` operator). Requires `kilacraft.websearch` permission (default: all players, needs a Key to function)
+
+### 🔧 Improvements
+
+- **Runtime baseline upgraded to Paper 26.3 (highlight of this release)**: the compile target moves from the Spigot 1.16.5 API to the **Paper 26.3 stable API**, and `plugin.yml`'s `api-version` is raised to `26.3`. Requirements are now **Java 25 + Paper 26.3 or newer** (Folia 26.3 included, regionalised scheduling unchanged). **1.16–1.21.x and Spigot/Purpur/Leaf servers are no longer supported** — stay on 2.2.0 for those
+
+- **CMI and GlobalMarketPlus integrations now use runtime reflection**: neither plugin publishes Maven artifacts, so building used to require local jars. They are now called reflectively, so **server owners need nothing on disk** to build; if a plugin is missing or changes its signatures, only that integration is skipped (teleports/homes/market/mailbox/market events) and the plugin itself always loads. MythicMobs stays a real compile dependency (`io.lumine:Mythic-Dist`, resolved from mvn.lumine.io)
+
+- **Logging unified with the server**: the plugin no longer bundles an SLF4J implementation and uses the server-provided SLF4J API instead. The console no longer shows `No SLF4J providers were found`, Paper's `System.out/err.print` author nag disappears, and HikariCP and friends route into the server log system
+
+- **Build chain upgraded**: maven-shade-plugin 3.6.2 (3.5.3 cannot process Java 25 bytecode and fails with `Unsupported class file major version 69`), jacoco 0.8.13, lombok 1.18.38; new vanilla enum constants such as `Pose` no longer break exhaustive switches at compile time
+
+- **`/kila doctor` covers the new provider**: the web-search self-check now lists DeepSeek among configured providers
 
 ---
 

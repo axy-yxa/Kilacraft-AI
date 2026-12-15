@@ -789,6 +789,7 @@ messages:
 
   # ==================== CMIAPI ====================
   "{}小时{}分钟": "{}hr {}min"
+  "CMI API 调用失败: {}": "CMI API call failed: {}"
 
   # ==================== FoliaCompat ====================
   "Folia API 反射初始化失败，回退到 Spigot 模式: {}": "Folia API reflection init failed, falling back to Spigot mode: {}"
@@ -805,6 +806,7 @@ messages:
 
   # ==================== GlobalMarketPlusAPI ====================
   "获取GlobalMarket实例失败": "Failed to get GlobalMarket instance"
+  "GlobalMarketPlus API 调用失败: {}": "GlobalMarketPlus API call failed: {}"
   "获取市场物品列表失败": "Failed to get market item list"
   "获取市场统计信息失败": "Failed to get market statistics"
   "代玩家 {} 搜索商品: /{}": "Searching items for player {}: /{}"
@@ -869,6 +871,7 @@ messages:
 
   # ==================== MarketEventCollector ====================
   "写入市场事件失败: {}": "Failed to write market event: {}"
+  "市场事件类不存在，跳过采集: {}": "Market event class not found, skipping collection: {}"
   "{} x{} 价格{}": "{} x{} price {}"
 
   # ==================== PrivateChatListener ====================
@@ -1736,6 +1739,7 @@ messages:
   "强制技能 {} 未解析出意图，降级普通 AI": "Forced skill {} parsed no intent, falling back to normal AI"
   "[系统提示：玩家通过 /kila run {} 指定技能执行，但未能解析出可执行意图。请根据玩家原始需求协助，如需必要参数请直接询问。]": "[System: The player used /kila run {} to force-execute a skill, but no executable intent could be parsed. Help with the player's original request; ask for any required parameters directly.]"
   "自检执行失败: {}": "Diagnostics failed: {}"
+  "健康监控：{} | 外部通知：{}（{}渠道）| 推理模型：{} | 登录问候：{}": "Health Monitor: {} | External Notifications: {} ({} channels) | Reasoning Model: {} | Login Greeting: {}"
 
   # ==================== PlayerMetaCollector ====================
   "【玩家实时状态】": "[Player Real-time Status]"

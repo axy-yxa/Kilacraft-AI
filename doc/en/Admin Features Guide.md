@@ -19,7 +19,7 @@ Kilacraft-AI's admin features provide an intelligent monitoring and analysis sys
 - **Recommended Plugin**: Spark (profiling plugin, soft dependency)
 - **Reasoning Model**: Configured in the `thinking_model` section of `admin.yml` (API URL / key / model). **If not configured, automatically falls back to the base conversation model from `llm.yml`** to generate diagnostic reports (only url/key/model are reused; `max_tokens`/`timeout` still use diagnostic-specific values to prevent truncated reports) — lowering the barrier to entry, so health diagnostics work without a dedicated reasoning model.
 - **Full Dependencies**: The health monitoring daemon requires **both Spark and a reasoning model API key (or the fallback conversation model)** to activate. If either is missing, the daemon won't start, but manual profiling commands and historical alert queries remain available (provided Spark is present)
-- **Server Environment**: Supports Paper/Spigot and other major server cores
+- **Server Environment**: Supports Paper 26.3+ / Folia 26.3+ (requires Java 25+)
 - **Network**: Server must have outbound internet access (for Spark Profiler data upload and reasoning model API calls)
 
 #### Servers with Built-in Spark

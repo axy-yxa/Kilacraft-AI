@@ -7,7 +7,7 @@ web:
     enabled: true
 
     # 搜索供应商：auto(按语言自动选国内/国际) / Search provider: auto(select by language)
-    # zhipu / baidu_qianfan / volcengine_doubao / qiniu_baidu / alibaba_iqs / tavily / brave / exa / you_com
+    # deepseek / zhipu / baidu_qianfan / volcengine_doubao / qiniu_baidu / alibaba_iqs / tavily / brave / exa / you_com
     provider: auto
 
     # 每次搜索返回的默认结果条数，用户未明确指定数量时使用（范围: 1-10，默认: 5）
@@ -23,6 +23,10 @@ web:
     max_snippet_chars: 800
 
     # ---- 国内供应商（按优先级自动选择首个已配置的） ----
+
+    # DeepSeek 联网搜索(https://platform.deepseek.com) —— 与对话模型共用同一 API Key
+    deepseek:
+      api_key: ""
 
     # 智谱AI(https://open.bigmodel.cn)
     zhipu:

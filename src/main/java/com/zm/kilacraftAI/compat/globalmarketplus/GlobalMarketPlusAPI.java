@@ -1,21 +1,17 @@
 package com.zm.kilacraftAI.compat.globalmarketplus;
 
+import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MailItem;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketItem;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketItemDetail;
 import com.zm.kilacraftAI.compat.globalmarketplus.model.MarketStats;
 import com.zm.kilacraftAI.i18n.I18nService;
-import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import studio.trc.bukkit.globalmarketplus.api.GlobalMarket;
-import studio.trc.bukkit.globalmarketplus.api.Mailbox;
-import studio.trc.bukkit.globalmarketplus.api.Merchant;
-import studio.trc.bukkit.globalmarketplus.hook.GlobalMarketEconomy;
-import studio.trc.bukkit.globalmarketplus.mailbox.ItemMail;
-import studio.trc.bukkit.globalmarketplus.merchandise.Merchandise;
+import org.bukkit.inventory.ItemStack;
 
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -24,11 +20,18 @@ import java.util.stream.Collectors;
  * GlobalMarketPlus API 调用工具类
  *
  * <p>封装 GlobalMarketPlus 插件的真实 API 调用</p>
+ * <p>GlobalMarketPlus 未发布公共 Maven 构件，故所有读操作经反射完成：插件缺失、类缺失或
+ * API 签名变动时返回空结果，写操作仍走命令派发，不依赖其 API 类。</p>
  *
  * @author Zm_Mmm
  * @since 2026-03-30
  */
 public class GlobalMarketPlusAPI {
+
+    private static final String CLASS_GLOBAL_MARKET = "studio.trc.bukkit.globalmarketplus.api.GlobalMarket";
+    private static final String CLASS_MERCHANT = "studio.trc.bukkit.globalmarketplus.api.Merchant";
+    private static final String CLASS_ECONOMY = "studio.trc.bukkit.globalmarketplus.hook.GlobalMarketEconomy";
+    private static final String LOG_PREFIX = "市场插件";
 
     /**
      * 检查 GlobalMarketPlus 插件是否可用（已安装且已启用）
@@ -44,16 +47,29 @@ public class GlobalMarketPlusAPI {
      *
      * @return GlobalMarket 实例，如果插件未安装则返回 null
      */
-    public static GlobalMarket getGlobalMarket() {
+    private static Object getGlobalMarket() {
         if (!isAvailable()) {
             return null;
         }
-        try {
-            return GlobalMarket.getGlobalMarket();
-        } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", "获取GlobalMarket实例失败", e);
-            return null;
+        Object market = callStatic(CLASS_GLOBAL_MARKET, "getGlobalMarket");
+        if (market == null) {
+            PluginLoggerUtil.error(LOG_PREFIX, "获取GlobalMarket实例失败");
         }
+        return market;
+    }
+
+    /**
+     * 按玩家获取 Merchant 实例
+     */
+    private static Object getMerchant(Player player) {
+        return callStatic(CLASS_MERCHANT, "getMerchant", player);
+    }
+
+    /**
+     * 按玩家名获取 Merchant 实例
+     */
+    private static Object getMerchant(String playerName) {
+        return callStatic(CLASS_MERCHANT, "getMerchant", playerName);
     }
 
     /**
@@ -68,25 +84,25 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            // 使用 Merchant API 获取玩家余额
-            Merchant merchant = Merchant.getMerchant(player);
-            if (merchant != null) {
-                // 优先使用 Vault 经济系统
-                try {
-                    double balance = merchant.getBalance(GlobalMarketEconomy.VAULT);
-                    if (balance >= 0.0) {
-                        return balance;
-                    }
-                } catch (NoClassDefFoundError | Exception e) {
-                    // Vault 未安装或不可用，回退到默认货币
-                }
-
-                // 使用默认货币
-                return merchant.getDefaultBalance();
+            Object merchant = getMerchant(player);
+            if (merchant == null) {
+                return -1;
             }
-            return -1;
+
+            // 优先使用 Vault 经济系统
+            Object vault = staticField(CLASS_ECONOMY, "VAULT");
+            if (vault != null) {
+                Object balance = call(merchant, "getBalance", vault);
+                if (balance instanceof Number n && n.doubleValue() >= 0.0) {
+                    return n.doubleValue();
+                }
+            }
+
+            // 使用默认货币
+            Object defaultBalance = call(merchant, "getDefaultBalance");
+            return defaultBalance instanceof Number n ? n.doubleValue() : -1;
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("获取玩家余额失败: {}", player.getName()), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("获取玩家余额失败: {}", player.getName()), e);
             return -1;
         }
     }
@@ -103,55 +119,23 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            GlobalMarket market = getGlobalMarket();
-            if (market == null) {
+            List<Object> matched = filterMerchandises(itemName);
+            if (matched.isEmpty()) {
                 return new ArrayList<>();
             }
 
-            // 获取所有市场商品
-            List<Merchandise> allItems = market.getMerchandises();
-            if (allItems == null || allItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            // 查找匹配的物品（按名称模糊匹配）
-            String lowerItemName = itemName.toLowerCase();
-            List<Merchandise> matchedItems = allItems.stream().filter(merch -> merch != null && merch.getItem() != null).filter(merch -> {
-                String displayName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName().toLowerCase() : merch.getItem().getType().name().toLowerCase();
-                return displayName.contains(lowerItemName);
-            }).toList();
-
-            if (matchedItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            // 优化：如果找到多个结果，优先选择精确匹配的（排除包含其他词的）
-            // 例如：搜索"钻石"，应该排除"钻石剑"、"钻石镐"等
-            List<Merchandise> exactMatches = matchedItems.stream().filter(merch -> {
-                String displayName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName().toLowerCase() : merch.getItem().getType().name().toLowerCase();
-                // 精确匹配：物品名等于搜索词，或者是搜索词的复数形式
-                return displayName.equals(lowerItemName) || displayName.equals(lowerItemName + "s");
-            }).toList();
-
-            // 如果有精确匹配，只使用精确匹配的结果
-            List<Merchandise> finalMatches = !exactMatches.isEmpty() ? exactMatches : matchedItems;
-
-            // 转换为 MarketItem 列表
             List<MarketItem> result = new ArrayList<>();
-            for (Merchandise merch : finalMatches) {
-                String rawItemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
-
+            for (Object merch : matched) {
+                String rawItemName = itemDisplayName(call(merch, "getItem"));
                 // 使用 getInitialAmount() 获取此 listing 的实际数量
-                int amount = merch.getInitialAmount();
-
-                result.add(new MarketItem(rawItemName, rawItemName, merch.getPrice(), amount));
+                result.add(new MarketItem(rawItemName, rawItemName, price(call(merch, "getPrice")), amount(call(merch, "getInitialAmount"))));
             }
 
             // 按价格从低到高排序
             result.sort(Comparator.comparingDouble(MarketItem::getPrice));
             return result;
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("搜索市场商品失败: {}", itemName), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("搜索市场商品失败: {}", itemName), e);
             return new ArrayList<>();
         }
     }
@@ -168,47 +152,15 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            GlobalMarket market = getGlobalMarket();
-            if (market == null) {
-                return new ArrayList<>();
-            }
-
-            List<Merchandise> allItems = market.getMerchandises();
-            if (allItems == null || allItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            String lowerItemName = itemName.toLowerCase();
-            List<Merchandise> matchedItems = allItems.stream().filter(merch -> merch != null && merch.getItem() != null).filter(merch -> {
-                String displayName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName().toLowerCase() : merch.getItem().getType().name().toLowerCase();
-                return displayName.contains(lowerItemName);
-            }).toList();
-
-            if (matchedItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            List<Merchandise> exactMatches = matchedItems.stream().filter(merch -> {
-                String displayName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName().toLowerCase() : merch.getItem().getType().name().toLowerCase();
-                return displayName.equals(lowerItemName) || displayName.equals(lowerItemName + "s");
-            }).toList();
-
-            List<Merchandise> finalMatches = !exactMatches.isEmpty() ? exactMatches : matchedItems;
-
             List<MarketItemDetail> result = new ArrayList<>();
-            for (Merchandise merch : finalMatches) {
-                String rawItemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
-
-                int amount = merch.getInitialAmount();
-                String sellerName = merch.getOwnerName();
-
-                result.add(new MarketItemDetail(rawItemName, rawItemName, merch.getPrice(), amount, sellerName, 0));
+            for (Object merch : filterMerchandises(itemName)) {
+                result.add(toDetail(merch));
             }
 
             result.sort(Comparator.comparingDouble(MarketItemDetail::getPrice));
             return result;
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("获取商品详情失败: {}", itemName), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("获取商品详情失败: {}", itemName), e);
             return new ArrayList<>();
         }
     }
@@ -263,25 +215,19 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            GlobalMarket market = getGlobalMarket();
-            if (market == null) {
+            List<Object> allItems = allMerchandises();
+            if (allItems == null) {
                 return null;
             }
 
-            // 获取所有市场商品
-            List<Merchandise> allItems = market.getMerchandises();
-            if (allItems == null || allItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
             // 转换为字符串列表
-            return allItems.stream().filter(merch -> merch != null && merch.getItem() != null).map(merch -> {
-                String itemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
-                return itemName + ": $" + String.format("%.2f", merch.getPrice());
+            return allItems.stream().filter(Objects::nonNull).map(merch -> {
+                String itemName = itemDisplayName(call(merch, "getItem"));
+                return itemName + ": $" + String.format("%.2f", price(call(merch, "getPrice")));
             }).collect(Collectors.toList());
 
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", "获取市场物品列表失败", e);
+            PluginLoggerUtil.error(LOG_PREFIX, "获取市场物品列表失败", e);
             return null;
         }
     }
@@ -298,29 +244,9 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            Merchant merchant = Merchant.getMerchant(player);
-            if (merchant == null) {
-                return new ArrayList<>();
-            }
-
-            // 获取玩家的商品
-            List<Merchandise> myItems = merchant.getMerchandises();
-            if (myItems == null || myItems.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            List<MarketItemDetail> result = new ArrayList<>();
-            for (Merchandise merch : myItems) {
-                String rawItemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName() ? merch.getItem().getItemMeta().getDisplayName() : merch.getItem().getType().name();
-                int amount = merch.getInitialAmount();
-                result.add(new MarketItemDetail(rawItemName, rawItemName, merch.getPrice(), amount, merch.getOwnerName(), merch.getMerchandiseUID()));
-            }
-
-            // 按价格排序
-            result.sort(Comparator.comparingDouble(MarketItemDetail::getPrice));
-            return result;
+            return toDetails(call(getMerchant(player), "getMerchandises"));
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("获取我的商品列表失败: {}", player.getName()), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("获取我的商品列表失败: {}", player.getName()), e);
             return new ArrayList<>();
         }
     }
@@ -328,8 +254,8 @@ public class GlobalMarketPlusAPI {
     /**
      * 获取指定卖家在售的商品
      *
-     * <p>通过 {@link Merchant#getMerchant(String)} 按玩家名获取商家实例，
-     * 再调用 {@link Merchant#getMerchandises()} 获取该商家的全部商品。</p>
+     * <p>通过 {@code Merchant.getMerchant(String)} 按玩家名获取商家实例，
+     * 再调用 {@code Merchant.getMerchandises()} 获取该商家的全部商品。</p>
      *
      * @param sellerName 卖家玩家名
      * @return 卖家的商品列表（按价格排序），无商品或异常时返回空列表
@@ -340,30 +266,9 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            Merchant merchant = Merchant.getMerchant(sellerName);
-            if (merchant == null) {
-                return new ArrayList<>();
-            }
-
-            List<Merchandise> items = merchant.getMerchandises();
-            if (items == null || items.isEmpty()) {
-                return new ArrayList<>();
-            }
-
-            List<MarketItemDetail> result = new ArrayList<>();
-            for (Merchandise merch : items) {
-                if (merch.getItem() == null) continue;
-                String rawItemName = merch.getItem().hasItemMeta() && merch.getItem().getItemMeta().hasDisplayName()
-                        ? merch.getItem().getItemMeta().getDisplayName()
-                        : merch.getItem().getType().name();
-                int amount = merch.getInitialAmount();
-                result.add(new MarketItemDetail(rawItemName, rawItemName, merch.getPrice(), amount, merch.getOwnerName(), merch.getMerchandiseUID()));
-            }
-
-            result.sort(Comparator.comparingDouble(MarketItemDetail::getPrice));
-            return result;
+            return toDetails(call(getMerchant(sellerName), "getMerchandises"));
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("获取卖家商品列表失败: {}", sellerName), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("获取卖家商品列表失败: {}", sellerName), e);
             return new ArrayList<>();
         }
     }
@@ -380,35 +285,28 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            Merchant merchant = Merchant.getMerchant(player);
-            if (merchant == null) {
-                return new ArrayList<>();
-            }
-
-            // 获取邮箱
-            Mailbox mailbox = merchant.getMailbox();
+            Object mailbox = call(getMerchant(player), "getMailbox");
             if (mailbox == null) {
                 return new ArrayList<>();
             }
 
-            // 获取所有邮件
-            List<ItemMail> mails = mailbox.getItemMails();
-            if (mails == null || mails.isEmpty()) {
+            Object mails = call(mailbox, "getItemMails");
+            if (!(mails instanceof Collection<?> mailList) || mailList.isEmpty()) {
                 return new ArrayList<>();
             }
 
             List<MailItem> result = new ArrayList<>();
-            for (ItemMail mail : mails) {
-                String itemName = mail.getItem().hasItemMeta() && mail.getItem().getItemMeta().hasDisplayName() ? mail.getItem().getItemMeta().getDisplayName() : mail.getItem().getType().name();
-                int amount = mail.getItem().getAmount();
-                String senderName = mail.getSenderName();
-                long sendingTime = mail.getSendingTime();
-                result.add(new MailItem(itemName, amount, senderName, sendingTime));
+            for (Object mail : mailList) {
+                if (mail == null) continue;
+                Object item = call(mail, "getItem");
+                String itemName = itemDisplayName(item);
+                int amount = item instanceof ItemStack stack ? stack.getAmount() : 0;
+                result.add(new MailItem(itemName, amount, asString(call(mail, "getSenderName")), asLong(call(mail, "getSendingTime"))));
             }
 
             return result;
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", I18nService.tr("获取邮箱物品失败: {}", player.getName()), e);
+            PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("获取邮箱物品失败: {}", player.getName()), e);
             return new ArrayList<>();
         }
     }
@@ -424,30 +322,22 @@ public class GlobalMarketPlusAPI {
         }
 
         try {
-            GlobalMarket market = getGlobalMarket();
-            if (market == null) {
-                return new MarketStats(0, 0);
-            }
-
-            // 获取所有商品
-            List<Merchandise> allItems = market.getMerchandises();
+            List<Object> allItems = allMerchandises();
             if (allItems == null || allItems.isEmpty()) {
                 return new MarketStats(0, 0);
             }
 
-            int totalItems = allItems.size();
-
             // 统计卖家数量
             Set<UUID> sellers = new HashSet<>();
-            for (Merchandise merch : allItems) {
-                if (merch.getOwnerUUID() != null) {
-                    sellers.add(merch.getOwnerUUID());
+            for (Object merch : allItems) {
+                if (call(merch, "getOwnerUUID") instanceof UUID owner) {
+                    sellers.add(owner);
                 }
             }
 
-            return new MarketStats(totalItems, sellers.size());
+            return new MarketStats(allItems.size(), sellers.size());
         } catch (Exception e) {
-            PluginLoggerUtil.error("市场插件", "获取市场统计信息失败", e);
+            PluginLoggerUtil.error(LOG_PREFIX, "获取市场统计信息失败", e);
             return new MarketStats(0, 0);
         }
     }
@@ -461,7 +351,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> pickupMail(Player player, String target) {
         String command = "mailbox pickup " + target;
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 领取邮件: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 领取邮件: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -475,7 +365,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> buyItem(Player player, double price, int quantity) {
         String command = String.format("market buy %.2f %d", price, quantity);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 发起收购: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 发起收购: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -488,7 +378,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> cancelMerchandise(Player player, long uid) {
         String command = "gmp merchandise remove " + uid;
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 下架商品: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 下架商品: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -502,7 +392,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> transferMoney(Player player, String target, double amount) {
         String command = String.format("gmp money pay %s %.2f", target, amount);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 转账: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 转账: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -516,7 +406,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> auctionItem(Player player, double startingBid, int quantity) {
         String command = String.format("auction start %.2f %d", startingBid, quantity);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 发起拍卖: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 发起拍卖: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -529,7 +419,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> sellInventory(Player player, double price) {
         String command = String.format("market sellInventory %.2f", price);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 批量出售: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 批量出售: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -542,7 +432,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> buyInventory(Player player, double price) {
         String command = String.format("market buyInventory %.2f", price);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 批量收购: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 批量收购: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -555,7 +445,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> searchItem(Player player, String materialName) {
         String command = "market search item:" + materialName.toUpperCase();
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 搜索商品: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 搜索商品: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -569,7 +459,7 @@ public class GlobalMarketPlusAPI {
      */
     public static CompletableFuture<Boolean> sellItem(Player player, double price, int quantity) {
         String command = String.format("market sell %.2f %d", price, quantity);
-        PluginLoggerUtil.debug("市场插件", I18nService.tr("代玩家 {} 上架商品: /{}", player.getName(), command));
+        PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("代玩家 {} 上架商品: /{}", player.getName(), command));
         return BukkitCommandUtil.dispatchAsync(player, command);
     }
 
@@ -588,5 +478,188 @@ public class GlobalMarketPlusAPI {
         }
         // getMatchingItems 已按价格升序排列
         return items.get(0).getPrice();
+    }
+
+    /**
+     * 全市场商品列表，不可用时返回 null
+     */
+    private static List<Object> allMerchandises() {
+        Object market = getGlobalMarket();
+        if (market == null) {
+            return null;
+        }
+        Object merchandises = call(market, "getMerchandises");
+        if (!(merchandises instanceof Collection<?> list)) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (Object merch : list) {
+            if (merch != null && call(merch, "getItem") != null) {
+                items.add(merch);
+            }
+        }
+        return items;
+    }
+
+    /**
+     * 按物品名筛选商品：先模糊包含匹配，再优先精确匹配（如搜"钻石"排除"钻石剑"）
+     */
+    private static List<Object> filterMerchandises(String itemName) {
+        List<Object> allItems = allMerchandises();
+        if (allItems == null || allItems.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        String lowerItemName = itemName.toLowerCase();
+        List<Object> matched = new ArrayList<>();
+        for (Object merch : allItems) {
+            if (itemDisplayName(call(merch, "getItem")).toLowerCase().contains(lowerItemName)) {
+                matched.add(merch);
+            }
+        }
+        if (matched.isEmpty()) {
+            return matched;
+        }
+
+        // 精确匹配：物品名等于搜索词，或者是搜索词的复数形式
+        List<Object> exact = new ArrayList<>();
+        for (Object merch : matched) {
+            String displayName = itemDisplayName(call(merch, "getItem")).toLowerCase();
+            if (displayName.equals(lowerItemName) || displayName.equals(lowerItemName + "s")) {
+                exact.add(merch);
+            }
+        }
+        return exact.isEmpty() ? matched : exact;
+    }
+
+    /**
+     * 把商品对象转为详情模型，按价格升序排序
+     */
+    private static List<MarketItemDetail> toDetails(Object merchandises) {
+        List<MarketItemDetail> result = new ArrayList<>();
+        if (!(merchandises instanceof Collection<?> list) || list.isEmpty()) {
+            return result;
+        }
+        for (Object merch : list) {
+            if (merch == null || call(merch, "getItem") == null) continue;
+            result.add(toDetail(merch));
+        }
+        result.sort(Comparator.comparingDouble(MarketItemDetail::getPrice));
+        return result;
+    }
+
+    private static MarketItemDetail toDetail(Object merch) {
+        String rawItemName = itemDisplayName(call(merch, "getItem"));
+        return new MarketItemDetail(rawItemName, rawItemName, price(call(merch, "getPrice")),
+                amount(call(merch, "getInitialAmount")), asString(call(merch, "getOwnerName")), asLong(call(merch, "getMerchandiseUID")));
+    }
+
+    /**
+     * 物品展示名：优先自定义名称，回退 Material 名
+     */
+    private static String itemDisplayName(Object item) {
+        if (!(item instanceof ItemStack stack)) {
+            return "";
+        }
+        return stack.hasItemMeta() && stack.getItemMeta() != null && stack.getItemMeta().hasDisplayName()
+                ? stack.getItemMeta().getDisplayName()
+                : stack.getType().name();
+    }
+
+    private static double price(Object value) {
+        return value instanceof Number n ? n.doubleValue() : 0.0;
+    }
+
+    private static int amount(Object value) {
+        return value instanceof Number n ? n.intValue() : 0;
+    }
+
+    private static String asString(Object value) {
+        return value instanceof String s ? s : "";
+    }
+
+    private static long asLong(Object value) {
+        return value instanceof Number n ? n.longValue() : 0L;
+    }
+
+    /**
+     * 按「方法名 + 参数个数 + 参数类型兼容」反射调用实例方法，屏蔽各版本 GMP 的签名差异
+     *
+     * @return 调用结果，方法不存在或调用异常时返回 null
+     */
+    private static Object call(Object target, String name, Object... args) {
+        if (target == null) return null;
+        Method method = findMethod(target.getClass(), name, args);
+        if (method == null) {
+            return null;
+        }
+        try {
+            return method.invoke(target, args);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("GlobalMarketPlus API 调用失败: {}", name), e);
+            return null;
+        }
+    }
+
+    /**
+     * 调用静态方法
+     */
+    private static Object callStatic(String className, String name, Object... args) {
+        try {
+            Method method = findMethod(Class.forName(className), name, args);
+            if (method == null) {
+                return null;
+            }
+            return method.invoke(null, args);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            PluginLoggerUtil.debug(LOG_PREFIX, I18nService.tr("GlobalMarketPlus API 调用失败: {}", name), e);
+            return null;
+        }
+    }
+
+    /**
+     * 读取静态字段（如 GlobalMarketEconomy.VAULT）
+     */
+    private static Object staticField(String className, String fieldName) {
+        try {
+            return Class.forName(className).getField(fieldName).get(null);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    private static Method findMethod(Class<?> type, String name, Object[] args) {
+        for (Method method : type.getMethods()) {
+            if (!method.getName().equals(name) || method.getParameterCount() != args.length) continue;
+            Class<?>[] params = method.getParameterTypes();
+            boolean compatible = true;
+            for (int i = 0; i < params.length; i++) {
+                if (!isCompatible(params[i], args[i])) {
+                    compatible = false;
+                    break;
+                }
+            }
+            if (compatible) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isCompatible(Class<?> param, Object arg) {
+        if (arg == null) {
+            return !param.isPrimitive();
+        }
+        if (param.isInstance(arg)) {
+            return true;
+        }
+        if (arg instanceof Number) {
+            return param == int.class || param == Integer.class || param == long.class || param == Long.class
+                    || param == double.class || param == Double.class || param == float.class || param == Float.class;
+        }
+        if (arg instanceof Boolean) {
+            return param == boolean.class || param == Boolean.class;
+        }
+        return false;
     }
 }

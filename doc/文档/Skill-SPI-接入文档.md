@@ -1,6 +1,6 @@
 # Kilacraft-AI — Skill SPI 接入文档
 
-> **文档版本**: v2.2.0 ｜ **适用插件版本**: Kilacraft-AI ≥ 2.2.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.2.0.jar`
+> **文档版本**: v2.3.0 ｜ **适用插件版本**: Kilacraft-AI ≥ 2.3.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.3.0.jar`
 > **说明**: 指导第三方插件开发者通过 Skill SPI 将自定义技能接入 Kilacraft-AI。
 
 ---
@@ -64,7 +64,7 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 - **needInfo 续体**：Skill 返回 `needInfo(...)` 暂停后，框架自动快照参数、在玩家下轮回复（确认/补值/取消）后恢复执行；确认状态经 `context.isConfirmed()` 读取（见 [§7](#7-需补充信息--二次确认needinfo)）。
 - **多步骤数据**：`success(msg, data)` 的 `data` 可被后续步骤用 `{step_x.field}` 占位符引用（见 [§8](#8-多步骤任务数据传递)）。
 
-接入只需 `compileOnly` 引入 `Kilacraft-Skill-API-2.2.0.jar`（含 `Skill`/`SkillContext`/`SkillResult`/`SkillStatus`/`SkillIntent`/`SkillProvider`/`SkillEntityHelper` 共 7 个类），**不要打包进你的插件**，运行时由主插件提供。
+接入只需 `compileOnly` 引入 `Kilacraft-Skill-API-2.3.0.jar`（含 `Skill`/`SkillContext`/`SkillResult`/`SkillStatus`/`SkillIntent`/`SkillProvider`/`SkillEntityHelper` 共 7 个类），**不要打包进你的插件**，运行时由主插件提供。
 
 ---
 
@@ -113,9 +113,9 @@ Kilacraft-AI 通过 **SPI（Service Provider Interface）** 机制，允许第�
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.3.0.jar</systemPath>
 </dependency>
 ```
 
@@ -198,7 +198,7 @@ public class MyPlugin extends JavaPlugin implements SkillProvider {
 name: MyPlugin
 version: 1.0
 main: com.example.myplugin.MyPlugin
-api-version: '1.21'
+api-version: '26.3'
 softdepend: [Kilacraft-AI]   # 软依赖，确保主插件已加载
 
 permissions:
@@ -761,7 +761,7 @@ public class StatsPlugin extends JavaPlugin implements SkillProvider {
 name: StatsPlugin
 version: 1.0
 main: com.example.statsplugin.StatsPlugin
-api-version: '1.21'
+api-version: '26.3'
 softdepend: [Kilacraft-AI]
 permissions:
   statsplugin.query:
@@ -788,14 +788,14 @@ AI：等级 15，总经验 3200。饱食度 18/20。
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.3.0.jar</systemPath>
 </dependency>
 <dependency>
-    <groupId>org.spigotmc</groupId>
-    <artifactId>spigot-api</artifactId>
-    <version>1.21-R0.1-SNAPSHOT</version>
+    <groupId>io.papermc.paper</groupId>
+    <artifactId>paper-api</artifactId>
+    <version>26.3.build.263-stable</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -804,8 +804,8 @@ AI：等级 15，总经验 3200。饱食度 18/20。
 
 ```groovy
 dependencies {
-    implementation files('libs/Kilacraft-Skill-API-2.2.0.jar')
-    compileOnly 'org.spigotmc:spigot-api:1.21-R0.1-SNAPSHOT'
+    implementation files('libs/Kilacraft-Skill-API-2.3.0.jar')
+    compileOnly 'io.papermc.paper:paper-api:26.3.build.263-stable'
 }
 ```
 
@@ -936,7 +936,7 @@ A: 关键是 description / action 描述清楚说明返回的 data 字段，LLM 
 
 **集成到你的插件（推荐）**：用户无需额外安装，通过 SPI 自动注册，维护成本低。
 
-**独立 Skill 插件**：创建独立 Bukkit 插件项目，发布到 MineBBS/SpigotMC/GitHub，README 标注 "Requires Kilacraft-AI 2.2.0+"。
+**独立 Skill 插件**：创建独立 Bukkit 插件项目，发布到 MineBBS/SpigotMC/GitHub，README 标注 "Requires Kilacraft-AI 2.3.0+"。
 
 ### 19.2 安全审查（必做）
 

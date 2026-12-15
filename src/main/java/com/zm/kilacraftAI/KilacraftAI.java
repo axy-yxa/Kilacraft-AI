@@ -382,7 +382,7 @@ public final class KilacraftAI extends JavaPlugin {
             if (getServer().getPluginManager().getPlugin("GlobalMarketPlus") != null) {
                 try {
                     marketEventCollector = new MarketEventCollector(databaseManager, databaseManager.getConfig().getServerId());
-                    getServer().getPluginManager().registerEvents(marketEventCollector, this);
+                    marketEventCollector.register(this);
                     PluginLoggerUtil.info("数据库", "GlobalMarketPlus 事件采集器已注册");
                 } catch (Exception e) {
                     PluginLoggerUtil.warn("市场事件", "GMP 事件监听注册失败: {}", e.getMessage());
