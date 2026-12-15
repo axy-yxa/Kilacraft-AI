@@ -14,7 +14,7 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 - **主类**：`com.zm.kilacraftAI.KilacraftAI`（单例，`KilacraftAI.getInstance()`）
 - **命令**：`/kilacraft`（别名 `kila` / `ai` / `zm`），文档统一用 `/kila`
 - **分支**：`master` 为主干（PR 目标）；特性分支命名如 `future-<版本>-<日期>`
-- **提交**：提交信息用中文（参考历史：`语言更新`、`国际化处理`）；**未经用户明确要求不要提交**；在 `master` 上改动前先开分支
+- **提交**：提交信息遵循 Conventional Commits（§6.11，一律英文）；**未经用户明确要求不要提交**，AI 代理完成改动并自检通过后保持工作区状态，仅提供建议提交信息文本；在 `master` 上改动前先开分支
 
 ---
 
@@ -340,6 +340,52 @@ AI 请求全生命周期事件经三层钩子接口统一分发，供内置消�
 2. **上下文压缩后先重建现场**：会话中途被压缩后继续编码，必须先 `git diff --stat` + 抽验关键改动文件（压缩摘要可能丢失「哪些编辑已应用」的精确状态，盲目续编会对已改代码二次套用 pattern）。
 3. **大文件禁止无定位全文读**：超过 400 行的文件先 grep 锚定符号/行号，再按范围读（±40 行）；仅当需要整文件重写时才允许全文读入。全文读入的大文件会永久占据后续所有调用的上下文。
 4. **调研代理节制**：规划期 Explore 代理是隐藏的额度大头（每个数十万至百万 token）。优先复用已有文档与记忆；确需代理时按问题域合并（≤3 个），并明确要求「结论优先、不贴文件全文」。
+
+### 6.11 提交信息规范（Conventional Commits）
+
+采用 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/zh-hans/v1.0.0/)（开源社区主流共识；语义化、可自动生成 CHANGELOG）：
+
+```
+<type>(<scope>): <description>
+
+[body]
+
+[footer]
+```
+
+- **type（必填，白名单）**：`feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci` `chore` `revert`
+- **scope（可选，受影响模块）**：取受影响的顶层包名（如 `skills` `llm` `db` `service` `command` `config` `compat` `i18n`）；跨包的构建变更用 `build`；无单一归属时省略
+- **description（必填）**：英文祈使句（"add" 不是 "added"/"adds"），建议 ≤ 72 字符，结尾不加句号
+- **body（可选）**：仅在动机与背景从主题行看不出来时写，保持简短，只讲**为什么改**（怎么改 diff 自己会说话）；英文，且必须满足下述精简要求
+- **footer（可选）**：
+    - `Closes #N`：关联并自动关闭 issue
+    - `BREAKING CHANGE: <说明>`：破坏性变更（同时 type 后加 `!`，如 `feat(skills)!: ...`）
+    - `Assisted-by: AI coding agent`：AI 代理参与生成的提交**必标**，固定取值，不写具体代理名称与邮箱
+- **语言**：提交信息一律英文（国际化开源共识；文档与代码注释仍用中文，与此不冲突）
+
+**精简原则**——提交信息是给未来读者的语义摘要，不是变更报告。**主题行能说清的不写 body，一行能说清的不用两行**：
+
+1. **主题行讲语义**：一行讲清这个提交做了什么——在 `git log` 里扫主题行就能定位到目标提交，不需要点开 body。
+2. **body 只写动机**：仅在「为什么改」从主题行看不出来时补 1–3 行；讲动机与背景，不展开实现。
+3. **不写过程细节**：文件清单、实现步骤、逐项枚举、内部评审编号、内部设计文档章节引用，一律不进提交信息——仓库外读者没有这些上下文，也无法核实。
+4. **少用内部术语**：用仓库外工程师也能读懂的通俗语义描述，不堆项目黑话。
+5. **自检**：删掉 body 只剩主题行，信息损失可接受吗？可接受就删。body 总是写很长，通常说明该提交该拆（原子提交）或该开 issue 记录。
+
+**原子提交**：一个提交一个意图。禁止在同一提交中混合功能变更、格式化重排、无关顺手修改。发现任务外问题时：记 TODO 或开 issue，不顺手修。
+
+示例：
+
+```
+fix(websearch): keep the date filter when a query is truncated
+
+The recency suffix was appended last, so long queries lost it.
+```
+
+```
+build: keep local probe sources out of the default test build
+
+Assisted-by: AI coding agent
+```
 
 ## 7. 关键设计约束 — 勿擅改（改动前先与维护者确认）
 
