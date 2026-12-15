@@ -38,6 +38,10 @@
                             <version>1.18.36</version>
                         </path>
                     </annotationProcessorPaths>
+                    <!-- 本地私有探针目录（不入库）不参与默认测试编译 -->
+                    <testExcludes>
+                        <testExclude>**/llmprobe/**/*.java</testExclude>
+                    </testExcludes>
                 </configuration>
             </plugin>
             <plugin>
