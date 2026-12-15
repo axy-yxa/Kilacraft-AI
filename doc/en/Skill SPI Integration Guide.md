@@ -199,7 +199,7 @@ public class MyPlugin extends JavaPlugin implements SkillProvider {
 name: MyPlugin
 version: 1.0
 main: com.example.myplugin.MyPlugin
-api-version: '26.3'
+api-version: '1.21'
 softdepend: [Kilacraft-AI]   # soft-depend so the host plugin is loaded first
 
 permissions:
@@ -763,7 +763,7 @@ public class StatsPlugin extends JavaPlugin implements SkillProvider {
 name: StatsPlugin
 version: 1.0
 main: com.example.statsplugin.StatsPlugin
-api-version: '26.3'
+api-version: '1.21'
 softdepend: [Kilacraft-AI]
 permissions:
   statsplugin.query:
@@ -795,9 +795,9 @@ AI: Level 15, total XP 3200. Food 18/20.
     <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.3.0.jar</systemPath>
 </dependency>
 <dependency>
-    <groupId>io.papermc.paper</groupId>
-    <artifactId>paper-api</artifactId>
-    <version>26.3.build.263-stable</version>
+    <groupId>org.spigotmc</groupId>
+    <artifactId>spigot-api</artifactId>
+    <version>1.21-R0.1-SNAPSHOT</version>
     <scope>provided</scope>
 </dependency>
 ```
@@ -807,7 +807,7 @@ AI: Level 15, total XP 3200. Food 18/20.
 ```groovy
 dependencies {
     implementation files('libs/Kilacraft-Skill-API-2.3.0.jar')
-    compileOnly 'io.papermc.paper:paper-api:26.3.build.263-stable'
+    compileOnly 'org.spigotmc:spigot-api:1.21-R0.1-SNAPSHOT'
 }
 ```
 

@@ -3,8 +3,8 @@
 > The first plugin that gives every server an AI agent that understands you better the more you use it — powered by LLM intent recognition and skill execution framework
 
 [![GitHub Tag](https://img.shields.io/github/v/tag/axy-yxa/Kilacraft-AI?label=Release&color=blue)](https://github.com/axy-yxa/Kilacraft-AI/tags)
-[![MC](https://img.shields.io/badge/MC-26.3+-green.svg)](https://github.com/axy-yxa/Kilacraft-AI)
-[![Java](https://img.shields.io/badge/Java-25+-orange.svg)](https://adoptium.net/)
+[![MC](https://img.shields.io/badge/MC-1.16.5--1.21+-green.svg)](https://github.com/axy-yxa/Kilacraft-AI)
+[![Java](https://img.shields.io/badge/Java-17+-orange.svg)](https://adoptium.net/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/axy-yxa/Kilacraft-AI/blob/main/LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-Join%20Community-5865F2.svg)](https://discord.gg/nNmhcZHDxr)
 
@@ -12,14 +12,15 @@
 
 ## Version Compatibility
 
-**Minimum Requirements: Minecraft 26.3 (Paper) + Java 25**
+**Minimum Requirements: Minecraft 1.16.5 + Java 17**
 
 | Minecraft Version | Java Requirement | Supported Servers |
 | :---: | :---: | :---: |
-| **26.3 and newer** | Java 25+ | Paper / Folia |
-| **1.16.5 - 1.21.x (legacy)** | Java 17+ / 21+ | Use plugin 2.2.0 (not supported since 2.3.0) |
+| **1.16.5** | Java 17+ | Paper / Purpur / Leaf / Folia |
+| **1.17 - 1.19** | Java 17+ | All |
+| **1.20 - 1.21+** | Java 21+ | All |
 
-> Since 2.3.0 the compile target is the Paper 26.3 API with `api-version: '26.3'`, and Folia regional thread scheduling is fully supported. Older servers (including Spigot/Purpur/Leaf 1.21 and earlier) should stay on 2.2.0.
+> One JAR compatible with all versions. Developed on Spigot 1.16.5 API, fully supports Folia regional thread scheduling.
 
 ### Optional Dependencies
 

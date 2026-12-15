@@ -789,7 +789,6 @@ messages:
 
   # ==================== CMIAPI ====================
   "{}小时{}分钟": "{}hr {}min"
-  "CMI API 调用失败: {}": "CMI API call failed: {}"
 
   # ==================== FoliaCompat ====================
   "Folia API 反射初始化失败，回退到 Spigot 模式: {}": "Folia API reflection init failed, falling back to Spigot mode: {}"

@@ -13,14 +13,13 @@
     <description>「越用越懂你」的 Minecraft AI 智能体 | An AI agent that grows smarter with every conversation</description>
 
     <properties>
-        <!-- 主版本：Java 25（Paper 26.3 服务端要求 JDK 25+） -->
-        <java.version>25</java.version>
-        <maven.compiler.source>25</maven.compiler.source>
-        <maven.compiler.target>25</maven.compiler.target>
+        <!-- 主版本：Java 17 -->
+        <java.version>17</java.version>
+        <maven.compiler.source>17</maven.compiler.source>
+        <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- Paper API 版本：26.3 稳定构建 -->
-        <paper.api.version>26.3.build.263-stable</paper.api.version>
-        <lombok.version>1.18.38</lombok.version>
+        <!-- config.yml 默认语言的构建期取值：GitHub 发布包用此默认值，Gitee 发布包由 gitee profile 覆盖 -->
+        <kilacraft.default.language>en</kilacraft.default.language>
     </properties>
 
     <build>
@@ -32,21 +31,25 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <!-- 使用当前 JDK 编译，生成 Java 25 字节码（Paper 26.3 运行时基线） -->
-                    <release>25</release>
+                    <!-- 使用当前 JDK 编译，但生成 Java 17 兼容的字节码 -->
+                    <release>17</release>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
-                            <version>${lombok.version}</version>
+                            <version>1.18.36</version>
                         </path>
                     </annotationProcessorPaths>
+                    <!-- 本地私有探针目录（不入库）不参与默认测试编译 -->
+                    <testExcludes>
+                        <testExclude>**/llmprobe/**/*.java</testExclude>
+                    </testExcludes>
                 </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.2</version>
+                <version>3.5.3</version>
                 <configuration>
                     <createDependencyReducedPom>false</createDependencyReducedPom>
                     <relocations>
@@ -73,6 +76,11 @@
                         <relocation>
                             <pattern>com.zaxxer.hikari</pattern>
                             <shadedPattern>com.zm.kilacraftAI.shaded.hikari</shadedPattern>
+                        </relocation>
+                        <!-- 重定位 SLF4J API -->
+                        <relocation>
+                            <pattern>org.slf4j</pattern>
+                            <shadedPattern>com.zm.kilacraftAI.shaded.slf4j</shadedPattern>
                         </relocation>
                         <!-- 重定位 H2 -->
                         <relocation>
@@ -115,7 +123,7 @@
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
-                <version>0.8.13</version>
+                <version>0.8.12</version>
                 <executions>
                     <execution>
                         <id>prepare-agent</id>
@@ -171,10 +179,16 @@
             <url>https://repo.maven.apache.org/maven2</url>
         </repository>
 
-        <!-- PaperMC Repository (paper-api) -->
+        <!-- JitPack（CMI-API / CMILib 的厂商公开构件） -->
         <repository>
-            <id>papermc</id>
-            <url>https://repo.papermc.io/repository/maven-public/</url>
+            <id>jitpack.io</id>
+            <url>https://jitpack.io</url>
+        </repository>
+
+        <!-- SpigotMC Repository -->
+        <repository>
+            <id>spigotmc-repo</id>
+            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
         </repository>
 
         <!-- MythicMobs Repository -->
@@ -182,6 +196,12 @@
             <id>nexus</id>
             <name>Lumine Releases</name>
             <url>https://mvn.lumine.io/repository/maven-public/</url>
+        </repository>
+
+        <!-- Sonatype OSS (Spark API) -->
+        <repository>
+            <id>sonatype-oss-snapshots</id>
+            <url>https://oss.sonatype.org/content/repositories/snapshots/</url>
         </repository>
 
         <!-- Lucko Repository (Spark API) -->
@@ -201,9 +221,9 @@
         </dependency>
 
         <dependency>
-            <groupId>io.papermc.paper</groupId>
-            <artifactId>paper-api</artifactId>
-            <version>${paper.api.version}</version>
+            <groupId>org.spigotmc</groupId>
+            <artifactId>spigot-api</artifactId>
+            <version>1.16.5-R0.1-SNAPSHOT</version>
             <scope>provided</scope>
         </dependency>
 
@@ -237,7 +257,7 @@
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
-            <version>${lombok.version}</version>
+            <version>1.18.36</version>
             <scope>provided</scope>
         </dependency>
 
@@ -285,12 +305,11 @@
             <version>5.1.0</version>
         </dependency>
 
-        <!-- SLF4J API（HikariCP 依赖）：由服务端提供，不重定位、不打进 jar，日志统一走服务端日志系统 -->
+        <!-- SLF4J NOP 绑定 -->
         <dependency>
             <groupId>org.slf4j</groupId>
-            <artifactId>slf4j-api</artifactId>
-            <version>2.0.17</version>
-            <scope>provided</scope>
+            <artifactId>slf4j-nop</artifactId>
+            <version>1.7.36</version>
         </dependency>
 
         <!-- H2 -->
@@ -315,12 +334,38 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- MythicMobs API (Provided) - 运行时由 MythicMobs 插件提供 -->
+        <!-- MythicMobs API (Provided) - 厂商公开构件，运行时由 MythicMobs 插件提供 -->
         <dependency>
             <groupId>io.lumine</groupId>
             <artifactId>Mythic-Dist</artifactId>
             <version>5.12.0</version>
             <scope>provided</scope>
         </dependency>
+
+        <!-- CMI API (Provided) - 厂商公开构件，运行时由 CMI 插件提供；CMILib 仅为编译期解析 CMI-API 的签名所需。
+             GlobalMarketPlus 无公开构件，其 API 全部经反射调用，不声明依赖 -->
+        <dependency>
+            <groupId>com.github.Zrips</groupId>
+            <artifactId>CMI-API</artifactId>
+            <version>9.8.6.4</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>com.github.Zrips</groupId>
+            <artifactId>CMILib</artifactId>
+            <version>1.5.8.1</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
+    <profiles>
+        <!-- Gitee 发布包：默认语言为中文 -->
+        <profile>
+            <id>gitee</id>
+            <properties>
+                <kilacraft.default.language>zh</kilacraft.default.language>
+            </properties>
+        </profile>
+    </profiles>
+
 </project>
