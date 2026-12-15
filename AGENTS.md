@@ -26,6 +26,7 @@ mvn -o clean test
 ```
 
 - **测试规模**：全部测试通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **测试入库范围**：`src/test/java` 下的离线单元测试随仓库提交；`llmprobe`（真实 LLM 调用、需外部 key 的私有探针）与 `dogfood/`（本地运行数据）由 `.gitignore` 精确忽略，且 `llmprobe` 被默认测试编译排除——`mvn -o clean test` 恒为离线、零真实调用。**提交的测试不得依赖外部 key 或发起真实调用**，此类私有用例放 `llmprobe` 下。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=<测试类名>`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
