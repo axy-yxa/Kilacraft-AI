@@ -26,9 +26,11 @@ mvn -o clean test
 ```
 
 - **测试规模**：全部测试通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **测试入库范围**：`src/test/java` 下的离线单元测试随仓库提交；`llmprobe`（真实 LLM 调用、需外部 key 的私有探针）与 `dogfood/`（本地运行数据）由 `.gitignore` 精确忽略，且 `llmprobe` 被默认测试编译排除——`mvn -o clean test` 恒为离线、零真实调用。**提交的测试不得依赖外部 key 或发起真实调用**，此类私有用例放 `llmprobe` 下。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=<测试类名>`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
+- **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6.12 与 `compat-stubs/README.md`。
 - **版本号**：改 `pom.xml` 的 `<version>`；`plugin.yml` 用 `${project.version}` 占位符自动跟随——两处不要写死不一致。
 - **红线**：任何代码/资源改动后，提交前必须 `mvn -o clean test` 通过；只改注释也要编译验证。
 
@@ -385,6 +387,22 @@ build: keep local probe sources out of the default test build
 
 Assisted-by: AI coding agent
 ```
+
+### 6.12 第三方插件集成策略与编译桩
+
+按「能否快速、合法地拿到公开构件」归档，新增集成前先对号入座：
+
+| 情形 | 做法 | 现有集成 |
+|------|------|---------|
+| 有公开构件且可稳定获取 | `provided` 依赖，直接调用 | Spark、CMI（JitPack） |
+| 无公开构件，或许可不允许转发、仓库不可用 | **编译桩** + 直接调用 | MythicMobs |
+| 类型无法用桩表达 | 反射 | GlobalMarketPlus（当前） |
+
+- **编译桩**：只含类头与方法签名、不含实现，由 `StubGen` 依据真实 jar 生成，源码隔离在 `compat-stubs/`，作为附加源码根参与编译，由 shade 过滤器排除出发布包；运行时生效的是服务器上的真实插件。用法、重新生成与新增集成的步骤见 `compat-stubs/README.md`。
+- **不要手工修改桩，也不要把第三方 jar 提交进仓库**（`lib/` 不入库）。`lib/` 下有真实 jar 时 `StubContractTest` 会做契约校验；升级第三方插件的适配版本时，必须用新 jar 重新生成并校验。
+- **不得从 `target/classes` 目录直接加载插件**：桩类会遮蔽服务器上真实的同名类。运行与分发一律使用 shade 后的 jar。
+- **新增桩的顶层包时**，必须在 `pom.xml` 的 shade 过滤器与 JaCoCo 排除里各加一条规则；`StubContractTest` 会核对，漏了则构建失败。
+- **调用第三方插件的入口**（技能执行、启动期注册）捕获 `Exception | LinkageError`：服务器上的插件版本与编译目标不一致时抛出 `NoSuchMethodError` 之类，按该集成不可用处理，不拖垮核心流程。
 
 ## 7. 关键设计约束 — 勿擅改（改动前先与维护者确认）
 
