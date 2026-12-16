@@ -108,6 +108,45 @@ public class MessageUtil {
         plugin.getResponsePipeline().sendThinking(player, message, channel);
     }
 
+    /**
+     * 获取"正在联网搜索"提示文本
+     *
+     * @return 配置的搜索中文本（留空表示不提示）
+     */
+    public static String getSearchingMessage() {
+        return KilacraftAI.getInstance().getConfigManager().getSearchingMessage();
+    }
+
+    /**
+     * 向玩家发送一行状态提示（如「正在联网搜索」）
+     *
+     * <p>开启流式输出时，它替换当前的流式占位符，下一个正文片段到来后自然被覆盖；
+     * 未开启时，它是一行独立的状态消息，发到「正在思考」所在的载体。</p>
+     *
+     * @param player  玩家对象
+     * @param message 完整的状态消息（带前缀）；为空则不输出
+     */
+    public static void sendThinkingMessage(Player player, String message) {
+        if (player == null || !player.isOnline() || message == null || message.isBlank()) {
+            return;
+        }
+
+        KilacraftAI plugin = KilacraftAI.getInstance();
+        if (plugin == null) {
+            player.sendMessage(message);
+            return;
+        }
+
+        OutputConfigManager outputConfigManager = plugin.getConfigManager().getOutputConfigManager();
+        OutputChannelEnum channel = outputConfigManager.getThinkingChannel();
+
+        if (outputConfigManager.isStreamEnabled()) {
+            plugin.getStreamOutputManager().showStatus(player, message, channel);
+        } else {
+            plugin.getResponsePipeline().sendThinking(player, message, channel);
+        }
+    }
+
     // Markdown 加粗匹配模式：**text**
     private static final Pattern MARKDOWN_BOLD = Pattern.compile("\\*\\*(.+?)\\*\\*");
     // Markdown 斜体匹配模式：*text*

@@ -168,6 +168,42 @@ public class StreamOutputManager {
     }
 
     /**
+     * 在流式生成期间更新一次状态文案（如「正在联网搜索」）
+     *
+     * <p>只在该玩家处于 GENERATING 时生效：等待期的占位符被换成这句文案，
+     * 下一个正文片段到来后自然覆盖它。线程安全：回调在异步线程，必须切换到同步线程调用 Bukkit API</p>
+     *
+     * @param player  目标玩家
+     * @param message 状态文案（带 ai_prefix）
+     * @param channel 输出载体（由调用方传入配置值）
+     */
+    public void showStatus(Player player, String message, OutputChannelEnum channel) {
+        if (player == null || message == null || message.isEmpty() || !config.isStreamEnabled()) {
+            return;
+        }
+        if (playerStates.get(player.getUniqueId()) != GenerationState.GENERATING) {
+            return;
+        }
+
+        if (FoliaCompat.isPrimaryThread()) {
+            showStatusSync(player, message, channel);
+        } else {
+            FoliaCompat.runTask(plugin, () -> showStatusSync(player, message, channel));
+        }
+    }
+
+    /**
+     * 同步更新状态文案（必须在主线程/区域线程调用）
+     */
+    private void showStatusSync(Player player, String message, OutputChannelEnum channel) {
+        // 双重检查：防止线程切换期间状态变化
+        if (playerStates.get(player.getUniqueId()) != GenerationState.GENERATING) {
+            return;
+        }
+        dispatchToChannel(player, message, channel);
+    }
+
+    /**
      * 完成流式生成
      *
      * <p>LLM 响应完成后调用，设置 COMPLETED 状态并更新载体为带前缀的最终消息</p>
