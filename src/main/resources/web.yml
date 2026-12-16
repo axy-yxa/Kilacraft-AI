@@ -25,6 +25,8 @@ web:
     # ---- 国内供应商（按优先级自动选择首个已配置的） ----
 
     # DeepSeek 联网搜索(https://platform.deepseek.com) —— 与对话模型共用同一 API Key
+    # 注意：按成功请求计费，每 1000 次 5 元（请求失败、无结果或超时不计费）
+    # Note: billed per successful request, CNY 5 per 1,000 (failed, empty or timed-out requests are not charged)
     deepseek:
       api_key: ""
 

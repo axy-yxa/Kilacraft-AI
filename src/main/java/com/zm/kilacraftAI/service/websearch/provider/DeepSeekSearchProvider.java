@@ -27,7 +27,7 @@ public class DeepSeekSearchProvider extends AbstractSearchProvider {
     private static final String API_URL = "https://api.deepseek.com/v1/tools/search";
 
     /**
-     * 上游 query 长度上限（含时间运算符）
+     * 上游 query 长度上限（含时间运算符）。上游按 Unicode 字符计数，这里按 UTF-16 单元计，只会偏保守
      */
     private static final int MAX_QUERY_CHARS = 128;
 
@@ -85,7 +85,15 @@ public class DeepSeekSearchProvider extends AbstractSearchProvider {
      */
     private static String buildQuery(String query, String recency) {
         String startDate = computeStartDate(recency);
-        String fullQuery = startDate == null ? query : query + " after:" + startDate;
-        return fullQuery.length() > MAX_QUERY_CHARS ? fullQuery.substring(0, MAX_QUERY_CHARS) : fullQuery;
+        if (startDate == null) {
+            return truncate(query, MAX_QUERY_CHARS);
+        }
+        // 运算符拼在末尾，截断只能落在搜索词上，否则被砍掉的是时间过滤本身
+        String operator = " after:" + startDate;
+        return truncate(query, MAX_QUERY_CHARS - operator.length()) + operator;
+    }
+
+    private static String truncate(String text, int maxChars) {
+        return text.length() > maxChars ? text.substring(0, maxChars) : text;
     }
 }

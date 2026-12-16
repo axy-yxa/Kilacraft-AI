@@ -133,7 +133,7 @@ Let AI break through training-data cutoff limits and query Minecraft version upd
 - 6 domestic (China): DeepSeek Web Search, Zhipu AI, Baidu Qianfan, Volcengine Doubao, Qiniu Baidu, Aliyun Bailian IQS
 - 4 international: Tavily, Brave, Exa, You.com
 
-All providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. DeepSeek Web Search shares the same API Key as the chat model (`web.search.deepseek.api_key`); its returned summaries are written for the model, making it a natural pick when DeepSeek is your chat provider. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
+Most providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. DeepSeek Web Search shares the same API Key as the chat model (`web.search.deepseek.api_key`) and is billed per successful request (CNY 5 per 1,000; failed, empty or timed-out requests are not charged); its returned summaries are written for the model, making it a natural pick when DeepSeek is your chat provider. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
 
 ### Web Fetch
 
