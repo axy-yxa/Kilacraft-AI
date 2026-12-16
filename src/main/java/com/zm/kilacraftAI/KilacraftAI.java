@@ -773,7 +773,8 @@ public final class KilacraftAI extends JavaPlugin {
             }
         } catch (ClassNotFoundException e) {
             PluginLoggerUtil.error("MythicMobs", "MythicMobs 兼容模块缺失，请检查 JAR 包完整性");
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
+            // 反射只包装目标方法内部抛出的错误，管理类自身在加载或链接阶段失败时直接抛出
             PluginLoggerUtil.error("MythicMobs", I18nService.tr("MythicMobs 占位符注册失败：{}", e.getMessage()), e);
         }
     }

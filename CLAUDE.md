@@ -236,6 +236,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **不要手工修改桩，也不要把第三方 jar 提交进仓库**（`lib/` 不入库）。`lib/` 下有真实 jar 时 `StubContractTest` 会做契约校验；升级第三方插件的适配版本时，必须用新 jar 重新生成并校验。
 - **不得从 `target/classes` 目录直接加载插件**：桩类会遮蔽服务器上真实的同名类。运行与分发一律使用 shade 后的 jar。
 - **新增桩的顶层包时**，必须在 `pom.xml` 的 shade 过滤器与 JaCoCo 排除里各加一条规则；`StubContractTest` 会核对，漏了则构建失败。
+- **调用第三方插件的入口**（技能执行、启动期注册）捕获 `Exception | LinkageError`：服务器上的插件版本与编译目标不一致时抛出 `NoSuchMethodError` 之类，按该集成不可用处理，不拖垮核心流程。
 
 ## 7. 关键设计约束 — 勿擅改（改动前先与维护者确认）
 
