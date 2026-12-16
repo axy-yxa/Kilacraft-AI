@@ -603,7 +603,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * 参数格式分四组：
      * <ul>
      *   <li>Group 1 — {@code thinking: {type: "disabled"}} (object):
-     *       MiMo, DeepSeek V4+, GLM 4.5+, Kimi K2+</li>
+     *       MiMo, DeepSeek V4+/Flash, GLM 4.5+, Kimi K2+</li>
      *   <li>Group 2 — {@code enable_thinking: false} (boolean):
      *       Qwen3 开源 / Qwen3.5+ 商业版</li>
      *   <li>Group 3 — {@code reasoning_effort: "none"} (string):
@@ -619,7 +619,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *       gpt-4o, llama, grok-3, moonshot-v1, step-3.x, yi-lightning 等</li>
      * </ul>
      */
-    private void disableThinkingIfNeeded(JsonObject requestBody) {
+    void disableThinkingIfNeeded(JsonObject requestBody) {
         String model = cachedModel.toLowerCase(Locale.ROOT);
 
         // ── Group 1: thinking: {type: "disabled"} (object format) ──
@@ -655,13 +655,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     /**
      * 判断模型是否使用 thinking: {type: "disabled"} (object) 格式
      * <p>
-     * 覆盖: MiMo 全系列、DeepSeek V4+ (V3.x 默认 OFF 无需处理)、GLM 4.5+、Kimi K2+
+     * 覆盖: MiMo 全系列、DeepSeek V4+ 与 Flash、GLM 4.5+、Kimi K2+
+     * <p>
+     * DeepSeek Flash 默认开启思考：流式循环不解析 {@code reasoning_content}，推理还会挤占
+     * {@code max_tokens} 预算，所以同样需要显式关闭。排除 reasoner — 始终思考不可关闭；
+     * 排除 chat — V3.x 默认 OFF。
      */
-    private boolean isThinkingObjectModel(String model) {
+    static boolean isThinkingObjectModel(String modelName) {
+        if (modelName == null) return false;
+        String model = modelName.toLowerCase(Locale.ROOT);
         // Xiaomi MiMo
         if (model.contains("mimo")) return true;
-        // DeepSeek V4+ (排除 reasoner — 始终思考不可关闭，排除 chat — V3.x 默认 OFF)
-        if (model.contains("deepseek") && model.contains("v4")) return true;
+        // DeepSeek V4+ / Flash
+        if (model.contains("deepseek") && (model.contains("v4") || model.contains("flash"))) return true;
         // Zhipu GLM 4.5 / 4.6 / 4.7 / 5.x (排除 glm-4-flash/air/plus/long — 不支持思考)
         if (model.contains("glm-4.5") || model.contains("glm-4.6") || model.contains("glm-4.7") || model.contains("glm-5"))
             return true;
