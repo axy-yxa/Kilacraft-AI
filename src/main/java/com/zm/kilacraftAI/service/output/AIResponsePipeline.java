@@ -57,7 +57,7 @@ public class AIResponsePipeline {
         }
 
         // 格式化
-        String formatted = formatMessage(rawMessage, true);
+        FormattedMessage formatted = formatMessage(rawMessage, true);
 
         // 路由（选择载体）
         OutputChannelEnum channel = resolveChannel(scenario);
@@ -150,7 +150,7 @@ public class AIResponsePipeline {
         OutputChannelEnum channel = resolveChannel(scenario);
 
         // 格式化（带前缀）
-        String formatted = formatMessage(finalMessage, true);
+        FormattedMessage formatted = formatMessage(finalMessage, true);
 
         // 完成流式状态机，同时将载体更新为带前缀的最终消息
         // 所有载体操作统一在 StreamOutputManager 内部主线程执行，只操作一次
@@ -199,7 +199,7 @@ public class AIResponsePipeline {
         }
 
         // 格式化
-        String formatted = formatMessage(rawMessage, true);
+        FormattedMessage formatted = formatMessage(rawMessage, true);
 
         // 强制使用 CHAT 载体（公屏广播必须用 CHAT）
         OutputChannelEnum channel = OutputChannelEnum.CHAT;
@@ -219,12 +219,13 @@ public class AIResponsePipeline {
      *
      * @param rawMessage  原始消息
      * @param applyPrefix 是否应用 AI 前缀
-     * @return 格式化后的 Minecraft 消息
+     * @return 格式化后的消息（两种形态都带前缀；聊天栏用保留链接的形态，其余载体用只留标题的形态）
      */
-    private String formatMessage(String rawMessage, boolean applyPrefix) {
-        String result = MessageUtil.convertMarkdownToMinecraft(rawMessage);
+    private FormattedMessage formatMessage(String rawMessage, boolean applyPrefix) {
+        FormattedMessage result = MessageUtil.formatMarkdown(rawMessage);
         if (applyPrefix) {
-            result = MessageUtil.getAIPrefix() + result;
+            String prefix = MessageUtil.getAIPrefix();
+            result = new FormattedMessage(prefix + result.plain(), prefix + result.withLinks());
         }
         return result;
     }

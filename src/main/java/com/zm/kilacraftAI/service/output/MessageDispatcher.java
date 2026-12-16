@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.service.output;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
+import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.OutputConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
@@ -81,10 +82,42 @@ public class MessageDispatcher {
     }
 
     /**
+     * 分发带链接的消息到指定载体：CHAT 载体里的链接可点击，其余载体只显示不含链接语法的文本
+     *
+     * @param player  目标玩家
+     * @param message 已格式化的消息（包含前缀等）
+     * @param channel 输出载体
+     */
+    public void dispatch(Player player, FormattedMessage message, OutputChannelEnum channel) {
+        if (message == null) {
+            return;
+        }
+        if (channel == OutputChannelEnum.CHAT) {
+            sendChat(player, message);
+            return;
+        }
+        dispatch(player, message.plain(), channel);
+    }
+
+    /**
      * 发送聊天消息
      */
     private void sendChat(Player player, String message) {
         player.sendMessage(message);
+    }
+
+    /**
+     * 发送带链接的聊天消息：有链接时走组件（点击打开地址），没有链接时与纯文本发送完全一致
+     */
+    private void sendChat(Player player, FormattedMessage message) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (MessageUtil.containsLink(message.withLinks())) {
+            player.spigot().sendMessage(MessageUtil.toChatComponents(message.withLinks()));
+        } else {
+            player.sendMessage(message.plain());
+        }
     }
 
     /**
