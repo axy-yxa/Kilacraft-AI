@@ -148,8 +148,10 @@ public class WebFetchSkill implements Skill {
             try {
                 return doFetch(finalUrl, cm, timeout, ssrfEnabled);
             } catch (Exception e) {
-                PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("网页抓取异常: {}", e.getMessage()), e);
-                return new FetchResult(null, I18nService.tr("网页抓取失败: {}", e.getMessage()));
+                // EOFException 之类没有 message，回退为异常类名，避免日志与提示里出现 null
+                String detail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("网页抓取异常: {}", detail), e);
+                return new FetchResult(null, I18nService.tr("网页抓取失败: {}", detail));
             }
         }, FoliaCompat.getIOPool()).orTimeout(timeout, TimeUnit.SECONDS).thenApply(result -> {
             if (result.title == null) {
@@ -245,24 +247,24 @@ public class WebFetchSkill implements Skill {
     }
 
     /**
-     * 字节级读取响应体，峰值内存受 maxBytes+1 严格限制，防止超大响应导致 OOM。
+     * 字节级读取响应体，峰值内存受 maxBytes 严格限制，防止超大响应导致 OOM。
      *
-     * <p>读取 maxBytes+1 字节用于判断是否超限：恰好等于 maxBytes+1 说明实际响应更大，
+     * <p>上限是「最多读多少」：响应体不足时完整返回；超过时只读入 maxBytes+1 字节用于判定超限，
      * 截断到 maxBytes 后仍按现有「截断后解析」语义处理（不返回失败）。</p>
      */
-    private String readBodyWithLimit(Response response, long maxBytes) throws Exception {
+    static String readBodyWithLimit(Response response, long maxBytes) throws Exception {
         ResponseBody body = response.body();
         if (body == null) {
             return "";
         }
         Charset charset = body.contentType() != null && body.contentType().charset() != null ? body.contentType().charset() : StandardCharsets.UTF_8;
         try (BufferedSource source = body.source()) {
-            byte[] data = source.readByteArray(maxBytes + 1);
-            if (data.length > maxBytes) {
+            // request 不足时读到流结束即返回 false；readByteArray(n) 要求恰好 n 字节，否则抛 EOFException
+            boolean overLimit = source.request(maxBytes + 1);
+            if (overLimit) {
                 PluginLoggerUtil.info(LOG_PREFIX, I18nService.tr("响应体超过 {} 字节上限，已截断", maxBytes));
-                data = Arrays.copyOf(data, (int) maxBytes);
             }
-            return new String(data, charset);
+            return source.getBuffer().readString(Math.min(source.getBuffer().size(), maxBytes), charset);
         }
     }
 
