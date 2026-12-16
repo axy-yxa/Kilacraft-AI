@@ -157,7 +157,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * 构建 HTTP 请求（优化：复用 Request.Builder）
      */
     private Request buildRequest(JsonObject requestBody) {
-        return new Request.Builder().url(cachedApiUrl).addHeader("Authorization", "Bearer " + cachedApiKey).addHeader("Content-Type", "application/json").addHeader("Accept-Encoding", "gzip").post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json"))).build();
+        return new Request.Builder().url(cachedApiUrl).addHeader("Authorization", "Bearer " + cachedApiKey).addHeader("Content-Type", "application/json").post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json"))).build();
     }
 
     /**
