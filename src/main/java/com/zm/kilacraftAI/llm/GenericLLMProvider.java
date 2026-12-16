@@ -193,16 +193,41 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *
      * @param bypassBackoff 是否无视重试间隔
      */
-    private void probeNativeSearch(boolean bypassBackoff) {
+    private CompletableFuture<DeepSeekServerTools.Outcome> probeNativeSearch(boolean bypassBackoff) {
         String apiUrl = cachedApiUrl;
         String apiKey = cachedApiKey;
         String model = cachedModel;
         // 没有可用的地址或密钥时无从探测，保持未知
         if (!DeepSeekServerTools.isCandidate(model) || apiUrl == null || apiUrl.isBlank() || apiKey == null || apiKey.isBlank()) {
-            return;
+            return CompletableFuture.completedFuture(new DeepSeekServerTools.Outcome(serverTools.stateOf(apiUrl, model), null, null));
         }
-        serverTools.probeAsync(FoliaCompat.getIOPool(), this::sendProbe, apiUrl, apiKey, model, bypassBackoff)
-                .thenAccept(outcome -> logNativeSearchProbe(outcome, model));
+        CompletableFuture<DeepSeekServerTools.Outcome> outcome = serverTools.probeAsync(FoliaCompat.getIOPool(), this::sendProbe, apiUrl, apiKey, model, bypassBackoff);
+        outcome.thenAccept(o -> logNativeSearchProbe(o, model));
+        return outcome;
+    }
+
+    /**
+     * 原生联网搜索的状态与对应模型，供 /kila doctor 展示
+     */
+    public NativeSearchStatus nativeSearchStatus() {
+        return new NativeSearchStatus(serverTools.stateOf(cachedApiUrl, cachedModel), cachedModel);
+    }
+
+    /**
+     * 立即重探一次原生联网搜索（无视重试间隔），返回这次探测的结局；
+     * 已有结论时直接带回，探测在途时等在途那一次
+     */
+    public CompletableFuture<DeepSeekServerTools.Outcome> reprobeNativeSearch() {
+        return probeNativeSearch(true);
+    }
+
+    /**
+     * 原生联网搜索的状态快照
+     *
+     * @param state 当前状态
+     * @param model 对话模型名
+     */
+    public record NativeSearchStatus(DeepSeekServerTools.State state, String model) {
     }
 
     /**

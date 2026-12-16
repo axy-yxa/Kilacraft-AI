@@ -10,17 +10,21 @@ import com.zm.kilacraftAI.config.*;
 import com.zm.kilacraftAI.db.DatabaseManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.llm.DeepSeekServerTools.State;
+import com.zm.kilacraftAI.llm.GenericLLMProvider;
 import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.service.health.SparkDataCollector;
 import com.zm.kilacraftAI.skills.command.CommandSkill;
 import com.zm.kilacraftAI.skills.framework.Skill;
 import com.zm.kilacraftAI.skills.framework.SkillManager;
 import org.bukkit.command.CommandSender;
+import org.jetbrains.annotations.Nullable;
 
 import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * /kila doctor：执行配置自检并输出分层诊断报告。
@@ -94,8 +98,53 @@ public final class DoctorCommand {
         checks.add(checkSuggestion(plugin, lm));
         checks.add(checkWebSearch(plugin, lm));
         checks.add(checkWebFetch(plugin, lm));
+        CheckResult nativeSearch = checkNativeSearch(plugin, lm);
+        if (nativeSearch != null) {
+            checks.add(nativeSearch);
+        }
 
         return checks;
+    }
+
+    /**
+     * 原生联网搜索自检：结论来自启动、重载时的能力探测，这里只在状态未知或在途时等它出结果
+     * （探测正常只需几百毫秒）。对话模型不是 DeepSeek，或当前 Provider 不支持时，不显示这一项。
+     */
+    @Nullable
+    static CheckResult checkNativeSearch(KilacraftAI plugin, LanguageManager lm) {
+        LLMProvider provider = plugin.getLlmManager() != null ? plugin.getLlmManager().getCurrentProvider() : null;
+        if (!(provider instanceof GenericLLMProvider generic)) {
+            return null;
+        }
+        GenericLLMProvider.NativeSearchStatus status = generic.nativeSearchStatus();
+        if (status.state() == State.NOT_APPLICABLE) {
+            return null;
+        }
+        if (status.state() == State.UNKNOWN || status.state() == State.PROBING) {
+            status = awaitNativeSearch(generic, status);
+        }
+        String name = lm.getCommandDoctorCheckNativeSearch();
+        return switch (status.state()) {
+            case SUPPORTED -> pass(Group.OBS, name, lm.replacePlaceholders(lm.getCommandDoctorNativeOn(), "model", status.model()));
+            case PROBING -> warn(Group.OBS, name, lm.getCommandDoctorNativeProbing());
+            case UNSUPPORTED -> warn(Group.OBS, name, lm.getCommandDoctorNativeUnsupported());
+            default -> warn(Group.OBS, name, lm.getCommandDoctorNativeUnknown());
+        };
+    }
+
+    /**
+     * 触发一次重探并最多等 3 秒；超时或失败时按当前状态展示
+     */
+    private static GenericLLMProvider.NativeSearchStatus awaitNativeSearch(GenericLLMProvider generic, GenericLLMProvider.NativeSearchStatus current) {
+        try {
+            State state = generic.reprobeNativeSearch().get(3, TimeUnit.SECONDS).state();
+            return new GenericLLMProvider.NativeSearchStatus(state, current.model());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            PluginLoggerUtil.debug("自检", I18nService.tr("原生联网搜索重探未在限时内出结果：{}", e.toString()));
+        }
+        return new GenericLLMProvider.NativeSearchStatus(generic.nativeSearchStatus().state(), current.model());
     }
 
     private static CheckResult checkDatabase(KilacraftAI plugin, LanguageManager lm) {

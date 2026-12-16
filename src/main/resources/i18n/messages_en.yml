@@ -1747,6 +1747,7 @@ messages:
   "强制技能 {} 未解析出意图，降级普通 AI": "Forced skill {} parsed no intent, falling back to normal AI"
   "[系统提示：玩家通过 /kila run {} 指定技能执行，但未能解析出可执行意图。请根据玩家原始需求协助，如需必要参数请直接询问。]": "[System: The player used /kila run {} to force-execute a skill, but no executable intent could be parsed. Help with the player's original request; ask for any required parameters directly.]"
   "自检执行失败: {}": "Diagnostics failed: {}"
+  "原生联网搜索重探未在限时内出结果：{}": "Native web search re-probe did not finish in time: {}"
   "健康监控：{} | 外部通知：{}（{}渠道）| 推理模型：{} | 登录问候：{}": "Health Monitor: {} | External Notifications: {} ({} channels) | Reasoning Model: {} | Login Greeting: {}"
 
   # ==================== PlayerMetaCollector ====================

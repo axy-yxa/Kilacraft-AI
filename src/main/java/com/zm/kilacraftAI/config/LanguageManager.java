@@ -284,6 +284,16 @@ public class LanguageManager {
     @Getter
     private String commandDoctorSearchNoProvider;
     @Getter
+    private String commandDoctorCheckNativeSearch;
+    @Getter
+    private String commandDoctorNativeOn;
+    @Getter
+    private String commandDoctorNativeProbing;
+    @Getter
+    private String commandDoctorNativeUnsupported;
+    @Getter
+    private String commandDoctorNativeUnknown;
+    @Getter
     private String commandAboutNoPermission;
     @Getter
     private String commandAboutTitle;
@@ -692,6 +702,11 @@ public class LanguageManager {
         this.commandDoctorCheckWebFetch = config.getString("commands.doctor-check-web-fetch", "Web 抓取");
         this.commandDoctorSearchOn = config.getString("commands.doctor-search-on", "启用（{provider}）");
         this.commandDoctorSearchNoProvider = config.getString("commands.doctor-search-no-provider", "启用，但未配置任何搜索供应商");
+        this.commandDoctorCheckNativeSearch = config.getString("commands.doctor-check-native-search", "原生联网搜索");
+        this.commandDoctorNativeOn = config.getString("commands.doctor-native-on", "已启用（{model}）");
+        this.commandDoctorNativeProbing = config.getString("commands.doctor-native-probing", "正在探测…");
+        this.commandDoctorNativeUnsupported = config.getString("commands.doctor-native-unsupported", "当前模型或端点不支持，普通对话不联网");
+        this.commandDoctorNativeUnknown = config.getString("commands.doctor-native-unknown", "未能确认（探测失败），普通对话暂不联网");
         this.commandAboutNoPermission = config.getString("commands.about-no-permission", "§c你没有权限使用此命令。");
         this.commandAboutTitle = config.getString("commands.about-title", "§6[Kilacraft-AI] §f版本信息");
         this.commandAboutCurrent = config.getString("commands.about-current", "§7当前版本：§fv{ver}");
