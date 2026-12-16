@@ -135,11 +135,21 @@ Let AI break through training-data cutoff limits and query Minecraft version upd
 
 Most providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. DeepSeek Web Search shares the same API Key as the chat model (`web.search.deepseek.api_key`) and is billed per successful request (CNY 5 per 1,000; failed, empty or timed-out requests are not charged); its returned summaries are written for the model, making it a natural pick when DeepSeek is your chat provider. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
 
+**DeepSeek native web search**: when the chat model is DeepSeek and the endpoint supports server-side tools (`deepseek-flash` on the official API), conversations the player starts carry DeepSeek's own web search and **the model decides whether to search**. Nothing to configure and on by default; it is independent of the web search skill above and needs no search API Key in `web.yml`.
+
+- **Cost**: only a turn where the model actually searches costs extra tokens (roughly 4,000–12,000 in testing); small talk adds nothing.
+- **Sources**: replies that relied on the web end with a "Sources" list. In chat the titles are clickable and show the address on hover. The sources also enter the conversation history, so the AI can repeat them when asked.
+- **Searching hint**: a short "🔍 Searching the web..." line is shown when the search starts. The wording lives in `messages.searching_message` in `config.yml`; leave it empty to hide the hint.
+- **Unsupported models**: skipped automatically and chat is unaffected. The plugin probes once at startup and on `/kila reload`; `/kila doctor` shows the verdict under "Native Web Search".
+- **Privacy**: with this on, the model turns part of the player's question into search terms and sends them to a search engine. Use another chat model if that is not acceptable.
+
 ### Web Fetch
 
 Give AI a specific URL and it will fetch the page body, read it, then answer your questions about that page — e.g. "help me read what this tutorial page is about" or "what's the crafting recipe on this mod wiki page". Complements web search: search finds a list of pages by keyword, while fetch reads the body of a specific URL.
 
 **Zero config — no API Key needed**, works out of the box. Built-in enterprise-grade SSRF protection (private-network address interception, anti-DNS-rebinding, forced HTTPS + per-hop redirect re-checking, byte-level hard limit on response body), so server owners can enable it with confidence. Requires `kilacraft.webfetch` permission (default: all players). Configured under the `web.fetch` section of `web.yml`.
+
+A single message can carry up to **3 links** for the AI to read together: they are fetched in parallel, extra links are ignored, and a link that cannot be opened is listed with its reason without affecting the other pages. Pages that were read are **cached for 5 minutes** in memory, so following up on the same page does not fetch it again. Links that appear in AI replies can be clicked in chat.
 
 ### Conversation Suggestions
 

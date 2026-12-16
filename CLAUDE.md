@@ -25,7 +25,7 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 mvn -o clean test
 ```
 
-- **测试规模**：约 775 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **测试规模**：约 95 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
@@ -70,12 +70,16 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
               └─ 其他 → 回退普通 AI
            → LLMOutputCoordinator.outputAnalysisResult → LLMAnalysisService（二次分析，LLM Provider）
            → AIResponsePipeline.send（音效 + Markdown→MC + 载体路由）→ MessageDispatcher（CHAT/ACTION_BAR/BOSS_BAR/TITLE/SIDEBAR）
+
+回退普通 AI → GenericLLMProvider：玩家主动对话且对话模型是 DeepSeek 时声明 deepseek_web_search（模型自主决定是否搜索；
+             能力以 DeepSeekServerTools 的探测结论为准）→ CitationProcessor 清理引用标记并附「来源」→ 同一条输出管线
 ```
 
 **关键咽喉与不变量**：
 - **玩家数据隔离唯一咽喉**：`SkillManager.executeSkillByIntent`（`SkillManager.java:183`）调 `SkillSecurityFilter.sanitize`，拦截器**始终运行、不可跳过**（§6.4）。
 - **后台 LLM 调用绝不打扰玩家**：意图识别 / 续体分类统一用 `buildSilentHandler`（`SkillIntentRecognizer`），`isStreamOutputEnabled()=false`。
 - **§c 错误信号协议**（§2.4）。
+- **原生联网搜索只进玩家主动对话**：请求只有在调用类型为 `NORMAL_CHAT`、非 JSON 输出、且处理器 `allowsServerTools()` 为真时才声明服务端工具（`DeepSeekServerTools.shouldAttach`）；能力以探测结论为准，不确定一律不带。回复里的 `[citationurl:N]` 只删除、不编号——它的 N 与返回的来源对不上。
 - **`RequestContext`**（`AIRequestHandler` 内 record）：`name/player/history/sendResponse/sendError/scenario/isBroadcast/source/executionSource`。仅玩家流程构建；控制台 AI 对话路径**已移除**（历史决策，勿重建）。
 
 ### 2.3 线程与并发模型
@@ -113,14 +117,14 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 | `handler` / `handler/impl` | `AIRequestHandler`（请求编排）、`AIResponseHandler`/`PlayerResponseHandler` |
 | `i18n` | `I18nService`（zh-key 翻译引擎）、`TextProcessorFactory`/`ChineseTextProcessor`/`EnglishTextProcessor`（关键词提取） |
 | `listener` | 事件监听：`ChatListener`、`PrivateChatListener`、`TpaListener`、`AdminListener` |
-| `llm` | `LLMManager`、`LLMProvider` 接口、`GenericLLMProvider`（SSE 流式、在途取消、思考模式治理） |
+| `llm` | `LLMManager`、`LLMProvider` 接口、`GenericLLMProvider`（SSE 流式、在途取消、思考模式治理、原生联网搜索接线）、`DeepSeekServerTools`（服务端工具能力探测）、`CitationProcessor` / `ToolActivity`（引用清理、工具活动） |
 | `metrics` | bStats 统计（`MetricsBootstrap`） |
 | `model/**` | 数据模型：`bukkit`/`event`/`greeting`/`knowledge`/`notification`/`profile` |
 | `scheduler` | 定时任务调度（分布式水位锁、社交衰减、对话/事件清理） |
 | `service/playerwatch` | **跨玩家上下线订阅**：`PlayerWatchService`（内存订阅 + Bukkit Listener）。社交订阅，与玩家请求流水线独立 |
 | `service/watch` | **玩家自定义监听系统（WatchSkill）**：`WatchService`（内存态监听 + 双模式 + 轮询定时器 + 延迟删除 + 事件 Listener 管理）、`WatchMode`（POLLING/EVENT）、`PlayerWatchListener`（每玩家一实例，12 事件）、`WatchEventTypes`/`WatchConstants`、`ProbeValue`/`ConditionEvaluator`（取值+判定）。轮询型执行 skill action，事件型监听 Bukkit 事件 |
 | `service/conversation` | `ConversationManager`（内存历史，上限 100） |
-| `service/{event,greeting,health,knowledge,notification,output,player,profile,translate,update}` | 各业务服务（事件采集、问候、健康监控、RAG、通知、输出管线、玩家实时元数据采集、画像、物品翻译、版本检查） |
+| `service/{event,greeting,health,knowledge,notification,output,player,profile,translate,update}` | 各业务服务（事件采集、问候、健康监控、RAG、通知、输出管线——`AIResponsePipeline` / `StreamOutputManager` / `MessageDispatcher`，产出只留标题与保留链接两种形态的 `FormattedMessage`，CHAT 载体把链接渲染成可点击组件、玩家实时元数据采集、画像、物品翻译、版本检查） |
 | `skills/framework(/resume,task)` | 技能框架核心：`Skill`/`SkillProvider` SPI、`SkillManager`/`SkillRegistry`、`SkillSecurityFilter`、`SkillIntentRecognizer`、`TaskExecutor`、`LLMAnalysisService`、`PendingResumeManager` |
 | `skills/{admin,playerwatch,watch,bukkit,cmi,command,globalmarketplus,utility}` | 内置技能实现（`skills/playerwatch` = 跨玩家订阅入口 `PlayerWatchSkill`；`skills/watch` = 玩家自定义监听入口 `WatchSkill`） |
 
@@ -250,6 +254,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **`DatabaseManager.createProvider` 先 initialize 再发布 volatile**：否则 reload 期间异步刷盘拿到半成品 Provider 抛 NPE。
 - **H2/MySQL 双兼容 SQL 约束**：`value` 列名反引号、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引存在性。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
+- **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置会让对流式响应也做 gzip 的端点（DeepSeek 官方接口）返回压缩字节，被当成文本读成「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。
 - **`language.yml` 的 `commands:` 段 key 必须无前缀嵌套写**（段内 `reload-success:`，读取为 `commands.reload-success`）；带 `commands.` 前缀的扁平 key 在 Bukkit `getString` 下静默失败、服主改了不生效。
@@ -257,7 +262,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **玩家自定义监听（WatchSkill）**：玩家指定监听条件（如"盯铁锭到64个""BOSS刷新了提醒我"）由 `WatchSkill` + `WatchService` 实现。**两类监听来源**（按触发机制分）：**轮询型（POLLING）**——定时执行内置 skill 的只读查询 action 取返回值字段比较（复刻旧挂机任务系统 CUSTOM 类型的成熟执行链路：直接 `skill.execute` 带 5s 超时 + SkillSecurityFilter 消毒，绕过审计表）；**事件型（EVENT）**——`PlayerWatchListener`（每玩家一实例）监听 12 种高价值 Bukkit 事件（熔炉烧好/作物成熟/实体死亡/生成/爆炸/玩家死亡/传送/升级/换世界/方块破坏/钓鱼/聊天），命中 filter 即触发。事件归属三模式：玩家自身（O(1)）、击杀者归属、坐标距离（世界名粗筛+distance）。**触发后只通知 AI，不做回调执行**（复用 `LLMOutputCoordinator.outputAnalysisResult`）。取值类型 number/boolean/string 运行时自动识别（`ProbeValue.from`）。监听**内存态、不持久化**——下线暂停 + 延迟删除窗口。完成写 `server_event`（`PLAYER_WATCH_TRIGGERED`）。**放弃第三方 SPI Skill 自动注入**（风险不可控）——只支持内置 skill 的 `ProbeSource` 标注 action（内部接口不进 SPI）。分类上限：轮询≤3/事件≤5 + 全局 200 + 同玩家轮询合并为单定时器。CAS 防重入 + 连续失败 3 次自动删除。旧系统技术细节已融入：熔炉末次烧炼判定（source.amount<=1）、作物 getNewState()+Ageable maxAge 成熟度判定、EntityExplode entity null 防护、PlayerFish state 过滤、聊天 keyword 包含匹配。
 - **跨玩家监控（PlayerWatch）**：玩家订阅其他玩家上下线通知由 `PlayerWatchSkill` + `PlayerWatchService` 实现。订阅**内存态、不持久化**——订阅者下线自动清空（上限 5 个/玩家）。通知走统一 `LLMOutputCoordinator.outputAnalysisResult(... SKILL_RESULT ...)` 输出载体（监听/订阅通知即玩家延后请求的技能结果交付）。
 - **`SkillResult.data` 不进 LLM，仅用于 step 间传递与 Watch 条件评估**：`SkillResult.success(message, data)` 中 `data` 的消费者仅有两处：(1) `TaskExecutor.resolvePlaceholders()` 做多步任务占位符解析（`{step_1.field}`）；(2) `WatchService` 做轮询型 Watch 的阈值比较。**data 绝不会被拼入 LLM 提示词**。LLM 二次分析经 `AIRequestHandler.outputSingleSkillResult()` → `AnalysisSummary.addResult(status, message)` → `buildPrompt()`，全程只取 `message` 字符串，`AnalysisSummary` 连 `data` 字段都没有。回退普通 AI 同理（`SkillResultFormatter.toLlmText(status, message)`）。因此需要 LLM 解读的内容（搜索结果摘要、网页正文、诊断报告全文等）**必须手动拼进 `message`**。参见 `ServerHealthSkill.executeReadReport()`（行 481-483 注释）、`WebSearchSkill.buildSummary()`、`WebFetchSkill.buildResult()`。
-- **WebFetch SSRF 防护三件套（有意设计，勿回退）**：`WebFetchSkill` 的 SSRF 防护由三个互补机制组成，缺一不可——(1) **IP 检查内嵌 DNS 解析**：`SSRF_GUARD_DNS`（静态 `Dns` 实例）在 OkHttp 取 IP 时同步校验内网/回环/链路本地地址，校验失败的地址以 `UnknownHostException` 抛出。**OkHttp 实际连接的 IP 就是校验通过的 IP**，从根上消除「校验一次、连接另一次」两次独立 DNS 解析之间的 DNS rebinding（TTL=0 攻击者中途切 IP 到内网）TOCTOU 窗口。**禁止改回 `InetAddress.getAllByName` 预检查 + OkHttp 默认 DNS 连接**的写法。(2) **响应体字节级硬限制**：`readBodyWithLimit` 先用 Okio `source.request(maxBytes+1)` 判定是否超限，再从缓冲区读出（不足上限时完整返回），峰值内存严格受 `max_body_size_mb` 限制（默认 2MB）。**不要用 `readByteArray(n)`**：它要求恰好 n 字节，响应体更小时会抛 `EOFException`。**禁止改回 `response.body().string()` 全量读取后 `substring` 截断**——后者峰值内存不受控，超大页面可致 OOM（VPS 场景致命）。(3) **强制 HTTPS**：`normalizeScheme` 把 `http://` 升级为 `https://`（SSRF 开启时），`checkScheme` 随之收紧协议白名单为只允许 https，防降级/中间人注入。SSRF 检查（含 DNS）**全部走异步**（`doFetch` 内），不在 `execute()` 同步路径执行——避免阻塞 `SkillManager.executeSkillByIntent` 调用栈（可能在主线程/区域线程）。
+- **WebFetch SSRF 防护三件套（有意设计，勿回退）**：`WebFetchSkill` 的 SSRF 防护由三个互补机制组成，缺一不可——(1) **IP 检查内嵌 DNS 解析**：`SSRF_GUARD_DNS`（静态 `Dns` 实例）在 OkHttp 取 IP 时同步校验内网/回环/链路本地地址，校验失败的地址以 `UnknownHostException` 抛出。**OkHttp 实际连接的 IP 就是校验通过的 IP**，从根上消除「校验一次、连接另一次」两次独立 DNS 解析之间的 DNS rebinding（TTL=0 攻击者中途切 IP 到内网）TOCTOU 窗口。**禁止改回 `InetAddress.getAllByName` 预检查 + OkHttp 默认 DNS 连接**的写法。(2) **响应体字节级硬限制**：`readBodyWithLimit` 先用 Okio `source.request(maxBytes+1)` 判定是否超限，再从缓冲区读出（不足上限时完整返回），峰值内存严格受 `max_body_size_mb` 限制（默认 2MB）。**不要用 `readByteArray(n)`**：它要求恰好 n 字节，响应体更小时会抛 `EOFException`。**禁止改回 `response.body().string()` 全量读取后 `substring` 截断**——后者峰值内存不受控，超大页面可致 OOM（VPS 场景致命）。(3) **强制 HTTPS**：`normalizeScheme` 把 `http://` 升级为 `https://`（SSRF 开启时），`checkScheme` 随之收紧协议白名单为只允许 https，防降级/中间人注入。SSRF 检查（含 DNS）**全部走异步**（`doFetch` 内），不在 `execute()` 同步路径执行——避免阻塞 `SkillManager.executeSkillByIntent` 调用栈（可能在主线程/区域线程）。多链接抓取（一次最多 3 个、并发）时每个地址各自经过这三道检查；页面缓存 `FetchedPageCache` 的键带 SSRF 开关，切换开关后不会跨模式命中旧内容。
 
 ---
 
