@@ -104,7 +104,7 @@ suggestion:
       第一步，回答：刚才这轮对话里，有没有一个玩家正在聊的、可以往下走的话题？
       - 有：玩家在问某个具体的东西（怎么做一个东西、某个话题的细节、某个操作的下一步），话题有可以自然延伸的方向
       - 没有：寒暄、打招呼、闲聊没有落到具体话题、玩家在反复问同一件事、玩家查的只是自己当下的一个状态（姿势、坐标、时间这类问完就结束、没有下文的东西）
-- 注意：「查一个外部信息」（行情、新闻、攻略）不算孤立事实——这类话题往往能往下延伸
+      - 注意：「查一个外部信息」（行情、新闻、攻略）不算孤立事实——这类话题往往能往下延伸
       
       第二步：
       - 第一步答"没有"：输出 NONE，不要推荐任何内容
@@ -134,7 +134,7 @@ suggestion:
       Step 1 — answer: does this exchange contain a topic the player is actively on, with somewhere to go?
       - Yes: the player is asking about something specific (how to make a thing, details of a subject, the next step of an operation) and the topic has a natural direction to extend
       - No: greetings, chit-chat that never lands on a concrete topic, the player repeating the same question, or the player merely checking one of their own current states (pose, coordinates, the time — things that end once answered and lead nowhere)
-- Note: looking up external information (prices, news, guides) is NOT an isolated fact — such topics usually can be taken further
+      - Note: looking up external information (prices, news, guides) is NOT an isolated fact — such topics usually can be taken further
       
       Step 2:
       - Step 1 answered "No": output NONE. Do not recommend anything.
