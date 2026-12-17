@@ -287,10 +287,8 @@ public class CMISkill implements Skill, ProbeSource {
         // 在线玩家集合与查询者的 OP 身份回主线程读取：集合可能正被主线程修改
         record OnlineSnapshot(List<Map<String, Object>> players, boolean viewerIsOp) {
         }
+        // 同步调用超时会抛异常，由 execute 的 catch 转成技能失败
         OnlineSnapshot snapshot = FoliaCompat.callSyncOnEntity(player, () -> new OnlineSnapshot(CMIAPI.getOnlinePlayersInfo(), player.isOp()), 5);
-        if (snapshot == null) {
-            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("查询失败")));
-        }
         List<Map<String, Object>> players = snapshot.players();
         // 非 OP 查询者不返回隐身玩家（保护隐身），OP 可见全部（含隐身标记）
         boolean viewerIsOp = snapshot.viewerIsOp();

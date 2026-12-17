@@ -62,38 +62,40 @@ public class ItemTranslator {
             int poseCount = 0;
 
             // 物品中英对照表（双向映射：关键词提取与展示翻译都要用）
-            InputStream inputStream = KilacraftAI.getInstance().getResource("internal/translate/items_CN.yml");
-            if (inputStream == null) {
-                PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/items_CN.yml 文件");
-            } else {
-                FileConfiguration config = YamlConfiguration.loadConfiguration(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+            try (InputStream inputStream = KilacraftAI.getInstance().getResource("internal/translate/items_CN.yml")) {
+                if (inputStream == null) {
+                    PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/items_CN.yml 文件");
+                } else {
+                    FileConfiguration config = YamlConfiguration.loadConfiguration(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
 
-                // 遍历配置中的所有键值对
-                for (String key : config.getKeys(false)) {
-                    String chineseName = config.getString(key);
+                    // 遍历配置中的所有键值对
+                    for (String key : config.getKeys(false)) {
+                        String chineseName = config.getString(key);
 
-                    if (chineseName != null && !chineseName.isEmpty()) {
-                        // 双向映射
-                        englishToChinese.put(key, chineseName);
-                        chineseToEnglish.put(chineseName, key);
-                        itemCount++;
+                        if (chineseName != null && !chineseName.isEmpty()) {
+                            // 双向映射
+                            englishToChinese.put(key, chineseName);
+                            chineseToEnglish.put(chineseName, key);
+                            itemCount++;
+                        }
                     }
                 }
             }
 
             // 姿势对照表（仅展示翻译用，单向即可）
-            InputStream poseStream = KilacraftAI.getInstance().getResource("internal/translate/poses_CN.yml");
-            if (poseStream == null) {
-                PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/poses_CN.yml 文件");
-            } else {
-                FileConfiguration poseConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(poseStream, StandardCharsets.UTF_8));
+            try (InputStream poseStream = KilacraftAI.getInstance().getResource("internal/translate/poses_CN.yml")) {
+                if (poseStream == null) {
+                    PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/poses_CN.yml 文件");
+                } else {
+                    FileConfiguration poseConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(poseStream, StandardCharsets.UTF_8));
 
-                for (String key : poseConfig.getKeys(false)) {
-                    String chineseName = poseConfig.getString(key);
+                    for (String key : poseConfig.getKeys(false)) {
+                        String chineseName = poseConfig.getString(key);
 
-                    if (chineseName != null && !chineseName.isEmpty()) {
-                        poseEnglishToChinese.put(key, chineseName);
-                        poseCount++;
+                        if (chineseName != null && !chineseName.isEmpty()) {
+                            poseEnglishToChinese.put(key, chineseName);
+                            poseCount++;
+                        }
                     }
                 }
             }

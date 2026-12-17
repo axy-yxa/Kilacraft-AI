@@ -42,7 +42,9 @@ public final class PlayerMetaCollector {
      * <p>可在任意线程调用：内部回主线程（Folia 下为玩家所在区域线程）读取，调用方无需再包同步。</p>
      */
     public static String collect(Player player) {
-        if (player == null) {
+        // 离线判定放在同步调用之前：Folia 的 EntityScheduler 对已卸载的实体会直接执行 retired 回调而不跑任务，
+        // 传 null 时任务永远不会执行，只能等到超时。先短路掉离线玩家，同步里再判一次兜住竞态
+        if (player == null || !player.isOnline()) {
             return "";
         }
         // 一次回主线程读完全部字段；同步调用超时会抛异常，由调用方按「无元数据」处理

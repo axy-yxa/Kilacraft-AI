@@ -105,6 +105,11 @@ public abstract class AbstractBukkitQuerySkill implements Skill, ProbeSource {
         }
 
         try {
+            // 离线判定放在同步调用之前：Folia 的 EntityScheduler 对已卸载的实体只执行 retired 回调而不跑任务，
+            // 传 null 时要等到超时才返回
+            if (!player.isOnline()) {
+                return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("玩家已离线")));
+            }
             // 整个 executeActions 回主线程执行：其中的实体状态读取才有可见性保证（见类注释的线程模型）。
             // 同步调用超时会抛 RuntimeException，由下面的 catch 转成技能失败
             SkillResult result = FoliaCompat.callSyncOnEntity(player, () -> executeActions(action, player, context.getEntities()), 5);

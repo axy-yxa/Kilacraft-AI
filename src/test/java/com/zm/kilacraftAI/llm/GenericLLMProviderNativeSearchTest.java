@@ -133,7 +133,7 @@ class GenericLLMProviderNativeSearchTest {
     @DisplayName("带工具的流式响应：上报工具活动，流式期间不露出标记，最终文本附来源")
     void nativeSearchStreamIsParsed() {
         RecordingHandler handler = new RecordingHandler(true, true);
-        SSEParseResult result = provider(URL, MODEL).parseSSEStream(searchStream(), handler, true);
+        SSEParseResult result = provider(URL, MODEL).parseSSEStream(searchStream(), handler, true, false);
 
         assertEquals(List.of(true, false), handler.activities.stream().map(ToolActivity::started).toList());
         assertEquals("Minecraft 26.4", handler.activities.get(0).detail());
@@ -151,7 +151,7 @@ class GenericLLMProviderNativeSearchTest {
     @DisplayName("不带工具的请求走原来的解析：正文原样返回，没有工具活动与来源")
     void plainStreamIsUntouched() {
         RecordingHandler handler = new RecordingHandler(true, true);
-        SSEParseResult result = provider(URL, MODEL).parseSSEStream(searchStream(), handler, false);
+        SSEParseResult result = provider(URL, MODEL).parseSSEStream(searchStream(), handler, false, false);
 
         String raw = "根据报道[citationurl:1]，版本已发布。\n来源链接：[citationurl:1]";
         assertEquals(raw, result.content());
@@ -165,7 +165,32 @@ class GenericLLMProviderNativeSearchTest {
     @DisplayName("标记清掉后只剩空白时按空响应处理")
     void blankAfterCleaningIsEmptyResponse() {
         String sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"来源链接：[citationurl:1]\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
-        assertThrows(EmptyResponseException.class, () -> provider(URL, MODEL).parseSSEStream(sseResponse(sse), new RecordingHandler(true, false), true));
+        assertThrows(EmptyResponseException.class, () -> provider(URL, MODEL).parseSSEStream(sseResponse(sse), new RecordingHandler(true, false), true, false));
+    }
+
+    @Test
+    @DisplayName("允许空结果的调用：模型输出空时不抛异常，原样返回空串")
+    void emptyIsLegalWhenAllowed() {
+        // 对话推荐的提示词要求模型「没有值得推荐的就输出空」，真机上 mimo-v2.6-flash 照做时返回了这样的流
+        String sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null}]}\n\n"
+                + "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+                + "data: [DONE]\n\n";
+        RecordingHandler handler = new RecordingHandler(true, false);
+
+        SSEParseResult result = provider(URL, MODEL).parseSSEStream(sseResponse(sse), handler, false, true);
+
+        assertEquals("", result.content());
+        assertEquals(List.of(), handler.visibleChunks, "空结果不向玩家输出任何片段");
+    }
+
+    @Test
+    @DisplayName("不允许空结果的调用：同样的流仍抛空响应异常")
+    void emptyStillFailsWhenNotAllowed() {
+        String sse = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null}]}\n\n"
+                + "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+                + "data: [DONE]\n\n";
+
+        assertThrows(EmptyResponseException.class, () -> provider(URL, MODEL).parseSSEStream(sseResponse(sse), new RecordingHandler(true, false), false, false));
     }
 
     private void seed(int status) {

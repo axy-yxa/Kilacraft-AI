@@ -65,6 +65,7 @@ class AbstractBukkitQuerySkillThreadModelTest {
     void executeActionsOnlyRunsInsideTheSyncCall() {
         Player player = mock(Player.class);
         when(player.hasPermission("probe.use")).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
         ProbeSkill skill = new ProbeSkill();
 
         // 只拦截 callSyncOnEntity，但**不**执行传入的 supplier——模拟主线程还没来得及处理
@@ -82,6 +83,7 @@ class AbstractBukkitQuerySkillThreadModelTest {
     void executeActionsRunsOnceWhenTheMainThreadRunsTheSupplier() {
         Player player = mock(Player.class);
         when(player.hasPermission("probe.use")).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
         ProbeSkill skill = new ProbeSkill();
 
         try (MockedStatic<FoliaCompat> folia = mockStatic(FoliaCompat.class)) {
@@ -101,6 +103,7 @@ class AbstractBukkitQuerySkillThreadModelTest {
     void syncTimeoutBecomesAFailedResult() {
         Player player = mock(Player.class);
         when(player.hasPermission("probe.use")).thenReturn(true);
+        when(player.isOnline()).thenReturn(true);
         ProbeSkill skill = new ProbeSkill();
 
         try (MockedStatic<FoliaCompat> folia = mockStatic(FoliaCompat.class)) {

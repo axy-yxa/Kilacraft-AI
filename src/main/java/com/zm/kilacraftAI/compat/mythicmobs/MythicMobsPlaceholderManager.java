@@ -8,7 +8,6 @@ import io.lumine.mythic.bukkit.events.MythicPlaceholdersLoadEvent;
 import io.lumine.mythic.core.utils.annotations.MythicPlaceholder;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 
 /**
@@ -49,7 +48,13 @@ public class MythicMobsPlaceholderManager implements Listener {
 
         if (mythicMobs.isEnabled()) {
             // 开服那一次事件已经发过，监听器接不到；直接登记，并提示需要重载清掉负缓存
-            registerInto(io.lumine.mythic.bukkit.MythicBukkit.inst().getPlaceholderManager());
+            io.lumine.mythic.api.skills.placeholders.PlaceholderManager manager =
+                    io.lumine.mythic.bukkit.MythicBukkit.inst().getPlaceholderManager();
+            if (manager == null) {
+                PluginLoggerUtil.error("MythicMobs", I18nService.tr("无法获取 PlaceholderManager"));
+                return;
+            }
+            registerInto(manager);
             PluginLoggerUtil.warn("MythicMobs", I18nService.tr("MythicMobs 已加载完配置，ai.answer 占位符要执行 /mm reload 后才生效"));
         }
         // 未启用时什么都不做：等它的 MythicPlaceholdersLoadEvent
@@ -72,13 +77,6 @@ public class MythicMobsPlaceholderManager implements Listener {
         } catch (Exception | LinkageError e) {
             PluginLoggerUtil.error("MythicMobs", I18nService.tr("占位符注册失败: {}", e.getMessage()), e);
         }
-    }
-
-    /**
-     * 注销监听器（插件禁用时调用）
-     */
-    public void unregister() {
-        HandlerList.unregisterAll(this);
     }
 
 }

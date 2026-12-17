@@ -24,7 +24,8 @@ public final class LLMCompatibilityResolver {
      * V4.1-Flash 发布后 {@code deepseek-flash} 成为 Flash 线的规范名，
      * {@code deepseek-v4-flash} 与 {@code deepseek-v4-flash-vision-exp} 退役（官方暂时仍接受，
      * 自动路由到 V4.1 Flash）。这里统一改写到现行规范名，不再依赖已退役的别名；
-     * 仅内存改写，不修改配置文件。</p>
+     * 官方接口对模型名区分大小写（{@code DeepSeek-Flash} 会被拒绝），所以规范名本身也走这里，
+     * 大小写与首尾空白一律归一。仅内存改写，不修改配置文件。</p>
      *
      * @param model 配置中的模型名
      * @return 兼容后的模型名
@@ -36,8 +37,8 @@ public final class LLMCompatibilityResolver {
 
         String normalized = model.trim();
         return switch (normalized.toLowerCase(Locale.ROOT)) {
-            case "deepseek-chat", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp" -> "deepseek-flash";
-            case "deepseek-reasoner" -> "deepseek-v4-pro";
+            case "deepseek-chat", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-flash" -> "deepseek-flash";
+            case "deepseek-reasoner", "deepseek-v4-pro" -> "deepseek-v4-pro";
             default -> normalized;
         };
     }

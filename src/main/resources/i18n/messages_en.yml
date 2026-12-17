@@ -1980,6 +1980,7 @@ messages:
   "{} 搜索失败，网络异常": "{} search failed, network error"
   "搜索请求超时": "Search request timed out"
   "搜索请求异常": "Search request exception"
+  "玩家已离线": "The player is offline"
 
   # ==================== SuggestionService 对话推荐 ====================
   "LLM 预算熔断中，跳过推荐（玩家 {}）": "LLM budget tripped, skipping suggestions (player {})"

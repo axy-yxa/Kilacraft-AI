@@ -524,7 +524,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             return errorMsg;
                         }
 
-                        SSEParseResult parseResult = parseSSEStream(response, responseHandler, built.nativeSearch());
+                        // 对话推荐的提示词允许模型输出空，空结果不是错误
+                        boolean allowEmpty = cacheCallTypeEnum == CacheCallTypeEnum.SUGGESTION;
+                        SSEParseResult parseResult = parseSSEStream(response, responseHandler, built.nativeSearch(), allowEmpty);
                         // 缓存命中率统计
                         if (cacheCallTypeEnum != null) {
                             recordCacheMetrics(cacheCallTypeEnum, parseResult);
@@ -891,9 +893,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * @param response        HTTP 响应
      * @param responseHandler 响应处理器（流式回调）
      * @param nativeSearch    本次请求是否声明了服务端工具；声明了才解析工具活动、清理引用标记
+     * @param allowEmpty      空结果是否合法。有些调用的提示词本身就允许模型「没有内容就输出空」（如对话推荐），
+     *                        模型照做时不能当成错误：返回空串、不走错误处理，也不打空响应告警
      * @return 解析结果（含完整文本、最后一个 chunk 的 usage 对象与引用）
      */
-    SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler, boolean nativeSearch) {
+    SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler, boolean nativeSearch, boolean allowEmpty) {
         ResponseBody body = response.body();
         if (body == null) {
             // 响应体为空：走 handleError 清占位符 + 提示玩家，避免卡在"正在思考中"
@@ -1035,6 +1039,10 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         }
         // 清掉标记后可能只剩空白，同样按空响应处理
         if (result.isEmpty() || (nativeSearch && result.isBlank())) {
+            if (allowEmpty) {
+                // 调用方允许空结果（提示词就要求模型「没有就输出空」），直接返回空串
+                return new SSEParseResult("", lastUsage, lastAnnotations);
+            }
             PluginLoggerUtil.warn("LLM请求", I18nService.tr("LLM 返回空响应，共收到 {} 个 SSE chunk，最近原始数据: {}", chunkCount, String.join(" | ", recentRawChunks)));
             throw new EmptyResponseException(I18nService.tr("AI 暂时无法回复，请稍后再试"));
         }

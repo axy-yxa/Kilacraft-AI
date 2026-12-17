@@ -36,6 +36,9 @@ class LLMCompatibilityResolverTest {
     void caseAndWhitespaceTolerant() {
         assertEquals("deepseek-flash", LLMCompatibilityResolver.resolveModel(" DeepSeek-CHAT "));
         assertEquals("deepseek-flash", LLMCompatibilityResolver.resolveModel("DEEPSEEK-V4-FLASH"));
+        // 官方接口区分大小写，规范名写成了大写也要能归一
+        assertEquals("deepseek-flash", LLMCompatibilityResolver.resolveModel("DeepSeek-Flash"));
+        assertEquals("deepseek-v4-pro", LLMCompatibilityResolver.resolveModel("DEEPSEEK-V4-PRO"));
     }
 
     @Test
