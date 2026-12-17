@@ -25,10 +25,11 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 mvn -o clean test
 ```
 
-- **测试规模**：约 100 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **测试规模**：约 125 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
-- **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
+- **改完代码只跑到 `test`，不要主动 `package`**：AI 代理改完代码，验证止于 `mvn -o clean test`（编译 + 单测通过即可）。**不要顺手执行 `mvn package`、不要替维护者产出 jar**——维护者往服务器上部署真机测试时会自己重新打包，代理打的包既多余，又可能因为中间还有未提交的改动而与最终发布物不一致。只有维护者明确要求打包时才执行。
+- **产物**（供参考，由维护者构建）：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。Gitee 发布包用 `-Pgitee`（默认中文），GitHub 包用默认 profile（默认英文）。
 - **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6.8 与 `compat-stubs/README.md`。
 - **版本号**：改 `pom.xml` 的 `<version>`；`plugin.yml` 用 `${project.version}` 占位符自动跟随——两处不要写死不一致。
 - **红线**：任何代码/资源改动后，提交前必须 `mvn -o clean test` 通过；只改注释也要编译验证。
