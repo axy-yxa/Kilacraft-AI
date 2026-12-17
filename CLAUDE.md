@@ -25,11 +25,11 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 mvn -o clean test
 ```
 
-- **测试规模**：约 125 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
-- **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
-- **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
+- **全部测试通过才算改动合格**。不在此记录测试数量——以 `mvn test` 的输出为准。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **surefire 配置**见 `pom.xml`：单 JVM、有 fork 超时；`argLine` 带 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在新版 JDK 上需要它），改 surefire 配置时不要丢掉。
+- **只跑某个测试类**：`mvn -o test -Dtest=<测试类名>`。
 - **改完代码只跑到 `test`，不要主动 `package`**：AI 代理改完代码，验证止于 `mvn -o clean test`（编译 + 单测通过即可）。**不要顺手执行 `mvn package`、不要替维护者产出 jar**——维护者往服务器上部署真机测试时会自己重新打包，代理打的包既多余，又可能因为中间还有未提交的改动而与最终发布物不一致。只有维护者明确要求打包时才执行。
-- **产物**（供参考，由维护者构建）：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。Gitee 发布包用 `-Pgitee`（默认中文），GitHub 包用默认 profile（默认英文）。
+- **产物**（供参考，由维护者构建）：shade 后的主插件 jar + `maven-assembly-plugin` 产出的 `Kilacraft-Skill-API` jar（第三方技能开发用的 SPI 包，见 §4）。发布渠道与 profile 的对应关系见 §8。
 - **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6.8 与 `compat-stubs/README.md`。
 - **版本号**：改 `pom.xml` 的 `<version>`；`plugin.yml` 用 `${project.version}` 占位符自动跟随——两处不要写死不一致。
 - **红线**：任何代码/资源改动后，提交前必须 `mvn -o clean test` 通过；只改注释也要编译验证。
@@ -38,20 +38,20 @@ mvn -o clean test
 
 ## 2. 代码架构
 
-### 2.1 启动与生命周期（`KilacraftAI.java`）
+### 2.1 启动与生命周期（`KilacraftAI`）
 
-`onEnable()`（`KilacraftAI.java:225`）按严格顺序初始化：
+`onEnable()` 按严格顺序初始化（行号会漂移，按方法名找）：
 
 1. `instance = this`（单例）→ `saveDefaultConfig()`
-2. `initializeManagers()`（:251）：config → i18n → language → personalities → conversation → **数据库**（:268，含 EventCollector / Profile / SocialGraph / 持久化与定时任务；失败则 `databaseManager=null` 降级继续启动）
-3. `initializeKnowledgeSystem()`（:326）：加载知识库 → **`new LLMManager()`**（:332）→ KnowledgeRetriever（注入 BM25 参数）→ buildChunkCache / computeAvgDocLength → 条件初始化 Embedding → 词典 → InternalEnumRegistry
+2. `initializeManagers()`：config → i18n → language → personalities → conversation → **数据库**（含 EventCollector / Profile / SocialGraph / 持久化与定时任务；失败则 `databaseManager=null` 降级继续启动）
+3. `initializeKnowledgeSystem()`：加载知识库 → **`new LLMManager()`** → KnowledgeRetriever（注入 BM25 参数）→ buildChunkCache / computeAvgDocLength → 条件初始化 Embedding → 词典 → InternalEnumRegistry → ItemTranslator
 4. StreamOutput → SoundEffect → **ResponsePipeline**（AIResponsePipeline）→ **LLMOutputCoordinator**（内含 LLMAnalysisService + **LLMBudgetManager**，全局 LLM 预算与熔断）
-5. `initializeChatAndCommands()`（:663）：注册 `/kilacraft` + ChatListener + LoginGreetingHandler
-6. MythicMobs 占位符：挂官方事件 `MythicPlaceholdersLoadEvent` 的监听器（:691，需 JDK ≥21；登记在事件回调里完成）
-7. `initializeSkillsSystem()`（:715）：SkillConfig + IntentPrompt + **SkillManager + registerDefaultSkills**（:759）→ **SkillSecurityFilter**（:728）→ PendingResumeManager → IntentRecognizer → 延迟 20 tick 经 SkillRegistry 发现第三方 SPI 技能
-8. Admin 系统（ServerHealthGuardian 三重依赖：DB + 开关 + 诊断模型；Spark 检测失败 2 分钟重试）→ **`initializePlayerWatchSystem()`**（跨玩家上下线订阅：PlayerWatchService + PlayerWatchSkill）→ **`initializeWatchSystem()`**（玩家自定义监听：WatchConfigManager + WatchService 单例 Listener init + WatchSkill，依赖 skillManager 就绪）→ Metrics → 启动横幅（含异步 UpdateChecker）
+5. `initializeChatAndCommands()`：注册 `/kilacraft` + ChatListener + LoginGreetingHandler
+6. MythicMobs 占位符：挂官方事件 `MythicPlaceholdersLoadEvent` 的监听器（需 JDK ≥21；登记在事件回调里完成）
+7. `initializeSkillsSystem()`：SkillConfig + IntentPrompt + **SkillManager + registerDefaultSkills** → **SkillSecurityFilter** → PendingResumeManager → IntentRecognizer → 延迟若干 tick 经 SkillRegistry 发现第三方 SPI 技能
+8. Admin 系统（ServerHealthGuardian 三重依赖：DB + 开关 + 诊断模型；Spark 检测失败会定时重试）→ **`initializePlayerWatchSystem()`**（跨玩家上下线订阅：PlayerWatchService + PlayerWatchSkill）→ **`initializeWatchSystem()`**（玩家自定义监听：WatchConfigManager + WatchService 单例 Listener init + WatchSkill，依赖 skillManager 就绪）→ Metrics → 启动横幅（含异步 UpdateChecker）
 
-**`onDisable()`（:1014）顺序敏感**，违反会丢消息或竞态：先 cleanup 各 Manager → `taskScheduler.shutdownAll()`（必须在 persistence flushAll **之前**）→ persistence.shutdown → profile.flushAll → **`FoliaCompat.shutdownIOPool()`（必须在 database.shutdown **之前**，否则异步写入因连接池关闭失败丢消息）** → database.shutdown → llm.shutdownAll → **`PendingResumeManager.clearAll()`**（高风险待确认操作绝不跨重启复活）。改 onDisable 务必保持这个顺序。
+**`onDisable()` 顺序敏感**，违反会丢消息或竞态：先 cleanup 各 Manager → `taskScheduler.shutdownAll()`（必须在 persistence flushAll **之前**）→ persistence.shutdown → profile.flushAll → **`FoliaCompat.shutdownIOPool()`（必须在 database.shutdown **之前**，否则异步写入因连接池关闭失败丢消息）** → database.shutdown → llm.shutdownAll → **`PendingResumeManager.clearAll()`**（高风险待确认操作绝不跨重启复活）。改 onDisable 务必保持这个顺序。
 
 **条件加载**（`plugin.yml`）：GlobalMarketPlus → 市场技能 + 事件采集；CMI → CMI 技能；Spark → 健康守护采样——三者走 `softdepend`（它们先启用，本插件再挂接）；Vault 仅声明、代码内无硬集成。**MythicMobs 走 `loadbefore`**（本插件先启用，JDK21+）——必须在它启用之前挂好 `MythicPlaceholdersLoadEvent` 的监听器才接得住开服那一次事件，原因见 §7，不要改回 `softdepend`。
 
@@ -77,7 +77,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 ```
 
 **关键咽喉与不变量**：
-- **玩家数据隔离唯一咽喉**：`SkillManager.executeSkillByIntent`（`SkillManager.java:183`）调 `SkillSecurityFilter.sanitize`，拦截器**始终运行、不可跳过**（§6.4）。
+- **玩家数据隔离唯一咽喉**：`SkillManager.executeSkillByIntent` 调 `SkillSecurityFilter.sanitize`，拦截器**始终运行、不可跳过**（§6.4）。
 - **后台 LLM 调用绝不打扰玩家**：意图识别 / 续体分类统一用 `buildSilentHandler`（`SkillIntentRecognizer`），`isStreamOutputEnabled()=false`。
 - **§c 错误信号协议**（§2.4）。
 - **原生联网搜索只进玩家主动对话**：请求只有在调用类型为 `NORMAL_CHAT`、非 JSON 输出、且处理器 `allowsServerTools()` 为真时才声明服务端工具（`DeepSeekServerTools.shouldAttach`）；能力以探测结论为准，不确定一律不带。回复里的 `[citationurl:N]` 只删除、不编号——它的 N 与返回的来源对不上。内置 `web_search` 技能没能完成而原生搜索可用时，回退不注入失败提示（`AIRequestHandler.nativeSearchTakesOver`），否则模型会照着提示说「联网搜索未配置」。
@@ -85,60 +85,62 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 
 ### 2.3 线程与并发模型
 
-- **IO 线程池** `FoliaCompat.getIOPool()`（`FoliaCompat.java:76`）：核心=CPU，最大=`min(CPU*4,128)`，队列满**丢弃 + warn（绝不阻塞主线程）**，daemon。所有 LLM / 知识库 / Embedding I/O、审计日志写库都走这里。
-- **整条链路用 `CompletableFuture` 串联**：识别 → 分发 → 执行 → 二次分析 → 输出；关键阶段 `.orTimeout(120s/60s)`；`.exceptionally` 经 `formatAsyncError` 解包 `CompletionException` / `TimeoutException`。
-- **LLM 请求**：`CompletableFuture.supplyAsync(..., getIOPool())`，OkHttp 同步 `execute()` 跑在 IO 线程；OkHttp 连接池容量 = IO_POOL 最大线程数。
-- **在途请求取消**：`GenericLLMProvider.inFlightCalls`（UUID→Set<Call>），玩家下线 `cancelInFlight` 中断未完成调用（`GenericLLMProvider.java:96`）。
-- **必须主线程/区域线程**：一切 Bukkit API（玩家操作、BossBar、Scoreboard、命令派发）经 `FoliaCompat.runTask`/`callSync`/`dispatchCommand`。**玩家绑定 API（`getTargetBlock` 等）在 Folia 必须用 `callSyncOnEntity`**（EntityScheduler），否则报 `getCurrentWorldData() is null`（`FoliaCompat.java:347`）。
-- **配置热重载用 volatile + 不可变快照发布**（非 clear+put），避免读线程命中空/半 Map（典型：`OutputConfigManager.java:46,113`）。新增任何缓存型 Manager 遵循此模式。
+- **IO 线程池** `FoliaCompat.getIOPool()`：核心=CPU，最大=`min(CPU*4,128)`，队列满**丢弃 + warn（绝不阻塞主线程）**，daemon。所有 LLM / 知识库 / Embedding I/O、审计日志写库都走这里。
+- **整条链路用 `CompletableFuture` 串联**：识别 → 分发 → 执行 → 二次分析 → 输出；关键阶段 `.orTimeout(...)`；`.exceptionally` 经 `formatAsyncError` 解包 `CompletionException` / `TimeoutException`。
+- **LLM 请求**：`CompletableFuture.supplyAsync(..., getIOPool())`，OkHttp 同步 `execute()` 跑在 IO 线程；OkHttp 连接池容量与 IO 线程池最大线程数一致。
+- **在途请求取消**：`GenericLLMProvider.inFlightCalls`（UUID→Set<Call>），玩家下线 `cancelInFlight` 中断未完成调用。
+- **必须主线程/区域线程**：一切 Bukkit API（玩家操作、BossBar、Scoreboard、命令派发）经 `FoliaCompat.runTask`/`callSync`/`dispatchCommand`。**玩家绑定 API（`getTargetBlock` 等）在 Folia 必须用 `callSyncOnEntity`**（EntityScheduler），否则报 `getCurrentWorldData() is null`。读实体状态的完整规则见 §6.5。
+- **配置热重载用 volatile + 不可变快照发布**（非 clear+put），避免读线程命中空/半 Map（典型：`OutputConfigManager`）。新增任何缓存型 Manager 遵循此模式。
 
 ### 2.4 §c 错误信号协议（关键不变量）
 
 所有 LLM 错误返回**必须**经 `LLMResponseUtil.errorResponse(msg)` 构造，统一 `§c` 前缀；正常 LLM 自然语言回复不会以 `§c` 开头。靠 `LLMResponseUtil.isErrorResponse(...)` 判定：
 
-- **错误响应不写对话历史**：`handleNormalAIRequest` 的 `thenAccept`（`AIRequestHandler.java:376`）命中 `isErrorResponse` 直接 return；意图识别各 `parseXxx` 命中直接判非技能/无效返回。这避免把错误串当真实回复污染历史、避免误导性「JSON 解析失败」日志。
+- **错误响应不写对话历史**：`AIRequestHandler` 处理普通回复的 `thenAccept` 命中 `isErrorResponse` 直接 return；意图识别各 `parseXxx` 命中直接判非技能/无效返回。这避免把错误串当真实回复污染历史、避免误导性「JSON 解析失败」日志。
 - **新增任何 LLM 错误返回路径必须用 `errorResponse()`**，否则破坏此不变量。
 
 ---
 
 ## 3. 包组织结构
 
-包根 `src/main/java/com/zm/kilacraftAI/`（约 216 个类）。
+包根 `src/main/java/com/zm/kilacraftAI/`。按职责分包，新增顶层包时在此登记一行：
 
 | 包 | 职责 |
 |----|------|
 | `(root)` | `KilacraftAI` 主类（生命周期、单例、技能注册、Spark/Admin 初始化） |
-| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器（reload/clear/chat/knowledge/plugins/personalities/tasks/profile/notify/usage/history/memory/skills/run/doctor/about）+ TabCompleter |
-| `common/enums` | 枚举（权限 `PluginPermissionEnum`、输出载体/场景（含 `OutputScenarioEnum.GUARDIAN`）、对话来源（含 `ConversationSourceEnum.GUARDIAN`）、权限（含 `PluginPermissionEnum.GUARDIAN`）等） |
-| `common/util` | 工具类：`PluginLoggerUtil`（自带 i18n）、`LLMResponseUtil`（§c 协议）、`FoliaCompat` 委托等 |
+| `command` / `command/impl` | `/kilacraft` 命令分发（`KilacraftCommand`）+ 各子命令处理器 + TabCompleter |
+| `common/enums` | 枚举（权限 `PluginPermissionEnum`、输出载体/场景、对话来源、LLM 调用类型 `CacheCallTypeEnum` 等） |
+| `common/util` | 工具类：`PluginLoggerUtil`（自带 i18n）、`LLMResponseUtil`（§c 协议）、`SilentCallHandlerFactory`（后台静默调用）等 |
 | `compat/folia` | `FoliaCompat` + `FoliaReflection`：Spigot/Folia 调度抽象、IO 线程池、命令派发 |
-| `compat/{cmi,globalmarketplus,mythicmobs}` | 第三方插件条件集成（市场/CMI/MythicMobs 占位符） |
-| `config` | 各 ConfigManager（config/llm/output/knowledge/personalities/intent_prompts/greeting/admin/database/skill/**watch**），`LanguageManager` |
+| `compat/{cmi,globalmarketplus,mythicmobs}` | 第三方插件条件集成（市场/CMI/MythicMobs 占位符），选型规则见 §6.8 |
+| `config` | 各 ConfigManager（config/llm/output/knowledge/personalities/intent_prompts/greeting/admin/database/skill/watch）、`LanguageManager` |
 | `db` / `db/dao` / `db/model` / `db/service` | 持久化：`DatabaseManager`/`SchemaManager`（迁移）、H2/MySQL Provider、各 DAO、`ConversationPersistenceService`（write-behind） |
 | `handler` / `handler/impl` | `AIRequestHandler`（请求编排）、`AIResponseHandler`/`PlayerResponseHandler` |
 | `i18n` | `I18nService`（zh-key 翻译引擎）、`TextProcessorFactory`/`ChineseTextProcessor`/`EnglishTextProcessor`（关键词提取） |
 | `listener` | 事件监听：`ChatListener`、`PrivateChatListener`、`TpaListener`、`AdminListener` |
-| `llm` | `LLMManager`、`LLMProvider` 接口、`GenericLLMProvider`（SSE 流式、在途取消、思考模式治理、原生联网搜索接线）、`DeepSeekServerTools`（服务端工具能力探测）、`CitationProcessor` / `ToolActivity`（引用清理、工具活动） |
+| `llm` | `LLMManager`、`LLMProvider` 接口、`GenericLLMProvider`（SSE 流式、在途取消、思考模式治理、原生联网搜索接线）、`DeepSeekServerTools`（服务端工具能力探测）、`LLMCompatibilityResolver`（模型名与 API 地址归一）、`CitationProcessor` / `ToolActivity`（引用清理、工具活动） |
 | `metrics` | bStats 统计（`MetricsBootstrap`） |
 | `model/**` | 数据模型：`bukkit`/`event`/`greeting`/`knowledge`/`notification`/`profile` |
 | `scheduler` | 定时任务调度（分布式水位锁、社交衰减、对话/事件清理） |
 | `service/playerwatch` | **跨玩家上下线订阅**：`PlayerWatchService`（内存订阅 + Bukkit Listener）。社交订阅，与玩家请求流水线独立 |
-| `service/watch` | **玩家自定义监听系统（WatchSkill）**：`WatchService`（内存态监听 + 双模式 + 轮询定时器 + 延迟删除 + 事件 Listener 管理）、`WatchMode`（POLLING/EVENT）、`PlayerWatchListener`（每玩家一实例，12 事件）、`WatchEventTypes`/`WatchConstants`、`ProbeValue`/`ConditionEvaluator`（取值+判定）。轮询型执行 skill action，事件型监听 Bukkit 事件 |
-| `service/conversation` | `ConversationManager`（内存历史，上限 100） |
-| `service/{event,greeting,health,knowledge,notification,output,player,profile,translate,update}` | 各业务服务（事件采集、问候、健康监控、RAG、通知、输出管线——`AIResponsePipeline` / `StreamOutputManager` / `MessageDispatcher`，产出只留标题与保留链接两种形态的 `FormattedMessage`，CHAT 载体把链接渲染成可点击组件、玩家实时元数据采集、画像、物品翻译、版本检查） |
+| `service/watch` | **玩家自定义监听系统（WatchSkill）**：`WatchService`（内存态监听 + 双模式 + 轮询定时器 + 延迟删除 + 事件 Listener 管理）、`WatchMode`（POLLING/EVENT）、`PlayerWatchListener`（每玩家一实例）、`ProbeValue`/`ConditionEvaluator`（取值+判定）。轮询型执行 skill action，事件型监听 Bukkit 事件 |
+| `service/conversation` | `ConversationManager`（内存历史，有上限） |
+| `service/{event,greeting,health,knowledge,notification,output,player,profile,translate,update}` | 各业务服务（事件采集、问候、健康监控、RAG、通知、输出管线——`AIResponsePipeline` / `StreamOutputManager` / `MessageDispatcher`、玩家实时元数据采集 `PlayerMetaCollector`、画像、物品与姿势翻译 `ItemTranslator`、版本检查） |
+| `service/websearch` | 联网搜索供应商抽象 `SearchProvider` 与各厂商实现（含 `DeepSeekSearchProvider`） |
 | `skills/framework(/resume,task)` | 技能框架核心：`Skill`/`SkillProvider` SPI、`SkillManager`/`SkillRegistry`、`SkillSecurityFilter`、`SkillIntentRecognizer`、`TaskExecutor`、`LLMAnalysisService`、`PendingResumeManager` |
-| `skills/{admin,playerwatch,watch,bukkit,cmi,command,globalmarketplus,utility}` | 内置技能实现（`skills/playerwatch` = 跨玩家订阅入口 `PlayerWatchSkill`；`skills/watch` = 玩家自定义监听入口 `WatchSkill`） |
+| `skills/{admin,playerwatch,watch,bukkit,cmi,command,globalmarketplus,utility,websearch,webfetch}` | 内置技能实现。`skills/bukkit` 下的只读查询技能继承 `AbstractBukkitQuerySkill`（线程模型见 §6.5）；`skills/webfetch` 含页面缓存 `FetchedPageCache` |
 
 ---
 
 ## 4. 技能（Skill）框架要点
 
-- **SPI 接入**：第三方以 `Kilacraft-Skill-API` jar 作 compileOnly 依赖，在 `onEnable` 用 Bukkit `ServicesManager` 注册 `SkillProvider`。**版本兼容**：`SkillRegistry.discoverAndRegister`（`SkillRegistry.java:36`）运行期反射预检，旧版（< Kilacraft-Skill-API 2.0.2）会被跳过并 warn，**不是构建期检查**。同名冲突不覆盖。
-- **Phase 2 动态上下文注入（内部增强，不进 SPI）**：`SkillIntentRecognizer.buildPhase2SkillDescription` 组装每个选中 skill 的提示词时，按 `instanceof DynamicContextProvider` 判断——实现的 skill 可向 Phase 2 提示词追加运行时动态内容（如 WatchSkill 注入可监听列表：遍历 `instanceof ProbeSource` 的 skill 输出可监听 action + 列出事件型监听类型）。`DynamicContextProvider` 是 `skills/framework` 下的**内部接口**，不在 SPI jar 白名单内（`src/assembly/skill-api.xml` 只含 Skill/SkillContext/SkillResult/SkillStatus/SkillIntent/SkillProvider 6 个 class），第三方无法访问。需要注入动态内容的内置 skill 自己实现该接口即可，无需改 `Skill` 契约。`ProbeSource`（声明可监听的只读 action）同理是内部接口不进 SPI。
-- **权限过滤唯一真源**：`SkillManager.getAvailableSkills`（`SkillManager.java:107`）。意图识别提示词、`/kila skills`、`/kila run` 三处都必须调它，保证同源。
-- **执行咽喉**：`executeSkillByIntent`（`SkillManager.java:160`）= 校验 → **安全消毒** → 执行 → 统计 + 异步审计写库 + NEED_INFO 续体捕获。
+- **SPI 接入**：第三方以 `Kilacraft-Skill-API` jar 作 compileOnly 依赖，在 `onEnable` 用 Bukkit `ServicesManager` 注册 `SkillProvider`。**版本兼容**：`SkillRegistry.discoverAndRegister` 运行期反射预检，旧版 API 编译的技能会被跳过并 warn，**不是构建期检查**。同名冲突不覆盖。
+- **SPI 白名单**：`src/assembly/skill-api.xml` 决定哪些 class 进 SPI jar。目前只有 `skills/framework` 下的契约类（Skill / SkillContext / SkillResult / SkillStatus / SkillIntent / SkillProvider / SkillEntityHelper）。往白名单里加东西是对外契约变更，需与维护者确认。
+- **Phase 2 动态上下文注入（内部增强，不进 SPI）**：`SkillIntentRecognizer.buildPhase2SkillDescription` 组装每个选中 skill 的提示词时，按 `instanceof DynamicContextProvider` 判断——实现的 skill 可向 Phase 2 提示词追加运行时动态内容（如 WatchSkill 注入可监听列表：遍历 `instanceof ProbeSource` 的 skill 输出可监听 action + 列出事件型监听类型）。`DynamicContextProvider` 与 `ProbeSource`（声明可监听的只读 action）都是 `skills/framework` 下的**内部接口**，不在 SPI 白名单内，第三方无法访问。需要注入动态内容的内置 skill 自己实现该接口即可，无需改 `Skill` 契约。
+- **权限过滤唯一真源**：`SkillManager.getAvailableSkills`。意图识别提示词、`/kila skills`、`/kila run` 三处都必须调它，保证同源。
+- **执行咽喉**：`SkillManager.executeSkillByIntent` = 校验 → **安全消毒** → 执行 → 统计 + 异步审计写库 + NEED_INFO 续体捕获。
 - **`SkillResult.message` 必须裸文本**（无 `[STATUS]` 前缀），前缀由归一化层统一加；`needInfo()` 是第三方实现「二次确认/补全信息」的官方契约。
-- **Bukkit API 数据驱动技能**：`apis.yml`（`apis_<lang>.yml`）+ `BukkitAPIExecutor` 反射执行。**字段名三处同步**：`BukkitAPIExecutor.extractThreadSafeData`（Folia 数据提取）↔ `GenericBukkitAPISkill` 格式化 ↔ `TaskExecutor` 占位符 `{step_x.field}`——改任一处字段名必须同改另两处。主线程访问的 API 须登记 `MAIN_THREAD_METHODS`（`BukkitAPIExecutor.java:170`）。
+- **Bukkit 只读查询技能**：每个技能一个 `skills/bukkit/<Name>Skill.yml`（+ `_en`）描述 action 与参数，Java 侧继承 `AbstractBukkitQuerySkill` 实现 `executeActions`。线程模型由基类统一保证（§6.5），handler 只读状态、组装结果。**字段名三处同步**：handler 放进 `SkillResult.data` 的键 ↔ `TaskExecutor` 多步占位符 `{step_x.field}` ↔ 技能 yml 里对返回字段的描述——改任一处字段名必须同改另两处。
 - **NEED_INFO 续体**：`PendingResumeManager` 每玩家一槽位，`save`/`claim` 原子。多步任务续体**只重放当前那一个 step**，不重展开整个 TaskPlan——这是**有意设计**（§7）。
 
 ---
@@ -216,33 +218,31 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 
 **一切调度经 `FoliaCompat`，绝不直接 `Bukkit.getScheduler()`**（Folia 无全局主线程）。Folia 检测靠 `RegionizedServer` 类探测（非接口存在，避免 Paper 分支误判）。命令派发：Folia 下对 Player 用 `EntityScheduler`、非玩家用 `GlobalRegionScheduler`。
 
-**读实体、玩家、世界、方块的状态必须回主线程**（事故预防 | 2026-12-17）：
+**读实体、玩家、世界、方块的状态必须回主线程**：
 
-- **哪些线程不是主线程**：`Skill.execute()`（跑在 `KilacraftAI-IO-*` 线程池）、`CompletableFuture.supplyAsync` / 任何 executor 的 lambda、LLM 请求前后在 IO 线程上构造提示词的代码（`PlayerMetaCollector`、问候、对话推荐、画像分析、PlayerWatch、WatchSkill 等）、`AsyncPlayerChatEvent` 等 Bukkit 异步事件、`runAsyncTimer` 的轮询线程。`@EventHandler` 方法默认在主线程，除非事件类名以 `Async` 开头。
+- **哪些线程不是主线程**：`Skill.execute()`（跑在 IO 线程池上）、`CompletableFuture.supplyAsync` / 任何 executor 的 lambda、LLM 请求前后在 IO 线程上构造提示词的代码（`PlayerMetaCollector`、问候、对话推荐、画像分析、PlayerWatch、WatchSkill 等）、`AsyncPlayerChatEvent` 等 Bukkit 异步事件、`runAsyncTimer` 的轮询线程。`@EventHandler` 方法默认在主线程，除非事件类名以 `Async` 开头。
 - **为什么**：实体的**姿势、潜行、疾跑、游泳、睡眠、氧气**等存在 NMS 的 `SynchedEntityData` 里，底层是**普通数组**（无 volatile、无锁），主线程每 tick 写，异步线程读没有 happens-before 保证——真机上玩家在飞行，技能却返回「站立」（实体的初始姿态）。另一些字段（生命、食物、游戏模式、飞行速度）是普通字段，Paper 还给 `getHealth` 单独做了异步缓存，所以它们「多数时候」读得对——这正是这类问题长期没被发现的原因：**同一批读取里一部分对一部分错**。
-- **已经怎么做**：`AbstractBukkitQuerySkill.execute` 把整个 `executeActions` 交给 `callSyncOnEntity` 在主线程执行（5 个 Bukkit 查询技能、约 45 个 action 一处覆盖，由 `AbstractBukkitQuerySkillThreadModelTest` 锁死契约）；`PlayerMetaCollector.collect` 内部自己回主线程一次读完全部字段，调用方直接调即可；`CMISkill` 的两个查询各自回主线程。**在 handler 内部不要再包一层 `callSync`**——线程模型的职责只归基类，handler 直接读。
-- **新技能怎么写**：读 `Player` / `LivingEntity` / `Entity` 状态的技能，要么继承 `AbstractBukkitQuerySkill`，要么自己在 `execute` 里经 `FoliaCompat.callSyncOnEntity(player, () -> …, 5)` 执行读取；读 `World` / `Block` / `Server` 经 `FoliaCompat.callSync(...)`。需要多个字段就**一次回主线程全部读完**，不要为每个字段各跑一次同步调用。
-- **性能**：一次查询在主线程上只花几十微秒，成本几乎全在等主线程下一个 tick（≤50ms），相对秒级的 LLM 请求可忽略。handler 里不要做 IO、网络、LLM 调用——那些必须留在 IO 线程。
+- **已经怎么做**：`AbstractBukkitQuerySkill.execute` 把整个 `executeActions` 交给 `callSyncOnEntity` 在主线程执行（所有 Bukkit 查询技能一处覆盖，由 `AbstractBukkitQuerySkillThreadModelTest` 锁死契约）；`PlayerMetaCollector.collect` 内部自己回主线程一次读完全部字段，调用方直接调即可；`CMISkill` 的查询各自回主线程。**在 handler 内部不要再包一层 `callSync`**——线程模型的职责只归基类，handler 直接读。
+- **新技能怎么写**：读 `Player` / `LivingEntity` / `Entity` 状态的技能，要么继承 `AbstractBukkitQuerySkill`，要么自己在 `execute` 里经 `FoliaCompat.callSyncOnEntity(player, () -> …, timeout)` 执行读取；读 `World` / `Block` / `Server` 经 `FoliaCompat.callSync(...)`。需要多个字段就**一次回主线程全部读完**，不要为每个字段各跑一次同步调用。**离线判定放在同步调用之前**：Folia 的 `EntityScheduler.run` 对已卸载的实体不执行任务，只能等到超时。
+- **性能**：一次查询在主线程上只花几十微秒，成本几乎全在等主线程下一个 tick，相对秒级的 LLM 请求可忽略。handler 里不要做 IO、网络、LLM 调用——那些必须留在 IO 线程。
 - **超时行为**：`callSync*` 超时**抛 `RuntimeException`**，不返回 null——调用后的 `== null` 判的是被调 API 自身的可空返回（如 `getTargetBlock` 瞄不到方块），不是超时。不要为超时另写分支；异常由 `SkillManager` 统一兜成技能失败并记日志。
 - **不需要回主线程的**：纯计算、读插件自己的缓存/配置、读已经拷贝出来的快照数据、`Bukkit.getPlayer` / `isOnline`（在线玩家表是并发容器）。
 
-### 6.6 批量修改安全规范（事故预防 | 2026-07-25）
+### 6.6 批量修改安全规范
 
-**背景**：一次跨 26 个文件的批量代码修改导致了 100+ 编译错误，用户通过 IDE 本地历史耗时恢复。根因是无约束的批量修改 + 无安全网。
+**背景**：无约束的跨大量文件批量修改曾导致过上百个编译错误，且没有安全网可回退。
 
 **强制规则**：
 
 1. **批量修改前必须先 snapshot**：任何涉及超过 3 个文件的代码修改操作，执行前必须跑 `mvn -o clean test` 确认当前基准通过，并提示用户 `git stash` 或 commit 保护未提交工作。确认后才可开始。
-
 2. **出问题立即停止，禁止自行修复**：如果批量操作后 `mvn -o compile` 失败，第一条规则是**停止一切操作，报告用户**。绝不执行 `git checkout`、`git stash apply`、`git show :$f` 等对工作目录/暂存区有副作用的命令——这些操作的连锁影响对用户不可见，会毁灭性恶化局面。
-
-3. **强制验证门槛**：每完成一个独立功能模块的代码修改后，必须 `mvn -o clean test` 通过。上一个模块验证未通过前，绝不进入下一个模块。
+3. **强制验证门槛**：每完成一个独立功能模块的代码修改后，必须 `mvn -o clean test` 通过。上一个模块验证未通过前，绝不进入下一个。
 
 ---
 
-### 6.7 逆向第三方实现时的验证规范（事故预防 | 2026-12-17）
+### 6.7 逆向第三方实现时的验证规范
 
-**背景**：修 MythicMobs 占位符加载顺序时，靠反编译字节码下结论，连续两轮都错——第一轮把 `enable()` 里的代码误读成构造函数，据此写出的修复让问题比修复前更糟（连 `/mm reload` 都救不回来）；第二轮用 `awk` 截取一个方法，脚本在第 30 行提前退出，漏掉了方法末尾 30 行里的**官方事件**，于是断言「没有回调能插进去」，还差点让维护者在两个次优方案里做选择。两次都是维护者（「不可能没有官方方案」）和真机日志纠正的。
+**背景**：靠反编译字节码下结论时，出过两类错——把一个方法体误读成构造函数，据此写出的修复比修复前更糟；用脚本截取方法时脚本提前退出，漏掉了方法末尾的官方事件，于是断言「没有回调能插进去」，差点让维护者在次优方案里做选择。两次都是维护者和真机日志纠正的。
 
 **强制规则**：
 
@@ -299,9 +299,9 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 
 ---
 
-### 6.9 提交前自审（强制 | 2026-12-17）
+### 6.9 提交前自审（强制）
 
-**背景**：同一天里，AI 代理写完就提交的改动中，有三处是几小时后自己审查出来的——`callSync*` 超时是抛异常不是返回 null（刚把这条写进规范，转头就写了一个永远不成立的 null 分支）；把 `isOnline()` 挪到同步调用之后，Folia 下离线玩家会等满 5 秒超时；`BukkitAPIResultFormatterTest` 全部跑在默认中文环境，英文分支一次都没测过。「`mvn test` 通过」只证明测试覆盖到的地方没错，**不证明改动的意图达成了**。
+**背景**：写完就提交的改动里，有几处是几小时后自己审查出来的——刚把「`callSync*` 超时抛异常不返回 null」写进规范，转头就写了一个永远不成立的 null 分支；把 `isOnline()` 挪到同步调用之后，Folia 下离线玩家会等满超时；一个测试全部跑在默认中文环境，英文分支一次都没测过。「`mvn test` 通过」只证明测试覆盖到的地方没错，**不证明改动的意图达成了**。
 
 **自审的时机**：`mvn -o clean test` 通过之后、`git commit` 之前。**每次提交都做**，改动再小也做；连续多次提交时每次单独做，不要攒到最后一起过。
 
@@ -339,23 +339,25 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **`DatabaseManager.createProvider` 先 initialize 再发布 volatile**：否则 reload 期间异步刷盘拿到半成品 Provider 抛 NPE。
 - **H2/MySQL 双兼容 SQL 约束**：`value` 列名反引号、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引存在性。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
-- **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置时，对响应做 gzip 的端点（DeepSeek 官方接口对流式、非流式都会压缩）返回的压缩字节会被当成文本读，表现为「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压——服务端收到的请求与压缩效果完全一样，区别只在谁来解压。
-- **MythicMobs 在 `plugin.yml` 里必须是 `loadbefore`，不能改回 `softdepend`**：MythicMobs 分词技能与物品配置时，会把占位符的查找结果（**包括「没找到」**）缓存进 `PlaceholderExecutor.placeholderCache`，之后才登记的占位符不会被识别，`ai.answer` 的原文会被直接发进聊天栏。清空缓存的唯一时机是它的 `PlaceholderExecutor.load()`，而该方法的**末尾会同步发出官方事件 `MythicPlaceholdersLoadEvent`**（携带公开接口 `PlaceholderManager`）——此时缓存已清、配置尚未解析，是登记占位符唯一正确的窗口。所以本插件必须先于 MythicMobs 启用，**在 `onEnable` 里只挂监听器**，事件到达时用 `event.getManager()` 登记（`MythicMobsPlaceholderManager`）。**不要在本插件 `onEnable` 时直接 `register`**：那一刻 MythicMobs 还没启用，`MythicBukkit.inst().getPlaceholderManager()` 必然是 null（它的占位符体系在它自己的 `enable()` 里才建）。也不要用 `PluginEnableEvent`——它在 MythicMobs 的 `onEnable` 全程跑完之后才触发，负缓存已经形成。单测不得 mock `MythicBukkit.inst()` 来验证「未启用时管理器非空」：那是待验证的事实本身（2026-12-17 的回归正是这样漏掉的）。
+- **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置时，对响应做 gzip 的端点返回的压缩字节会被当成文本读，表现为「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压——服务端收到的请求与压缩效果完全一样，区别只在谁来解压。
+- **MythicMobs 在 `plugin.yml` 里必须是 `loadbefore`，不能改回 `softdepend`**：MythicMobs 分词技能与物品配置时，会把占位符的查找结果（**包括「没找到」**）缓存进 `PlaceholderExecutor.placeholderCache`，之后才登记的占位符不会被识别，`ai.answer` 的原文会被直接发进聊天栏。清空缓存的唯一时机是它的 `PlaceholderExecutor.load()`，而该方法的**末尾会同步发出官方事件 `MythicPlaceholdersLoadEvent`**（携带公开接口 `PlaceholderManager`）——此时缓存已清、配置尚未解析，是登记占位符唯一正确的窗口。所以本插件必须先于 MythicMobs 启用，**在 `onEnable` 里只挂监听器**，事件到达时用 `event.getManager()` 登记（`MythicMobsPlaceholderManager`）。**不要在本插件 `onEnable` 时直接 `register`**：那一刻 MythicMobs 还没启用，`MythicBukkit.inst().getPlaceholderManager()` 必然是 null（它的占位符体系在它自己的 `enable()` 里才建）。也不要用 `PluginEnableEvent`——它在 MythicMobs 的 `onEnable` 全程跑完之后才触发，负缓存已经形成。单测不得 mock `MythicBukkit.inst()` 来验证「未启用时管理器非空」：那是待验证的事实本身，这样漏掉过一次回归。
 - **派生的 OkHttpClient 不得清理调度器与连接池**：推理模型客户端（`AdminConfigManager.deriveThinkingHttpClient`）是用 `getSharedHttpClient().newBuilder()` 派生的，与 LLM 提供商的客户端是同一个 `Dispatcher` 与 `ConnectionPool`。重建时只换引用；对旧实例调用 `cancelAll()` / `evictAll()` 会取消共享调度器上的全部在途请求——玩家正在等待的对话请求会以「请求失败：Canceled」收场，`/ai reload` 瞬间的能力探测也会被掐掉。只有自己用 `new OkHttpClient.Builder()` 建的客户端（通知、Embedding）才可以关闭。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。
 - **`language.yml` 的 `commands:` 段 key 必须无前缀嵌套写**（段内 `reload-success:`，读取为 `commands.reload-success`）；带 `commands.` 前缀的扁平 key 在 Bukkit `getString` 下静默失败、服主改了不生效。
 - **H2 TCP Server 默认无认证**：`allow_others=true` 会暴露全部数据，仅可信内网调试用。
-- **玩家自定义监听（WatchSkill）**：玩家指定监听条件（如"盯铁锭到64个""BOSS刷新了提醒我"）由 `WatchSkill` + `WatchService` 实现。**两类监听来源**（按触发机制分）：**轮询型（POLLING）**——定时执行内置 skill 的只读查询 action 取返回值字段比较（复刻旧挂机任务系统 CUSTOM 类型的成熟执行链路：直接 `skill.execute` 带 5s 超时 + SkillSecurityFilter 消毒，绕过审计表）；**事件型（EVENT）**——`PlayerWatchListener`（每玩家一实例）监听 12 种高价值 Bukkit 事件（熔炉烧好/作物成熟/实体死亡/生成/爆炸/玩家死亡/传送/升级/换世界/方块破坏/钓鱼/聊天），命中 filter 即触发。事件归属三模式：玩家自身（O(1)）、击杀者归属、坐标距离（世界名粗筛+distance）。**触发后只通知 AI，不做回调执行**（复用 `LLMOutputCoordinator.outputAnalysisResult`）。取值类型 number/boolean/string 运行时自动识别（`ProbeValue.from`）。监听**内存态、不持久化**——下线暂停 + 延迟删除窗口。完成写 `server_event`（`PLAYER_WATCH_TRIGGERED`）。**放弃第三方 SPI Skill 自动注入**（风险不可控）——只支持内置 skill 的 `ProbeSource` 标注 action（内部接口不进 SPI）。分类上限：轮询≤3/事件≤5 + 全局 200 + 同玩家轮询合并为单定时器。CAS 防重入 + 连续失败 3 次自动删除。旧系统技术细节已融入：熔炉末次烧炼判定（source.amount<=1）、作物 getNewState()+Ageable maxAge 成熟度判定、EntityExplode entity null 防护、PlayerFish state 过滤、聊天 keyword 包含匹配。
-- **跨玩家监控（PlayerWatch）**：玩家订阅其他玩家上下线通知由 `PlayerWatchSkill` + `PlayerWatchService` 实现。订阅**内存态、不持久化**——订阅者下线自动清空（上限 5 个/玩家）。通知走统一 `LLMOutputCoordinator.outputAnalysisResult(... SKILL_RESULT ...)` 输出载体（监听/订阅通知即玩家延后请求的技能结果交付）。
-- **`SkillResult.data` 不进 LLM，仅用于 step 间传递与 Watch 条件评估**：`SkillResult.success(message, data)` 中 `data` 的消费者仅有两处：(1) `TaskExecutor.resolvePlaceholders()` 做多步任务占位符解析（`{step_1.field}`）；(2) `WatchService` 做轮询型 Watch 的阈值比较。**data 绝不会被拼入 LLM 提示词**。LLM 二次分析经 `AIRequestHandler.outputSingleSkillResult()` → `AnalysisSummary.addResult(status, message)` → `buildPrompt()`，全程只取 `message` 字符串，`AnalysisSummary` 连 `data` 字段都没有。回退普通 AI 同理（`SkillResultFormatter.toLlmText(status, message)`）。因此需要 LLM 解读的内容（搜索结果摘要、网页正文、诊断报告全文等）**必须手动拼进 `message`**。参见 `ServerHealthSkill.executeReadReport()`（行 481-483 注释）、`WebSearchSkill.buildSummary()`、`WebFetchSkill.buildResult()`。
-- **WebFetch SSRF 防护三件套（有意设计，勿回退）**：`WebFetchSkill` 的 SSRF 防护由三个互补机制组成，缺一不可——(1) **IP 检查内嵌 DNS 解析**：`SSRF_GUARD_DNS`（静态 `Dns` 实例）在 OkHttp 取 IP 时同步校验内网/回环/链路本地地址，校验失败的地址以 `UnknownHostException` 抛出。**OkHttp 实际连接的 IP 就是校验通过的 IP**，从根上消除「校验一次、连接另一次」两次独立 DNS 解析之间的 DNS rebinding（TTL=0 攻击者中途切 IP 到内网）TOCTOU 窗口。**禁止改回 `InetAddress.getAllByName` 预检查 + OkHttp 默认 DNS 连接**的写法。(2) **响应体字节级硬限制**：`readBodyWithLimit` 先用 Okio `source.request(maxBytes+1)` 判定是否超限，再从缓冲区读出（不足上限时完整返回），峰值内存严格受 `max_body_size_mb` 限制（默认 2MB）。**不要用 `readByteArray(n)`**：它要求恰好 n 字节，响应体更小时会抛 `EOFException`。**禁止改回 `response.body().string()` 全量读取后 `substring` 截断**——后者峰值内存不受控，超大页面可致 OOM（VPS 场景致命）。(3) **强制 HTTPS**：`normalizeScheme` 把 `http://` 升级为 `https://`（SSRF 开启时），`checkScheme` 随之收紧协议白名单为只允许 https，防降级/中间人注入。SSRF 检查（含 DNS）**全部走异步**（`doFetch` 内），不在 `execute()` 同步路径执行——避免阻塞 `SkillManager.executeSkillByIntent` 调用栈（可能在主线程/区域线程）。多链接抓取（一次最多 3 个、并发）时每个地址各自经过这三道检查；页面缓存 `FetchedPageCache` 的键带 SSRF 开关，切换开关后不会跨模式命中旧内容。
+- **玩家自定义监听（WatchSkill）**：玩家指定监听条件（如"盯铁锭到64个""BOSS刷新了提醒我"）由 `WatchSkill` + `WatchService` 实现。**两类监听来源**（按触发机制分）：**轮询型（POLLING）**——定时执行内置 skill 的只读查询 action 取返回值字段比较（复刻旧挂机任务系统 CUSTOM 类型的成熟执行链路：直接 `skill.execute` 带超时 + SkillSecurityFilter 消毒，绕过审计表）；**事件型（EVENT）**——`PlayerWatchListener`（每玩家一实例）监听一组高价值 Bukkit 事件（熔炉烧好/作物成熟/实体死亡/生成/爆炸/玩家死亡/传送/升级/换世界/方块破坏/钓鱼/聊天），命中 filter 即触发。事件归属三模式：玩家自身（O(1)）、击杀者归属、坐标距离（世界名粗筛+distance）。**触发后只通知 AI，不做回调执行**（复用 `LLMOutputCoordinator.outputAnalysisResult`）。取值类型 number/boolean/string 运行时自动识别（`ProbeValue.from`）。监听**内存态、不持久化**——下线暂停 + 延迟删除窗口。完成写 `server_event`（`PLAYER_WATCH_TRIGGERED`）。**放弃第三方 SPI Skill 自动注入**（风险不可控）——只支持内置 skill 的 `ProbeSource` 标注 action（内部接口不进 SPI）。有分类数量上限与全局上限（具体值见 `WatchConfigManager`），同玩家轮询合并为单定时器。CAS 防重入 + 连续失败自动删除。旧系统技术细节已融入：熔炉末次烧炼判定（source.amount<=1）、作物 getNewState()+Ageable maxAge 成熟度判定、EntityExplode entity null 防护、PlayerFish state 过滤、聊天 keyword 包含匹配。
+- **跨玩家监控（PlayerWatch）**：玩家订阅其他玩家上下线通知由 `PlayerWatchSkill` + `PlayerWatchService` 实现。订阅**内存态、不持久化**——订阅者下线自动清空（每玩家有订阅数上限）。通知走统一 `LLMOutputCoordinator.outputAnalysisResult(... SKILL_RESULT ...)` 输出载体（监听/订阅通知即玩家延后请求的技能结果交付）。
+- **`SkillResult.data` 不进 LLM，仅用于 step 间传递与 Watch 条件评估**：`SkillResult.success(message, data)` 中 `data` 的消费者仅有两处：(1) `TaskExecutor.resolvePlaceholders()` 做多步任务占位符解析（`{step_1.field}`）；(2) `WatchService` 做轮询型 Watch 的阈值比较。**data 绝不会被拼入 LLM 提示词**。LLM 二次分析经 `AIRequestHandler.outputSingleSkillResult()` → `AnalysisSummary.addResult(status, message)` → `buildPrompt()`，全程只取 `message` 字符串，`AnalysisSummary` 连 `data` 字段都没有。回退普通 AI 同理（`SkillResultFormatter.toLlmText(status, message)`）。因此需要 LLM 解读的内容（搜索结果摘要、网页正文、诊断报告全文等）**必须手动拼进 `message`**。参见 `ServerHealthSkill.executeReadReport()`、`WebSearchSkill.buildSummary()`、`WebFetchSkill.buildResult()`。
+- **WebFetch SSRF 防护三件套（有意设计，勿回退）**：`WebFetchSkill` 的 SSRF 防护由三个互补机制组成，缺一不可——(1) **IP 检查内嵌 DNS 解析**：`SSRF_GUARD_DNS`（静态 `Dns` 实例）在 OkHttp 取 IP 时同步校验内网/回环/链路本地地址，校验失败的地址以 `UnknownHostException` 抛出。**OkHttp 实际连接的 IP 就是校验通过的 IP**，从根上消除「校验一次、连接另一次」两次独立 DNS 解析之间的 DNS rebinding（TTL=0 攻击者中途切 IP 到内网）TOCTOU 窗口。**禁止改回 `InetAddress.getAllByName` 预检查 + OkHttp 默认 DNS 连接**的写法。(2) **响应体字节级硬限制**：`readBodyWithLimit` 先用 Okio `source.request(maxBytes+1)` 判定是否超限，再从缓冲区读出（不足上限时完整返回），峰值内存严格受 `max_body_size_mb` 限制。**不要用 `readByteArray(n)`**：它要求恰好 n 字节，响应体更小时会抛 `EOFException`。**禁止改回 `response.body().string()` 全量读取后 `substring` 截断**——后者峰值内存不受控，超大页面可致 OOM（VPS 场景致命）。(3) **强制 HTTPS**：`normalizeScheme` 把 `http://` 升级为 `https://`（SSRF 开启时），`checkScheme` 随之收紧协议白名单为只允许 https，防降级/中间人注入。SSRF 检查（含 DNS）**全部走异步**（`doFetch` 内），不在 `execute()` 同步路径执行——避免阻塞 `SkillManager.executeSkillByIntent` 调用栈（可能在主线程/区域线程）。多链接抓取（一次有上限、并发）时每个地址各自经过这三道检查；页面缓存 `FetchedPageCache` 的键带 SSRF 开关，切换开关后不会跨模式命中旧内容。
+- **LLM 只支持 Chat Completions 一种协议**：`GenericLLMProvider` 的请求体、认证头、流式解析全部按 OpenAI Chat Completions 写，没有协议抽象层。Claude、Gemini 等厂商通过它们的 Chat Completions 兼容端点接入；`LLMCompatibilityResolver.resolveApiUrl` 识别出指向其他协议的地址时**原样保留、不追加路径**，并由配置加载处提示服主改填兼容端点。不要让补全器对不认识的路径一律追加 `/chat/completions`——那会把 `/v1/messages` 这类地址补坏且看不出原因。
 
 ---
 
 ## 8. 发布与版本
 
 - **双仓库镜像**：GitHub + Gitee 同步发版。**版本检测按 i18n 语言选源**：中文 → Gitee，其他 → GitHub（`UpdateChecker`）。Gitee API 缺字段需做兼容（下载 URL 按 tag 合成、日期回退 `created_at`）。
+- **发布渠道与构建 profile**：两个渠道用同一份源码、不同的 Maven profile 构建，差别只在出厂默认语言——Gitee 包默认中文，GitHub 包默认英文。具体 profile 名与注入方式见 `pom.xml`。
 - **版本号**：`pom.xml` 的 `<version>` 是唯一真源；`plugin.yml` 用 `${project.version}` 占位符。发版三处对齐：pom 版本 → 更新日志中文（`doc/文档/更新日志.md`）→ 更新日志英文（`doc/en/Changelog.md`），格式与历史版本一致，站在使用者/服主角度精简撰写，勿堆技术细节。
 - **`/kila reload`** 级联所有 ConfigManager；重载前快照 `isChinese`/`isEmbeddingEnabled`，变更则全量重建知识库（分块 + BM25 统计 + Embedding 缓存），并调 `TextProcessorFactory.reset()`、`LLMBudgetManager.refreshBudget()`（重载全局 LLM 预算与熔断阈值）。
 
@@ -387,5 +389,12 @@ CLAUDE.md 会随项目演进而过时。出现以下情况**必须**同步修订
 - **发布流程变更**（§8）：仓库迁移、版本检测逻辑变化、发版步骤调整。
 - **命令/权限模型变更**：新增子命令、改前缀约定、调整权限节点结构。
 - **Folia 兼容策略变更**：调度抽象重写、检测方式变化。
+- **某个类/机制被删除或重命名**：本文件里引用它的地方一并处理。描述一个已不存在的系统的规范，比没有规范更糟——它会让人照着错误的地图走。
 
-**修订原则**：保持精简可扫描（本文件每次会话都会加载进上下文）；引用关键 `file:line` 便于定位，但行号会漂移——优先描述「类 + 职责」，行号作辅助。改完跑一遍 `mvn -o clean test` 确认描述与现状一致。
+**写什么、不写什么**——本文件每次会话都会加载进上下文，是给人和 AI 共用的**规范**，不是项目状态的快照：
+
+- **写**：规则、不变量、「为什么这样设计」、类名 + 职责、出事时的判据。
+- **不写**：行号、测试/类/文件的数量、提交号、具体配置数值（超时多少秒、上限多少个）、日期。这些每次提交都可能变，写进来就一定会过时，而且**没人会在改代码时想起去改它们**。需要具体值时去代码里看：`grep` 一下就有，写在规范里只会骗人。
+- 引用代码用「类名 + 方法名/职责」（如「`SkillManager.executeSkillByIntent` 是安全消毒的咽喉」），不用 `file:line`。行号的漂移速度远快于本文件的更新速度。
+- 规则背后的「背景」用一两句说清**机制**（什么情况下会出什么错），不写事故叙事——日期、具体提交、「第几轮分析」都属于叙事，它们属于 `wiki/` 和提交历史，不属于这里。
+- 保持精简可扫描。改完跑一遍 `mvn -o clean test` 确认描述与现状一致。
