@@ -11,3 +11,4 @@ io.lumine.mythic.core.skills.placeholders.segments.types.ResolvedPlaceholderSegm
 io.lumine.mythic.api.skills.placeholders.PlaceholderString
 io.lumine.mythic.api.adapters.AbstractEntity
 io.lumine.mythic.api.config.MythicLineConfig
+io.lumine.mythic.bukkit.events.MythicPlaceholdersLoadEvent

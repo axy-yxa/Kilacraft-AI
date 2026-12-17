@@ -46,13 +46,13 @@ mvn -o clean test
 3. `initializeKnowledgeSystem()`（:326）：加载知识库 → **`new LLMManager()`**（:332）→ KnowledgeRetriever（注入 BM25 参数）→ buildChunkCache / computeAvgDocLength → 条件初始化 Embedding → 词典 → InternalEnumRegistry
 4. StreamOutput → SoundEffect → **ResponsePipeline**（AIResponsePipeline）→ **LLMOutputCoordinator**（内含 LLMAnalysisService + **LLMBudgetManager**，全局 LLM 预算与熔断）
 5. `initializeChatAndCommands()`（:663）：注册 `/kilacraft` + ChatListener + LoginGreetingHandler
-6. MythicMobs 占位符反射注册（:691，需 JDK ≥21）
+6. MythicMobs 占位符：挂官方事件 `MythicPlaceholdersLoadEvent` 的监听器（:691，需 JDK ≥21；登记在事件回调里完成）
 7. `initializeSkillsSystem()`（:715）：SkillConfig + IntentPrompt + **SkillManager + registerDefaultSkills**（:759）→ **SkillSecurityFilter**（:728）→ PendingResumeManager → IntentRecognizer → 延迟 20 tick 经 SkillRegistry 发现第三方 SPI 技能
 8. Admin 系统（ServerHealthGuardian 三重依赖：DB + 开关 + 诊断模型；Spark 检测失败 2 分钟重试）→ **`initializePlayerWatchSystem()`**（跨玩家上下线订阅：PlayerWatchService + PlayerWatchSkill）→ **`initializeWatchSystem()`**（玩家自定义监听：WatchConfigManager + WatchService 单例 Listener init + WatchSkill，依赖 skillManager 就绪）→ Metrics → 启动横幅（含异步 UpdateChecker）
 
 **`onDisable()`（:1014）顺序敏感**，违反会丢消息或竞态：先 cleanup 各 Manager → `taskScheduler.shutdownAll()`（必须在 persistence flushAll **之前**）→ persistence.shutdown → profile.flushAll → **`FoliaCompat.shutdownIOPool()`（必须在 database.shutdown **之前**，否则异步写入因连接池关闭失败丢消息）** → database.shutdown → llm.shutdownAll → **`PendingResumeManager.clearAll()`**（高风险待确认操作绝不跨重启复活）。改 onDisable 务必保持这个顺序。
 
-**条件加载**（`plugin.yml`）：GlobalMarketPlus → 市场技能 + 事件采集；CMI → CMI 技能；Spark → 健康守护采样——三者走 `softdepend`（它们先启用，本插件再挂接）；Vault 仅声明、代码内无硬集成。**MythicMobs 走 `loadbefore`**（本插件先启用，JDK21+）——占位符必须在它解析配置之前登记，原因见 §7，不要改回 `softdepend`。
+**条件加载**（`plugin.yml`）：GlobalMarketPlus → 市场技能 + 事件采集；CMI → CMI 技能；Spark → 健康守护采样——三者走 `softdepend`（它们先启用，本插件再挂接）；Vault 仅声明、代码内无硬集成。**MythicMobs 走 `loadbefore`**（本插件先启用，JDK21+）——必须在它启用之前挂好 `MythicPlaceholdersLoadEvent` 的监听器才接得住开服那一次事件，原因见 §7，不要改回 `softdepend`。
 
 ### 2.2 核心 AI 请求流水线（玩家消息 → AI 回复）
 
@@ -265,7 +265,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 | 层 | 验证什么 | 手段 |
 |----|---------|------|
 | 契约 | 桩 ≡ 真类（类型、泛型、继承、每个成员的签名与访问标志、`throws`、枚举顺序、注解保留策略） | `StubContractTest` 随 `mvn test` 运行，字节码级逐成员比对 `lib/` 下的真实 jar；可放多个版本，其他版本只比对业务代码实际引用到的成员 |
-| 隔离 | 没装该插件的服务器不能炸 | 单测断言未安装时不触碰任何第三方类（如 `MythicMobsPlaceholderManagerTest` 的 `verifyNoInteractions()`） |
+| 隔离 | 没装该插件的服务器不能炸 | 单测断言未安装时不注册监听器、不触碰任何第三方类（如 `MythicMobsPlaceholderManagerTest`） |
 | 链路 | 真服务器上完整跑通 | 真机测试；加载顺序类的问题（如 `ai.answer`）要核对开服日志的先后 |
 
 「功能能通」只证明链路层，不等于集成正确——契约层与隔离层由单测保证，改动集成代码后必须跑全量单测。反射方式没有契约层，其版本兼容性靠运行期按名匹配 + 真机覆盖多版本。
@@ -283,7 +283,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **H2/MySQL 双兼容 SQL 约束**：`value` 列名反引号、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引存在性。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
 - **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置时，对响应做 gzip 的端点（DeepSeek 官方接口对流式、非流式都会压缩）返回的压缩字节会被当成文本读，表现为「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压——服务端收到的请求与压缩效果完全一样，区别只在谁来解压。
-- **MythicMobs 在 `plugin.yml` 里必须是 `loadbefore`，不能改回 `softdepend`**：MythicMobs 分词技能与物品配置时，会把占位符的查找结果（**包括「没找到」**）缓存进 `PlaceholderExecutor.placeholderCache`，只有 `/mm reload` 会清空它。之后才登记的占位符不会被识别，`ai.answer` 的原文会被直接发进聊天栏。所以本插件必须先于 MythicMobs 启用，并在它尚未启用时就完成登记（`MythicMobsPlaceholderManager.registerPlaceholders`）。
+- **MythicMobs 在 `plugin.yml` 里必须是 `loadbefore`，不能改回 `softdepend`**：MythicMobs 分词技能与物品配置时，会把占位符的查找结果（**包括「没找到」**）缓存进 `PlaceholderExecutor.placeholderCache`，之后才登记的占位符不会被识别，`ai.answer` 的原文会被直接发进聊天栏。清空缓存的唯一时机是它的 `PlaceholderExecutor.load()`，而该方法的**末尾会同步发出官方事件 `MythicPlaceholdersLoadEvent`**（携带公开接口 `PlaceholderManager`）——此时缓存已清、配置尚未解析，是登记占位符唯一正确的窗口。所以本插件必须先于 MythicMobs 启用，**在 `onEnable` 里只挂监听器**，事件到达时用 `event.getManager()` 登记（`MythicMobsPlaceholderManager`）。**不要在本插件 `onEnable` 时直接 `register`**：那一刻 MythicMobs 还没启用，`MythicBukkit.inst().getPlaceholderManager()` 必然是 null（它的占位符体系在它自己的 `enable()` 里才建）。也不要用 `PluginEnableEvent`——它在 MythicMobs 的 `onEnable` 全程跑完之后才触发，负缓存已经形成。单测不得 mock `MythicBukkit.inst()` 来验证「未启用时管理器非空」：那是待验证的事实本身（2026-12-17 的回归正是这样漏掉的）。
 - **派生的 OkHttpClient 不得清理调度器与连接池**：推理模型客户端（`AdminConfigManager.deriveThinkingHttpClient`）是用 `getSharedHttpClient().newBuilder()` 派生的，与 LLM 提供商的客户端是同一个 `Dispatcher` 与 `ConnectionPool`。重建时只换引用；对旧实例调用 `cancelAll()` / `evictAll()` 会取消共享调度器上的全部在途请求——玩家正在等待的对话请求会以「请求失败：Canceled」收场，`/ai reload` 瞬间的能力探测也会被掐掉。只有自己用 `new OkHttpClient.Builder()` 建的客户端（通知、Embedding）才可以关闭。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。

@@ -43,6 +43,7 @@ O io/lumine/mythic/bukkit/clock/MythicClock
 O io/lumine/mythic/bukkit/clock/TimingsHandler
 O io/lumine/mythic/bukkit/commands/BaseCommand
 O io/lumine/mythic/bukkit/compatibility/CompatibilityManager
+F io/lumine/mythic/bukkit/events/MythicPlaceholdersLoadEvent
 O io/lumine/mythic/bukkit/utils/commands/Command
 O io/lumine/mythic/bukkit/utils/config/properties/PropertyHolder
 O io/lumine/mythic/bukkit/utils/gson/GsonSerializable
