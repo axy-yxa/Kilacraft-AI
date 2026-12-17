@@ -168,6 +168,42 @@ public class StreamOutputManager {
     }
 
     /**
+     * 在流式生成期间更新一次状态文案（如「正在联网搜索」）
+     *
+     * <p>只在该玩家处于 GENERATING 时生效：等待期的占位符被换成这句文案，
+     * 下一个正文片段到来后自然覆盖它。线程安全：回调在异步线程，必须切换到同步线程调用 Bukkit API</p>
+     *
+     * @param player  目标玩家
+     * @param message 状态文案（带 ai_prefix）
+     * @param channel 输出载体（由调用方传入配置值）
+     */
+    public void showStatus(Player player, String message, OutputChannelEnum channel) {
+        if (player == null || message == null || message.isEmpty() || !config.isStreamEnabled()) {
+            return;
+        }
+        if (playerStates.get(player.getUniqueId()) != GenerationState.GENERATING) {
+            return;
+        }
+
+        if (FoliaCompat.isPrimaryThread()) {
+            showStatusSync(player, message, channel);
+        } else {
+            FoliaCompat.runTask(plugin, () -> showStatusSync(player, message, channel));
+        }
+    }
+
+    /**
+     * 同步更新状态文案（必须在主线程/区域线程调用）
+     */
+    private void showStatusSync(Player player, String message, OutputChannelEnum channel) {
+        // 双重检查：防止线程切换期间状态变化
+        if (playerStates.get(player.getUniqueId()) != GenerationState.GENERATING) {
+            return;
+        }
+        dispatchToChannel(player, message, channel);
+    }
+
+    /**
      * 完成流式生成
      *
      * <p>LLM 响应完成后调用，设置 COMPLETED 状态并更新载体为带前缀的最终消息</p>
@@ -178,15 +214,26 @@ public class StreamOutputManager {
      * @param channel          输出载体
      */
     public void completeGeneration(Player player, String formattedMessage, OutputChannelEnum channel) {
-        if (player == null || !config.isStreamEnabled()) {
+        completeGeneration(player, FormattedMessage.plain(formattedMessage), channel);
+    }
+
+    /**
+     * 完成流式生成并发送带链接的消息：聊天栏里链接可点击，其余载体只显示链接标题
+     *
+     * @param player  目标玩家
+     * @param message 已格式化的最终消息（带 ai_prefix）
+     * @param channel 输出载体
+     */
+    public void completeGeneration(Player player, FormattedMessage message, OutputChannelEnum channel) {
+        if (player == null || message == null || !config.isStreamEnabled()) {
             return;
         }
 
         // 线程安全：切换到同步线程
         if (FoliaCompat.isPrimaryThread()) {
-            completeGenerationSync(player, formattedMessage, channel);
+            completeGenerationSync(player, message, channel);
         } else {
-            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, formattedMessage, channel));
+            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, message, channel));
         }
     }
 
@@ -196,14 +243,14 @@ public class StreamOutputManager {
      * <p>在主线程中原子执行：先设置 COMPLETED 状态拒绝后续 chunk，再更新载体为最终内容</p>
      * <p>这保证了最终带前缀的内容不会被后续残留 chunk 覆盖</p>
      */
-    private void completeGenerationSync(Player player, String formattedMessage, OutputChannelEnum channel) {
+    private void completeGenerationSync(Player player, FormattedMessage message, OutputChannelEnum channel) {
         UUID playerId = player.getUniqueId();
 
         // 先设置 COMPLETED，拒绝后续的 updateStreamChunk
         playerStates.put(playerId, GenerationState.COMPLETED);
 
         // 更新载体为带前缀的最终消息（在 COMPLETED 之后，不会被后续 chunk 覆盖）
-        dispatchToChannel(player, formattedMessage, channel);
+        dispatchToChannel(player, message, channel);
 
         // 延迟清理状态（避免立即清理导致闪烁）
         FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(playerId), 20L); // 1秒后清理
@@ -245,6 +292,18 @@ public class StreamOutputManager {
         if (channel == OutputChannelEnum.SIDEBAR) {
             // 直接调用 ScoreboardManager，让它自动处理 prefix
             getDispatcher().getScoreboardManager().sendSidebar(player, message);
+            return;
+        }
+
+        getDispatcher().dispatch(player, message, channel);
+    }
+
+    /**
+     * 根据载体类型分发带链接的消息；SIDEBAR 只显示不含链接语法的文本
+     */
+    private void dispatchToChannel(Player player, FormattedMessage message, OutputChannelEnum channel) {
+        if (channel == OutputChannelEnum.SIDEBAR) {
+            getDispatcher().getScoreboardManager().sendSidebar(player, message.plain());
             return;
         }
 

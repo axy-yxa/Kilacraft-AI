@@ -123,7 +123,7 @@ public class AdminConfigManager {
     private volatile String manualModeInstructionEn;
 
     // 推理模型专用 HTTP 客户端
-    // 通过 GenericLLMProvider.httpClient.newBuilder() 创建，共享连接池但使用更长超时
+    // 通过 GenericLLMProvider.httpClient.newBuilder() 派生：共用调度器与连接池，只是超时更长
     @Getter
     private volatile OkHttpClient thinkingHttpClient;
 
@@ -161,7 +161,9 @@ public class AdminConfigManager {
         config = YamlConfiguration.loadConfiguration(configFile);
 
         // 加载推理模型配置
-        thinkingApiUrl = LLMCompatibilityResolver.resolveApiUrl(config.getString("thinking_model.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        LLMCompatibilityResolver.ResolvedApiUrl resolvedThinkingUrl = LLMCompatibilityResolver.resolveApiUrlDetailed(config.getString("thinking_model.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        thinkingApiUrl = resolvedThinkingUrl.url();
+        LLMCompatibilityResolver.warnIfUnsupportedProtocol("thinking_model", resolvedThinkingUrl);
         thinkingApiKey = config.getString("thinking_model.api_key", "");
         thinkingModel = LLMCompatibilityResolver.resolveModel(config.getString("thinking_model.model", "deepseek-v4-pro"));
         thinkingMaxTokens = config.getInt("thinking_model.max_tokens", 4096);
@@ -245,21 +247,29 @@ public class AdminConfigManager {
      *
      * <p>通过 ThinkingModelCapable 的共享 HTTP 客户端创建派生客户端，
      * 共享连接池但使用更长的超时时间（推理模型默认 120s）。</p>
+     *
+     * <p>派生客户端没有独占资源，换掉引用就完成了重建，旧实例上仍在执行的诊断请求照常跑完。</p>
      */
     private void rebuildThinkingHttpClient() {
-        // 保存旧客户端引用，重建后清理其独有资源
-        OkHttpClient oldClient = this.thinkingHttpClient;
-
         if (plugin.getLlmManager() != null && plugin.getLlmManager().getCurrentProvider() instanceof ThinkingModelCapable capable) {
-            this.thinkingHttpClient = capable.getSharedHttpClient().newBuilder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(thinkingTimeout, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build();
+            this.thinkingHttpClient = deriveThinkingHttpClient(capable.getSharedHttpClient(), thinkingTimeout);
             PluginLoggerUtil.info(LOG_PREFIX, "推理模型 HTTP 客户端已重建（超时: {}s）", thinkingTimeout);
         }
+    }
 
-        // 清理旧客户端：取消待执行请求、清空空闲连接（共享连接池不受影响）
-        if (oldClient != null) {
-            oldClient.dispatcher().cancelAll();
-            oldClient.connectionPool().evictAll();
-        }
+    /**
+     * 从共享客户端派生推理模型客户端。
+     *
+     * <p>派生客户端与共享客户端是同一个 {@code Dispatcher} 与 {@code ConnectionPool}：不得对旧实例调用
+     * {@code cancelAll()} / {@code evictAll()}，那会取消共享调度器上的全部在途请求——玩家正在等待的
+     * 对话请求也在其中。</p>
+     *
+     * @param shared         LLM 提供商的共享客户端
+     * @param timeoutSeconds 推理模型的读写超时（秒）
+     * @return 派生客户端
+     */
+    static OkHttpClient deriveThinkingHttpClient(OkHttpClient shared, int timeoutSeconds) {
+        return shared.newBuilder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(timeoutSeconds, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build();
     }
 
     /**

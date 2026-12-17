@@ -36,16 +36,20 @@ public class ItemTranslator {
     // 英文 -> 中文 (用于展示时翻译)
     private final Map<String, String> englishToChinese;
 
+    // 姿势 (Pose) 英文名 -> 中文名（展示时翻译；编译基线之外的姿势常量运行期经此表翻译）
+    private final Map<String, String> poseEnglishToChinese;
+
     private boolean loaded = false;
 
     public ItemTranslator() {
         this.chineseToEnglish = new ConcurrentHashMap<>();
         this.englishToChinese = new ConcurrentHashMap<>();
+        this.poseEnglishToChinese = new ConcurrentHashMap<>();
         instance = this;
     }
 
     /**
-     * 加载物品翻译表
+     * 加载内置翻译表（物品与姿势）
      */
     public void loadTranslationTable() {
         // 确保内置翻译表不重复加载
@@ -54,30 +58,49 @@ public class ItemTranslator {
         }
 
         try {
-            // 从 resources/translate/items_CN.yml 加载
-            InputStream inputStream = KilacraftAI.getInstance().getResource("internal/translate/items_CN.yml");
+            int itemCount = 0;
+            int poseCount = 0;
 
-            if (inputStream == null) {
-                PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/items_CN.yml 文件");
-                return;
-            }
+            // 物品中英对照表（双向映射：关键词提取与展示翻译都要用）
+            try (InputStream inputStream = KilacraftAI.getInstance().getResource("internal/translate/items_CN.yml")) {
+                if (inputStream == null) {
+                    PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/items_CN.yml 文件");
+                } else {
+                    FileConfiguration config = YamlConfiguration.loadConfiguration(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
 
-            FileConfiguration config = YamlConfiguration.loadConfiguration(new InputStreamReader(inputStream, StandardCharsets.UTF_8));
+                    // 遍历配置中的所有键值对
+                    for (String key : config.getKeys(false)) {
+                        String chineseName = config.getString(key);
 
-            int count = 0;
-            // 遍历配置中的所有键值对
-            for (String key : config.getKeys(false)) {
-                String chineseName = config.getString(key);
-
-                if (chineseName != null && !chineseName.isEmpty()) {
-                    // 双向映射
-                    englishToChinese.put(key, chineseName);
-                    chineseToEnglish.put(chineseName, key);
-                    count++;
+                        if (chineseName != null && !chineseName.isEmpty()) {
+                            // 双向映射
+                            englishToChinese.put(key, chineseName);
+                            chineseToEnglish.put(chineseName, key);
+                            itemCount++;
+                        }
+                    }
                 }
             }
 
-            PluginLoggerUtil.info("物品翻译", "已加载 {} 个物品翻译", count);
+            // 姿势对照表（仅展示翻译用，单向即可）
+            try (InputStream poseStream = KilacraftAI.getInstance().getResource("internal/translate/poses_CN.yml")) {
+                if (poseStream == null) {
+                    PluginLoggerUtil.error("物品翻译", "无法找到 internal/translate/poses_CN.yml 文件");
+                } else {
+                    FileConfiguration poseConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(poseStream, StandardCharsets.UTF_8));
+
+                    for (String key : poseConfig.getKeys(false)) {
+                        String chineseName = poseConfig.getString(key);
+
+                        if (chineseName != null && !chineseName.isEmpty()) {
+                            poseEnglishToChinese.put(key, chineseName);
+                            poseCount++;
+                        }
+                    }
+                }
+            }
+
+            PluginLoggerUtil.info("物品翻译", "已加载 {} 个物品翻译、{} 个姿势翻译", itemCount, poseCount);
             loaded = true;
 
         } catch (Exception e) {
@@ -139,6 +162,21 @@ public class ItemTranslator {
 
         // 找不到翻译，返回原值
         return englishName;
+    }
+
+    /**
+     * 将姿势（Pose）枚举名翻译成中文
+     *
+     * <p>编译基线（1.16.5）之外的姿势常量写不进代码里的 switch，运行期经此表翻译。</p>
+     *
+     * @param poseName Pose 枚举常量名
+     * @return 中文名称；英文模式或对照表中没有时返回 {@code null}，由调用方决定回退显示
+     */
+    public String translatePoseToChinese(String poseName) {
+        if (poseName == null || poseName.isEmpty() || !I18nService.isZh()) {
+            return null;
+        }
+        return poseEnglishToChinese.get(poseName);
     }
 
 }

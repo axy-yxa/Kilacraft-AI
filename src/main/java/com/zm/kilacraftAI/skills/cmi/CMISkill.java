@@ -4,6 +4,7 @@ import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.cmi.CMIAPI;
+import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.bukkit.BukkitAPIResultFormatter;
@@ -224,18 +225,21 @@ public class CMISkill implements Skill, ProbeSource {
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("你没有权限使用此功能: {}", PluginPermissionEnum.CMI_QUERY.getNode())));
         }
 
-        Map<String, Object> info = CMIAPI.getPlayerInfo(player);
-        if (info == null) {
-            return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("CMI 插件未安装或不可用")));
-        }
+        // 整个查询回主线程执行：读取实体状态与在线玩家集合才有可见性保证
+        return CompletableFuture.completedFuture(FoliaCompat.callSyncOnEntity(player, () -> {
+            Map<String, Object> info = CMIAPI.getPlayerInfo(player);
+            if (info == null) {
+                return SkillResult.failure(I18nService.tr("CMI 插件未安装或不可用"));
+            }
 
-        // message 用语义化文案（playtime 格式化、game_mode 翻译），data（info）保持结构化
-        long playtimeMs = ((Number) info.get("playtime_ms")).longValue();
-        String playtimeText = I18nService.tr("{}小时{}分钟", playtimeMs / 3600000, (playtimeMs % 3600000) / 60000);
-        String gameModeText = BukkitAPIResultFormatter.formatGameMode(player.getGameMode());
-        String message = I18nService.tr("玩家信息: name={}, display_name={}, playtime={}, afk={}, vanished={}, fly={}, game_mode={}", info.get("name"), info.get("display_name"), playtimeText, info.get("afk"), info.get("vanished"), info.get("fly"), gameModeText);
+            // message 用语义化文案（playtime 格式化、game_mode 翻译），data（info）保持结构化
+            long playtimeMs = ((Number) info.get("playtime_ms")).longValue();
+            String playtimeText = I18nService.tr("{}小时{}分钟", playtimeMs / 3600000, (playtimeMs % 3600000) / 60000);
+            String gameModeText = BukkitAPIResultFormatter.formatGameMode(player.getGameMode());
+            String message = I18nService.tr("玩家信息: name={}, display_name={}, playtime={}, afk={}, vanished={}, fly={}, game_mode={}", info.get("name"), info.get("display_name"), playtimeText, info.get("afk"), info.get("vanished"), info.get("fly"), gameModeText);
 
-        return CompletableFuture.completedFuture(SkillResult.success(message, info));
+            return SkillResult.success(message, info);
+        }, 5));
     }
 
 
@@ -280,9 +284,14 @@ public class CMISkill implements Skill, ProbeSource {
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("你没有权限使用此功能: {}", PluginPermissionEnum.CMI_QUERY.getNode())));
         }
 
-        List<Map<String, Object>> players = CMIAPI.getOnlinePlayersInfo();
+        // 在线玩家集合与查询者的 OP 身份回主线程读取：集合可能正被主线程修改
+        record OnlineSnapshot(List<Map<String, Object>> players, boolean viewerIsOp) {
+        }
+        // 同步调用超时会抛异常，由 execute 的 catch 转成技能失败
+        OnlineSnapshot snapshot = FoliaCompat.callSyncOnEntity(player, () -> new OnlineSnapshot(CMIAPI.getOnlinePlayersInfo(), player.isOp()), 5);
+        List<Map<String, Object>> players = snapshot.players();
         // 非 OP 查询者不返回隐身玩家（保护隐身），OP 可见全部（含隐身标记）
-        boolean viewerIsOp = player.isOp();
+        boolean viewerIsOp = snapshot.viewerIsOp();
 
         List<Map<String, Object>> visible = new ArrayList<>();
         for (Map<String, Object> pInfo : players) {

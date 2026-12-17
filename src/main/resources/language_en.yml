@@ -245,6 +245,13 @@ commands:
   # var: {provider}=configured search provider(s), comma-separated if multiple
   doctor-search-on: "Enabled ({provider})"
   doctor-search-no-provider: "Enabled, but no search provider configured"
+  # Native web search (DeepSeek server-side tools); hidden when the chat model is not DeepSeek
+  doctor-check-native-search: "Native Web Search"
+  # var: {model}=current chat model
+  doctor-native-on: "Enabled ({model})"
+  doctor-native-probing: "Probing…"
+  doctor-native-unsupported: "Not supported by the current model or endpoint"
+  doctor-native-unknown: "Unverified (probe failed)"
 
   # ==================== /kila about Version & update check ====================
   about-no-permission: "§cYou do not have permission to use this command."

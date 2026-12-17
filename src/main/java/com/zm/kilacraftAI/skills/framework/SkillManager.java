@@ -151,6 +151,8 @@ public class SkillManager {
      * 根据意图执行技能（带错误隔离和安全消毒）
      *
      * <p>第三方 Skill 的异常会被 try-catch 捕获，不会影响 KilacraftAI 核心流程。</p>
+     * <p>捕获范围含 {@link LinkageError}：服务器上的第三方插件与编译目标版本不一致时，
+     * 技能会在同步路径上抛出 {@code NoSuchMethodError} 之类，同样按技能失败处理。</p>
      * <p>执行前会通过 {@link SkillSecurityFilter} 对entities进行安全消毒。</p>
      *
      * @param intent  识别出的意图
@@ -174,7 +176,7 @@ public class SkillManager {
             if (!skill.isAvailable(context)) {
                 return CompletableFuture.completedFuture(SkillResult.failure("抱歉，该功能暂时不可用"));
             }
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             PluginLoggerUtil.warn("技能管理", I18nService.tr("检查技能可用性时异常：{} - {}", skillName, e.getMessage()), e);
             return CompletableFuture.completedFuture(SkillResult.failure("抱歉，该功能暂时不可用"));
         }
@@ -223,7 +225,7 @@ public class SkillManager {
                 submitSkillLog(playerUuid, skillName, intent.getAction(), sanitizedEntities, SkillResult.failure(ex.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource);
                 return SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员"));
             });
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             PluginLoggerUtil.error("技能管理", I18nService.tr("技能执行失败：{} - {}", skillName, e.getMessage()), e);
             submitSkillLog(playerUuid, skillName, intent.getAction(), sanitizedEntities, SkillResult.failure(e.getMessage()), System.currentTimeMillis() - startTime, triggerMessage, executionSource);
             return CompletableFuture.completedFuture(SkillResult.failure(I18nService.tr("技能执行出错，请联系管理员")));

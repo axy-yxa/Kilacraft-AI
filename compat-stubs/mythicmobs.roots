@@ -1,0 +1,14 @@
+# MythicMobs 编译桩的完整类清单：业务代码直接继承、实现或调用其成员的类型。
+# 其余被签名引用到的 jar 内类型由 StubGen 自动产出为不透明桩，不必在此列出。
+io.lumine.mythic.bukkit.MythicBukkit
+io.lumine.mythic.core.utils.annotations.MythicPlaceholder
+io.lumine.mythic.api.skills.placeholders.PlaceholderManager
+io.lumine.mythic.core.skills.placeholders.types.EntityScopedPlaceholder
+io.lumine.mythic.core.skills.placeholders.types.GenericPlaceholder
+io.lumine.mythic.core.skills.placeholders.types.GenericPlaceholderTypes.StringPlaceholder
+io.lumine.mythic.core.skills.placeholders.segments.PlaceholderSegmentResolver
+io.lumine.mythic.core.skills.placeholders.segments.types.ResolvedPlaceholderSegment
+io.lumine.mythic.api.skills.placeholders.PlaceholderString
+io.lumine.mythic.api.adapters.AbstractEntity
+io.lumine.mythic.api.config.MythicLineConfig
+io.lumine.mythic.bukkit.events.MythicPlaceholdersLoadEvent

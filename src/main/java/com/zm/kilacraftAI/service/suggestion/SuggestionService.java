@@ -124,13 +124,69 @@ public class SuggestionService {
         if (LLMResponseUtil.isErrorResponse(raw)) {
             return Collections.emptyList();
         }
-        List<String> candidates = Arrays.stream(raw.split("\n")).map(String::trim).filter(s -> !s.isEmpty()).map(SuggestionService::stripListPrefix).filter(s -> !s.isEmpty()).toList();
+        List<String> candidates = extractVerdictThenSuggestions(raw);
         // AI 原始输出全量（保持 LLM 产出的价值顺序），与展示日志对照可看出截断与遗漏
         if (!candidates.isEmpty()) {
             PluginLoggerUtil.debug("对话推荐", I18nService.tr("AI 原始推荐（玩家 {}，价值从高到低，共 {} 条）：{}", playerName, candidates.size(), String.join(" | ", candidates)));
         }
         return candidates.stream().limit(maxCount).collect(Collectors.toList());
     }
+
+    /**
+     * 解析「先判断、再推荐」格式的输出。
+     *
+     * <p>约定：第一行是判断——有无可往下走的话题；判断为「有」时，其后每行一条推荐。第一行永远不当推荐，
+     * 无论模型有没有按约定带上 NONE。这样闲聊、反复问同一件事这类场景在判断阶段就被挡下，不会进入推荐。</p>
+     *
+     * <p>兼容旧格式：服主自定义的提示词若没有「先判断」这一步，第一行就是推荐本身。只有当第一行确实是
+     * 判断句时才按新格式解析；否则整段都当推荐，与此前的行为一致。</p>
+     *
+     * @return 推荐列表；判断为「没有」时为空
+     */
+    static List<String> extractVerdictThenSuggestions(String raw) {
+        if (raw == null) {
+            return Collections.emptyList();
+        }
+        String[] lines = raw.split("\\r?\\n");
+        if (lines.length == 0) {
+            return Collections.emptyList();
+        }
+        String first = lines[0].trim();
+        boolean isVerdictLine = NO_TOPIC_VERDICT.matcher(first).find() || HAS_TOPIC_VERDICT.matcher(first).find();
+        if (!isVerdictLine) {
+            // 旧格式：没有判断行，整段都是推荐
+            return toSuggestions(lines, 0);
+        }
+        // 判断为「没有」（或 NONE）：不推荐。只认显式的「有」——拿不准、答非所问的一律视为没有
+        if (!HAS_TOPIC_VERDICT.matcher(first).find()) {
+            return Collections.emptyList();
+        }
+        return toSuggestions(lines, 1);
+    }
+
+    private static List<String> toSuggestions(String[] lines, int from) {
+        List<String> out = new ArrayList<>();
+        for (int i = from; i < lines.length; i++) {
+            String s = stripListPrefix(lines[i].trim());
+            if (!s.isEmpty()) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 判断句的识别。中英都认，允许「第一步：」之类的前缀。
+     *
+     * <p>「有」「没有」之后必须紧跟标点、空白或行尾（「有：理由」「没有。」「Yes — …」「No」），
+     * 不能直接接名词——否则一条以「有」开头的推荐（「有人在线吗」）会被误当成判断句吞掉。</p>
+     */
+    private static final String VERDICT_PREFIX = "(?:第[一二]步\\s*[:：]?\\s*|(?:Step|VERDICT|判断)\\s*\\d*\\s*[:：]?\\s*)?";
+    private static final String AFTER_VERDICT_WORD = "(?=$|[\\s：:。，,、．.—\\-–()（)])";
+    private static final Pattern HAS_TOPIC_VERDICT = Pattern.compile(
+            "^" + VERDICT_PREFIX + "(?:(?!没有)有" + AFTER_VERDICT_WORD + "|Yes\\b)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern NO_TOPIC_VERDICT = Pattern.compile(
+            "^" + VERDICT_PREFIX + "(?:没有" + AFTER_VERDICT_WORD + "|No\\b|NONE\\b)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
      * 去除推荐项开头的列表前缀（编号、序号、项目符号）。

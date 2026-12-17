@@ -473,10 +473,11 @@
 |------|------|----------|----------|
 | `search` | 按关键词联网搜索，返回标题/URL/摘要 | `query` | `count`、`recency` 等 |
 
-#### 支持的搜索引擎供应商（9 家）
+#### 支持的搜索引擎供应商（10 家）
 
 | 类别 | 供应商 | 说明 |
 |------|--------|------|
+| 国内 | `deepseek` | DeepSeek 联网搜索（与对话模型共用 API Key） |
 | 国内 | `zhipu` | 智谱 AI |
 | 国内 | `baidu_qianfan` | 百度千帆 |
 | 国内 | `volcengine_doubao` | 火山引擎豆包 |
@@ -688,6 +689,7 @@ Kilacraft-AI v1.4.5 引入了**非合作式安全过滤机制**（SkillSecurityF
 | 联网信息 | 只读 | WebSearch 搜索、WebFetch 抓取（受 SSRF 防护约束） |
 
 
+> **插件版本**: 2.3.0+
 > **内置 Skill 总数**: 20 个
 > **API 动作总数**: 71 个只读查询（5 个 Bukkit 查询技能合计）+ 8 个（CMISkill）+ 2 个（BukkitFXSkill）+ 8 个（MarketQuerySkill，含 query_seller_items）+ 9 个（MarketActionSkill）+ 3 个（UtilitySkill）等
 > **事件监听类型**: 11 种（WatchSkill，全局单例 Listener + 反向索引）

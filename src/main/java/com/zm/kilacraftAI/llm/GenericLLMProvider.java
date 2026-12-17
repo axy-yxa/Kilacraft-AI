@@ -45,6 +45,10 @@ import java.util.concurrent.TimeUnit;
 public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
     private static final int LOG_TRUNCATE_LENGTH = 50;
+    /**
+     * 原生联网搜索能力探测的超时：探测只借服务端的参数校验出结论，正常几百毫秒内返回
+     */
+    private static final int PROBE_TIMEOUT_SECONDS = 10;
 
     // 性能优化：预分配缓冲区容量
     private static final int BUFFER_SIZE = 8192;
@@ -71,6 +75,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     private volatile Integer cachedMaxTokens;
     private volatile Boolean cachedDebugMode;
     private volatile Boolean cachedKnowledgeEnabled;
+
+    /**
+     * 原生联网搜索的能力状态，按「接口地址 + 模型」记忆；重载切换配置后再切回来不用重探
+     */
+    private final DeepSeekServerTools serverTools;
 
     /**
      * 在途请求注册表：玩家 UUID → 该玩家所有在途 OkHttp Call。玩家下线时取消未完成调用，避免 token/IO 线程浪费与离线后错乱回调。
@@ -124,7 +133,12 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     }
 
     public GenericLLMProvider() {
+        this(new DeepSeekServerTools());
+    }
+
+    GenericLLMProvider(DeepSeekServerTools serverTools) {
         this.configManager = plugin.getConfigManager();
+        this.serverTools = serverTools;
 
         // 连接池与 IO_POOL 配合：同步 execute() 每个线程需要一个连接
         // 连接数 = IO_POOL 最大线程数 = min(CPU*4, 128)
@@ -151,13 +165,130 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         this.cachedMaxTokens = configManager.getMaxTokens();
         this.cachedDebugMode = configManager.isDebugMode();
         this.cachedKnowledgeEnabled = configManager.isKnowledgeEnabled();
+
+        // 原生联网搜索：启动与重载时探测一次，已有结论的「接口地址 + 模型」不会重发
+        probeNativeSearch(true);
     }
 
     /**
      * 构建 HTTP 请求（优化：复用 Request.Builder）
      */
     private Request buildRequest(JsonObject requestBody) {
-        return new Request.Builder().url(cachedApiUrl).addHeader("Authorization", "Bearer " + cachedApiKey).addHeader("Content-Type", "application/json").addHeader("Accept-Encoding", "gzip").post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json"))).build();
+        return jsonPost(cachedApiUrl, cachedApiKey, requestBody);
+    }
+
+    /**
+     * 构建发往 OpenAI 兼容端点的 JSON POST 请求。
+     *
+     * <p>不要手工设置 {@code Accept-Encoding}：OkHttp 只在自己协商压缩时才透明解压，
+     * 手工设置会让端点返回的 gzip 流被当成文本读。</p>
+     */
+    private static Request jsonPost(String apiUrl, String apiKey, JsonObject requestBody) {
+        return new Request.Builder().url(apiUrl).addHeader("Authorization", "Bearer " + apiKey).addHeader("Content-Type", "application/json").post(RequestBody.create(requestBody.toString(), MediaType.parse("application/json"))).build();
+    }
+
+    /**
+     * 原生联网搜索的能力探测。启动、重载时无视重试间隔（明确要「再试一次」的场合）；
+     * 请求路径上只在间隔之外补探，避免端点异常时每次对话都去撞一遍
+     *
+     * @param bypassBackoff 是否无视重试间隔
+     */
+    private CompletableFuture<DeepSeekServerTools.Outcome> probeNativeSearch(boolean bypassBackoff) {
+        String apiUrl = cachedApiUrl;
+        String apiKey = cachedApiKey;
+        String model = cachedModel;
+        // 没有可用的地址或密钥时无从探测，保持未知
+        if (!DeepSeekServerTools.isCandidate(model) || apiUrl == null || apiUrl.isBlank() || apiKey == null || apiKey.isBlank()) {
+            return CompletableFuture.completedFuture(new DeepSeekServerTools.Outcome(serverTools.stateOf(apiUrl, model), null, null));
+        }
+        CompletableFuture<DeepSeekServerTools.Outcome> outcome = serverTools.probeAsync(FoliaCompat.getIOPool(), this::sendProbe, apiUrl, apiKey, model, bypassBackoff);
+        outcome.thenAccept(o -> logNativeSearchProbe(o, model));
+        return outcome;
+    }
+
+    /**
+     * 原生联网搜索的状态与对应模型，供 /kila doctor 展示
+     */
+    public NativeSearchStatus nativeSearchStatus() {
+        return new NativeSearchStatus(serverTools.stateOf(cachedApiUrl, cachedModel), cachedModel);
+    }
+
+    /**
+     * 立即重探一次原生联网搜索（无视重试间隔），返回这次探测的结局；
+     * 已有结论时直接带回，探测在途时等在途那一次
+     */
+    public CompletableFuture<DeepSeekServerTools.Outcome> reprobeNativeSearch() {
+        return probeNativeSearch(true);
+    }
+
+    /**
+     * 原生联网搜索的状态快照
+     *
+     * @param state 当前状态
+     * @param model 对话模型名
+     */
+    public record NativeSearchStatus(DeepSeekServerTools.State state, String model) {
+    }
+
+    /**
+     * 发出探测请求：声明工具但用 {@code tool_choice: none} 整体关闭，只借服务端的参数校验得出结论
+     *
+     * @return HTTP 状态码
+     */
+    private int sendProbe(String apiUrl, String apiKey, String model) throws IOException {
+        okhttp3.Call call = httpClient.newCall(jsonPost(apiUrl, apiKey, DeepSeekServerTools.probeBody(model)));
+        call.timeout().timeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        try (Response response = call.execute()) {
+            int status = response.code();
+            if (status == 400 || status == 422) {
+                PluginLoggerUtil.debug("LLM请求", "原生联网搜索探测被拒绝（HTTP {}）：{}", status, readSnippet(response));
+            }
+            return status;
+        }
+    }
+
+    private static String readSnippet(Response response) {
+        try {
+            return response.body() != null ? LogSnippetUtil.truncateForLog(response.body().string(), 300) : "";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private void logNativeSearchProbe(DeepSeekServerTools.Outcome outcome, String model) {
+        if (!outcome.attempted()) {
+            return;
+        }
+        switch (outcome.state()) {
+            case SUPPORTED -> PluginLoggerUtil.info("LLM请求", "原生联网搜索已启用（模型：{}）", model);
+            case UNSUPPORTED -> PluginLoggerUtil.info("LLM请求", "当前端点或模型不支持原生联网搜索，已自动关闭");
+            default -> {
+                if (outcome.httpStatus() != null) {
+                    PluginLoggerUtil.warn("LLM请求", "原生联网搜索探测失败（HTTP {}），稍后重试", outcome.httpStatus());
+                } else {
+                    PluginLoggerUtil.warn("LLM请求", I18nService.tr("原生联网搜索探测请求异常，稍后重试"), outcome.exception());
+                }
+            }
+        }
+    }
+
+    /**
+     * 当前配置的原生联网搜索状态；状态未知时顺带在后台补探一次（本次请求不带工具）
+     */
+    private DeepSeekServerTools.State nativeSearchState() {
+        DeepSeekServerTools.State state = serverTools.stateOf(cachedApiUrl, cachedModel);
+        if (state == DeepSeekServerTools.State.UNKNOWN) {
+            probeNativeSearch(false);
+        }
+        return state;
+    }
+
+    /**
+     * 端点是否以「工具不可用」拒绝了本次请求。只认 400 / 422 且错误体提到工具，
+     * 内容风控、参数错误之类的 400 照旧走分类化的错误提示
+     */
+    static boolean isServerToolRejected(int code, String errorBody) {
+        return (code == 400 || code == 422) && errorBody != null && errorBody.toLowerCase(Locale.ROOT).contains("tool");
     }
 
     /**
@@ -337,10 +468,10 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 // ===================================
 
                 // 构建 SSE 流式请求体（system 纯静态、动态上下文+KB+查询统一组装到 user 消息）
-                JsonObject requestBody = buildRequestBody(userMessage, player, history, staticSystemPrompt, knowledgeContext, enableJsonOutput, cacheCallTypeEnum);
+                BuiltRequest built = buildRequestBody(userMessage, player, history, staticSystemPrompt, knowledgeContext, enableJsonOutput, cacheCallTypeEnum, responseHandler);
 
                 // 构建 HTTP 请求
-                Request request = buildRequest(requestBody);
+                Request request = buildRequest(built.body());
 
                 // ========== 使用流式读取 ==========
                 okhttp3.Call httpCall = httpClient.newCall(request);
@@ -376,6 +507,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                 PluginLoggerUtil.warn("LLM请求", "当前 LLM 不支持 response_format，自动降级为普通模式");
                                 return processRequestWithCustomSystemPrompt(userMessage, player, history, responseHandler, staticSystemPrompt, enableKnowledgeRetrieval, enableDebugLog, false, cacheCallTypeEnum).join();
                             }
+                            // 端点拒绝服务端工具：记住结论，本次请求去掉工具重试。
+                            // 状态已是「不支持」，重建的请求自然不带工具，不会再次进入此分支
+                            if (built.nativeSearch() && isServerToolRejected(response.code(), errorBody)) {
+                                PluginLoggerUtil.warn("LLM请求", "当前端点不支持原生联网搜索，本次请求已去掉工具后重试");
+                                serverTools.markUnsupported(built.apiUrl(), built.model());
+                                return processRequestWithCustomSystemPrompt(userMessage, player, history, responseHandler, staticSystemPrompt, enableKnowledgeRetrieval, enableDebugLog, enableJsonOutput, cacheCallTypeEnum).join();
+                            }
                             // 分类化错误：游戏内只显示分类提示（如"模型名有误，请检查 llm.yml"），
                             // 厂商原始错误体进控制台 WARN。与异常分支一致地走 handleError，
                             // 让 PlayerResponseHandler 清掉"正在思考中"占位符并把错误提示给玩家。
@@ -386,7 +524,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             return errorMsg;
                         }
 
-                        SSEParseResult parseResult = parseSSEStream(response, responseHandler);
+                        // 对话推荐的提示词允许模型输出空，空结果不是错误
+                        boolean allowEmpty = cacheCallTypeEnum == CacheCallTypeEnum.SUGGESTION;
+                        SSEParseResult parseResult = parseSSEStream(response, responseHandler, built.nativeSearch(), allowEmpty);
                         // 缓存命中率统计
                         if (cacheCallTypeEnum != null) {
                             recordCacheMetrics(cacheCallTypeEnum, parseResult);
@@ -468,9 +608,10 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * @param knowledgeContext   知识库检索结果（null 表示无）
      * @param enableJsonOutput   是否启用 JSON 输出格式
      * @param cacheCallTypeEnum  调用类型（AI 场景标识，用于调试输出区分来源）
-     * @return 构建好的请求体 JSON
+     * @param responseHandler    响应处理器，用来判断本次请求能否携带服务端工具；可为 null
+     * @return 构建好的请求体，以及它是否声明了工具、是为哪个「接口地址 + 模型」构建的
      */
-    private JsonObject buildRequestBody(String userMessage, @Nullable Player player, Deque<ConversationManager.Message> history, String staticSystemPrompt, @Nullable String knowledgeContext, boolean enableJsonOutput, @Nullable CacheCallTypeEnum cacheCallTypeEnum) {
+    BuiltRequest buildRequestBody(String userMessage, @Nullable Player player, Deque<ConversationManager.Message> history, String staticSystemPrompt, @Nullable String knowledgeContext, boolean enableJsonOutput, @Nullable CacheCallTypeEnum cacheCallTypeEnum, @Nullable AIResponseHandler responseHandler) {
         JsonObject requestBody = new JsonObject();
         requestBody.addProperty("model", cachedModel);
         requestBody.addProperty("temperature", cachedTemperature);
@@ -496,6 +637,15 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         // 思考 token 与输出 token 共享 max_tokens 预算（默认 600），
         // 若不关闭，思考过程会耗尽配额导致实际输出为空
         disableThinkingIfNeeded(requestBody);
+
+        // 原生联网搜索：只给玩家主动发起的普通对话声明工具，由模型自己决定要不要搜。
+        // 不发 tool_choice，也不动 max_tokens：关思考时一轮回答远低于默认上限
+        DeepSeekServerTools.State nativeSearchState = nativeSearchState();
+        boolean nativeSearch = DeepSeekServerTools.shouldAttach(cacheCallTypeEnum, enableJsonOutput,
+                responseHandler != null && responseHandler.allowsServerTools(), nativeSearchState);
+        if (nativeSearch) {
+            requestBody.add("tools", DeepSeekServerTools.toolsPayload());
+        }
 
         JsonArray messages = new JsonArray();
 
@@ -534,7 +684,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             // TODO 需手动开启的调试日志 / Debug logs requiring manual activation
 //            PluginLoggerUtil.warn("LLM请求", I18nService.tr("== 提示词调试 [场景: {}] ==\n[SYSTEM]\n{}\n\n[USER]\n{}", cacheCallTypeEnum.getDisplayName(), systemPrompt, userContent));
         }
-        return requestBody;
+        return new BuiltRequest(requestBody, nativeSearch, cachedApiUrl, cachedModel);
+    }
+
+    /**
+     * 构建好的请求体，以及它是否声明了服务端工具、是为哪个「接口地址 + 模型」构建的
+     */
+    record BuiltRequest(JsonObject body, boolean nativeSearch, String apiUrl, String model) {
     }
 
     /**
@@ -562,6 +718,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * <p>画像受 {@code isProfileInjectionEnabled} 开关控制；player 为 null 时返回空串。
      * 意图识别三入口（Phase 1 / Phase 2 / 续体分类）**不注入**动态上下文：识别输入只含
      * 当前话语+对话历史+技能描述，画像/实时状态/时间会诱导模型做倾向性选择且状态值在识别期到执行期之间可能已过期
+     * <p>对话推荐只注入画像、**不注入实时状态**：推荐的依据是对话历史，玩家的坐标/手持/血量对「预测下一个问题」
+     * 没有价值，反而成为素材——模型会顺着这些状态编出「我手上拿的钻石是什么情况」之类的推荐。
+     * 画像（游戏风格、兴趣偏好）则与推荐方向直接相关，保留
      */
     private String buildDynamicContext(@Nullable Player player, @Nullable CacheCallTypeEnum callType) {
         if (player == null) {
@@ -583,10 +742,12 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             }
         }
 
-        // 玩家实时元数据
-        String meta = PlayerMetaCollector.collect(player);
-        if (!meta.isEmpty()) {
-            sb.append(meta).append("\n\n");
+        // 玩家实时元数据（对话推荐不要，见方法注释）
+        if (callType != CacheCallTypeEnum.SUGGESTION) {
+            String meta = PlayerMetaCollector.collect(player);
+            if (!meta.isEmpty()) {
+                sb.append(meta).append("\n\n");
+            }
         }
 
         // 当前时间
@@ -603,7 +764,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * 参数格式分四组：
      * <ul>
      *   <li>Group 1 — {@code thinking: {type: "disabled"}} (object):
-     *       MiMo, DeepSeek V4+, GLM 4.5+, Kimi K2+</li>
+     *       MiMo, DeepSeek V4+/Flash, GLM 4.5+, Kimi K2+</li>
      *   <li>Group 2 — {@code enable_thinking: false} (boolean):
      *       Qwen3 开源 / Qwen3.5+ 商业版</li>
      *   <li>Group 3 — {@code reasoning_effort: "none"} (string):
@@ -619,7 +780,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *       gpt-4o, llama, grok-3, moonshot-v1, step-3.x, yi-lightning 等</li>
      * </ul>
      */
-    private void disableThinkingIfNeeded(JsonObject requestBody) {
+    void disableThinkingIfNeeded(JsonObject requestBody) {
         String model = cachedModel.toLowerCase(Locale.ROOT);
 
         // ── Group 1: thinking: {type: "disabled"} (object format) ──
@@ -655,13 +816,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     /**
      * 判断模型是否使用 thinking: {type: "disabled"} (object) 格式
      * <p>
-     * 覆盖: MiMo 全系列、DeepSeek V4+ (V3.x 默认 OFF 无需处理)、GLM 4.5+、Kimi K2+
+     * 覆盖: MiMo 全系列、DeepSeek V4+ 与 Flash、GLM 4.5+、Kimi K2+
+     * <p>
+     * DeepSeek Flash 默认开启思考：流式循环不解析 {@code reasoning_content}，推理还会挤占
+     * {@code max_tokens} 预算，所以同样需要显式关闭。排除 reasoner — 始终思考不可关闭；
+     * 排除 chat — V3.x 默认 OFF。
      */
-    private boolean isThinkingObjectModel(String model) {
+    static boolean isThinkingObjectModel(String modelName) {
+        if (modelName == null) return false;
+        String model = modelName.toLowerCase(Locale.ROOT);
         // Xiaomi MiMo
         if (model.contains("mimo")) return true;
-        // DeepSeek V4+ (排除 reasoner — 始终思考不可关闭，排除 chat — V3.x 默认 OFF)
-        if (model.contains("deepseek") && model.contains("v4")) return true;
+        // DeepSeek V4+ / Flash
+        if (model.contains("deepseek") && (model.contains("v4") || model.contains("flash"))) return true;
         // Zhipu GLM 4.5 / 4.6 / 4.7 / 5.x (排除 glm-4-flash/air/plus/long — 不支持思考)
         if (model.contains("glm-4.5") || model.contains("glm-4.6") || model.contains("glm-4.7") || model.contains("glm-5"))
             return true;
@@ -730,9 +897,12 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      *
      * @param response        HTTP 响应
      * @param responseHandler 响应处理器（流式回调）
-     * @return 解析结果（含完整文本和最后一个 chunk 的 usage 对象）
+     * @param nativeSearch    本次请求是否声明了服务端工具；声明了才解析工具活动、清理引用标记
+     * @param allowEmpty      空结果是否合法。有些调用的提示词本身就允许模型「没有内容就输出空」（如对话推荐），
+     *                        模型照做时不能当成错误：返回空串、不走错误处理，也不打空响应告警
+     * @return 解析结果（含完整文本、最后一个 chunk 的 usage 对象与引用）
      */
-    private SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler) {
+    SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler, boolean nativeSearch, boolean allowEmpty) {
         ResponseBody body = response.body();
         if (body == null) {
             // 响应体为空：走 handleError 清占位符 + 提示玩家，避免卡在"正在思考中"
@@ -740,7 +910,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             if (responseHandler != null) {
                 responseHandler.handleError(errorMsg);
             }
-            return new SSEParseResult(errorMsg, null);
+            return new SSEParseResult(errorMsg, null, null);
         }
 
         // 预分配容量，减少扩容开销
@@ -751,6 +921,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         int chunkCount = 0;
         final Deque<String> recentRawChunks = new ArrayDeque<>(3);
         JsonObject lastUsage = null;
+        // 末分片里的引用，后到的覆盖先到的
+        JsonArray lastAnnotations = null;
+        int searchCount = 0;
 
         // 使用 BufferedReader 逐行流式读取（始终使用 SSE 模式）
         try (BufferedReader reader = new BufferedReader(body.charStream(), BUFFER_SIZE)) {
@@ -780,6 +953,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             continue;
                         }
 
+                        // 生成失败时 HTTP 仍是 200、错误放在流里：记下来备查，正文为空会走空响应的提示
+                        if (nativeSearch && json.has("error") && !json.get("error").isJsonNull()) {
+                            PluginLoggerUtil.debug("LLM请求", "响应流携带 error 字段：{}", LogSnippetUtil.truncateForLog(json.get("error").toString(), 300));
+                        }
+
                         // 捕获最后一个 chunk 的 usage 对象（用于缓存命中率统计）
                         if (json.has("usage") && !json.get("usage").isJsonNull()) {
                             lastUsage = json.getAsJsonObject("usage");
@@ -793,6 +971,19 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                             }
 
                             JsonObject delta = choice.getAsJsonObject("delta");
+                            // 引用与工具活动都在 content 为空的分片里，必须先于 content 读取
+                            if (delta != null && delta.has("annotations") && delta.get("annotations").isJsonArray()) {
+                                lastAnnotations = delta.getAsJsonArray("annotations");
+                            }
+                            if (nativeSearch && responseHandler != null && choice.has("server_tool_event") && choice.get("server_tool_event").isJsonObject()) {
+                                ToolActivity activity = ToolActivity.fromEvent(choice.getAsJsonObject("server_tool_event"));
+                                if (activity != null) {
+                                    if (activity.started() && activity.isSearch()) {
+                                        searchCount++;
+                                    }
+                                    responseHandler.showToolActivity(activity);
+                                }
+                            }
                             if (delta != null && delta.has("content")) {
                                 JsonElement contentElement = delta.get("content");
                                 if (contentElement == null || contentElement.isJsonNull()) {
@@ -808,7 +999,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                 // 如果 handler 开启流式输出，实时回调
                                 if (responseHandler != null && responseHandler.isStreamOutputEnabled()) {
                                     currentStreamMessage.append(content);
-                                    responseHandler.showStreamChunk(content, currentStreamMessage.toString());
+                                    // 联网搜索的回复夹带内部标记，流式期间只给看清理过的文本
+                                    String visible = nativeSearch ? CitationProcessor.forDisplay(currentStreamMessage.toString()) : currentStreamMessage.toString();
+                                    responseHandler.showStreamChunk(content, visible);
                                 }
                             }
                         }
@@ -832,13 +1025,29 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             if (responseHandler != null) {
                 responseHandler.handleError(errorMsg);
             }
-            return new SSEParseResult(errorMsg, null);
+            return new SSEParseResult(errorMsg, null, null);
         }
 
         // 空响应检测：抛出异常走错误处理路径（handleError），避免玩家收到空消息，
         // 也避免上层（意图识别 / 二次分析 / 历史持久化）把降级提示误认为真实回复。
         String result = fullResponse.toString();
-        if (result.isEmpty()) {
+        if (nativeSearch) {
+            // 搜索结果不会带到下一轮，真实来源要作为正文的一部分交给上层写进对话历史
+            CitationProcessor.Result cited = CitationProcessor.process(result, lastAnnotations);
+            result = cited.text();
+            if (searchCount > 0) {
+                PluginLoggerUtil.debug("LLM请求", "原生联网搜索：模型执行了 {} 次搜索", searchCount);
+            }
+            if (responseHandler != null) {
+                responseHandler.showSources(cited.sources());
+            }
+        }
+        // 清掉标记后可能只剩空白，同样按空响应处理
+        if (result.isEmpty() || (nativeSearch && result.isBlank())) {
+            if (allowEmpty) {
+                // 调用方允许空结果（提示词就要求模型「没有就输出空」），直接返回空串
+                return new SSEParseResult("", lastUsage, lastAnnotations);
+            }
             PluginLoggerUtil.warn("LLM请求", I18nService.tr("LLM 返回空响应，共收到 {} 个 SSE chunk，最近原始数据: {}", chunkCount, String.join(" | ", recentRawChunks)));
             throw new EmptyResponseException(I18nService.tr("AI 暂时无法回复，请稍后再试"));
         }
@@ -848,7 +1057,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             responseHandler.showResponse(result);
         }
 
-        return new SSEParseResult(result, lastUsage);
+        return new SSEParseResult(result, lastUsage, lastAnnotations);
     }
 
     /**

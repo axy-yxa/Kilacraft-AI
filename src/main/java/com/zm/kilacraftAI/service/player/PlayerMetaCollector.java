@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.service.player;
 
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.translate.ItemTranslator;
 import org.bukkit.*;
@@ -18,6 +19,10 @@ import java.util.function.Supplier;
  * 玩家实时元数据采集器：把 Bukkit Player 的内存字段格式化为带标签的结构化文本块，
  * 供 AI 调用链在构建 system prompt 时拼入，让 AI「此刻」就知道玩家位置/状态/装备等硬事实。\
  *
+ * <p>所有实体状态的读取都在主线程完成（{@link FoliaCompat#callSyncOnEntity}）：其中是否在游泳、
+ * 是否潜行与姿势同读实体的同步数据（{@code SynchedEntityData}，普通数组、无同步），在 IO 线程上直接读
+ * 没有可见性保证。整个采集过程只回主线程一次，字段再多也只等一个 tick。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-06-29
  */
@@ -33,9 +38,25 @@ public final class PlayerMetaCollector {
 
     /**
      * 实时采集玩家结构化元数据，格式化为带标签的文本块。
+     *
+     * <p>可在任意线程调用：内部回主线程（Folia 下为玩家所在区域线程）读取，调用方无需再包同步。</p>
      */
     public static String collect(Player player) {
+        // 离线判定放在同步调用之前：Folia 的 EntityScheduler 对已卸载的实体会直接执行 retired 回调而不跑任务，
+        // 传 null 时任务永远不会执行，只能等到超时。先短路掉离线玩家，同步里再判一次兜住竞态
         if (player == null || !player.isOnline()) {
+            return "";
+        }
+        // 一次回主线程读完全部字段；同步调用超时会抛异常，由调用方按「无元数据」处理
+        String meta = FoliaCompat.callSyncOnEntity(player, () -> collectOnMainThread(player), 5);
+        return meta != null ? meta : "";
+    }
+
+    /**
+     * 采集本体。必须在主线程（或玩家所在区域线程）上调用。
+     */
+    private static String collectOnMainThread(Player player) {
+        if (!player.isOnline()) {
             return "";
         }
         long start = System.nanoTime();

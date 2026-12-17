@@ -1,6 +1,6 @@
 # Kilacraft-AI — Skill SPI Integration Guide
 
-> **Doc version**: v2.2.0 ｜ **Plugin version**: Kilacraft-AI ≥ 2.2.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.2.0.jar`
+> **Doc version**: v2.3.0 ｜ **Plugin version**: Kilacraft-AI ≥ 2.3.0 ｜ **SPI Jar**: `Kilacraft-Skill-API-2.3.0.jar`
 > **Purpose**: Guide third-party plugin developers on integrating custom skills into Kilacraft-AI via the Skill SPI.
 
 ---
@@ -64,7 +64,7 @@ Before diving in, establish a high-level mental model:
 - **needInfo continuation**: when a Skill pauses via `needInfo(...)`, the framework snapshots the parameters and resumes execution after the player's next reply (confirm / supply a value / cancel). The confirmation state is read via `context.isConfirmed()` (see [§7](#7-needs-info--confirmation-needinfo)).
 - **Multi-step data**: the `data` from `success(msg, data)` can be referenced by later steps using `{step_x.field}` placeholders (see [§8](#8-multi-step-task-data-passing)).
 
-Integration requires only `compileOnly` on `Kilacraft-Skill-API-2.2.0.jar` (containing `Skill` / `SkillContext` / `SkillResult` / `SkillStatus` / `SkillIntent` / `SkillProvider` / `SkillEntityHelper` — 7 classes). **Do not package it** into your plugin — it is provided at runtime by the host plugin.
+Integration requires only `compileOnly` on `Kilacraft-Skill-API-2.3.0.jar` (containing `Skill` / `SkillContext` / `SkillResult` / `SkillStatus` / `SkillIntent` / `SkillProvider` / `SkillEntityHelper` — 7 classes). **Do not package it** into your plugin — it is provided at runtime by the host plugin.
 
 ---
 
@@ -114,9 +114,9 @@ User chat message
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.3.0.jar</systemPath>
 </dependency>
 ```
 
@@ -790,9 +790,9 @@ AI: Level 15, total XP 3200. Food 18/20.
 <dependency>
     <groupId>com.zm</groupId>
     <artifactId>Kilacraft-Skill-API</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <scope>system</scope>
-    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.2.0.jar</systemPath>
+    <systemPath>${project.basedir}/libs/Kilacraft-Skill-API-2.3.0.jar</systemPath>
 </dependency>
 <dependency>
     <groupId>org.spigotmc</groupId>
@@ -806,7 +806,7 @@ AI: Level 15, total XP 3200. Food 18/20.
 
 ```groovy
 dependencies {
-    implementation files('libs/Kilacraft-Skill-API-2.2.0.jar')
+    implementation files('libs/Kilacraft-Skill-API-2.3.0.jar')
     compileOnly 'org.spigotmc:spigot-api:1.21-R0.1-SNAPSHOT'
 }
 ```
@@ -938,7 +938,7 @@ A: Document the returned data fields clearly in the description / action descrip
 
 **Integrate into your plugin (recommended)**: users need no extra install; auto-registered via SPI; low maintenance.
 
-**Standalone Skill plugin**: create a standalone Bukkit plugin project, publish to MineBBS/SpigotMC/GitHub, label the README "Requires Kilacraft-AI 2.2.0+".
+**Standalone Skill plugin**: create a standalone Bukkit plugin project, publish to MineBBS/SpigotMC/GitHub, label the README "Requires Kilacraft-AI 2.3.0+".
 
 ### 19.2 Security Review (Required)
 

@@ -1,7 +1,95 @@
 # Kilacraft-AI Changelog
 
-> **Last Updated**: 2026-08-07  
+> **Last Updated**: 2026-12-18  
 > **Description**: This file records all important changes to the Kilacraft-AI plugin  
+
+---
+
+## v2.3.0 - DeepSeek Native Web Search, Clickable Links in Chat, Web Fetch Fix & Multi-URL Support, Third-Party Plugin Compatibility Hardening
+
+### ✨ New Features
+
+- **DeepSeek Native Web Search (highlight of this release)**: When the chat model is a DeepSeek model, normal chat can now search the web on its own — no need to route through the Web Search skill, and no search-provider API Key needed in `web.yml`. Ask about version updates, today's news or a wiki topic, and the AI decides for itself whether and what to search, then answers from what it found:
+  - **Auto-detected, auto-enabled**: at startup and on `/kila reload` the plugin probes whether the current model and endpoint support it — supported means enabled, unsupported means skipped with no effect on chat. After a failed probe, later requests retry at intervals starting at 15 seconds and growing up to 5 minutes; `/kila reload` and `/kila doctor` re-probe immediately. On the official API, `deepseek-flash` (including aliases such as `deepseek-chat`) is supported; `deepseek-v4-pro` is not
+  - **Clickable sources**: web-assisted replies end with a "Sources" list — in chat the titles are clickable and show the full address on hover. Sources also enter the conversation history, so the AI can repeat them when asked "what were those sources again"
+  - **Searching hint**: when a search starts, a short "Searching the web..." line is shown; the text lives in `messages.searching_message` in `config.yml` (leave it empty to hide)
+  - **Takes over search requests that could not be completed**: when the search skill fails to complete (e.g. no search-provider Key configured), the failure used to be passed to the model, which answered "web search is not configured"; now, if the model supports native web search, the question is handed to it instead
+  - **Self-check**: `/kila doctor` gains a "Native Web Search" entry showing enabled, probing, not supported or unverified
+  - There is no separate toggle at the moment: it is used whenever the model and endpoint support it, and no extra permission is needed
+
+- **Clickable links in chat**: links in AI replies (Markdown links or bare URLs) are now clickable in the chat box — hover shows the full address, clicking opens it in the browser (the client asks for confirmation). Sidebar, BossBar, ActionBar, Title and other carriers show the link title only. The capability is decoupled from native search: links coming from the knowledge base, Web Search and Web Fetch work the same way
+
+- **Web Fetch handles multiple URLs at once and caches pages**: up to 3 URLs in one message are fetched concurrently and read together; one failing URL does not affect the others, and the result lists failed URLs with their reasons; the body-length cap is shared across pages so the total fed to the AI stays the same as for a single page. A page fetched within the last 5 minutes is served from cache (up to 32 pages), so follow-up questions about the same page no longer re-download it
+
+- **DeepSeek search provider** (by [@OCE-MTXF](https://github.com/OCE-MTXF)): the built-in search providers grow from 9 to 10 with DeepSeek added. It shares the same DeepSeek API Key as the chat model — enter it in `web.search.deepseek.api_key`; billed per successful request (¥5 per 1,000 — failures, empty results and timeouts are not billed); supports time-range filtering
+
+### 🔧 Improvements
+
+- **GlobalMarketPlus integration compatible with more versions** (by [@OCE-MTXF](https://github.com/OCE-MTXF)): the integration now resolves methods by name at runtime instead of depending on one specific API version; signature differences between versions degrade to empty results or skipped event collection. Servers without GlobalMarketPlus behave as before
+
+- **Default language set per release channel**: the GitHub package defaults to English and the Gitee package to Chinese, so fresh installs no longer need to switch by hand. Servers with an existing `config.yml` are unaffected
+
+- **Aligned with DeepSeek's current official model names**: legacy names (`deepseek-chat`, `deepseek-v4-flash`, etc.) are rewritten to the official canonical name `deepseek-flash`, and `deepseek-reasoner` maps to `deepseek-v4-pro`; model names are case-insensitive (the official API is case-sensitive and rejects `DeepSeek-Flash`). Rewritten in memory only, no manual change needed
+
+- **A mis-entered API URL is no longer silently mangled**: an `api_url` that stops at the version (e.g. `https://api.deepseek.com/v1`) is still completed to `/chat/completions`. Native endpoints from Claude, Gemini or similar providers are left untouched instead of getting a path appended, and the log states that this plugin speaks Chat Completions only, with the compatible endpoint to use instead
+
+- **Suggestions no longer pad**: after small talk, or asking the same state question several times in a row, the suggestions used to offer "where am I" or "what time is it" — lookups that mean nothing. The model now judges first whether the exchange has a topic worth extending, and recommends nothing when it doesn't; the suggestion request also no longer carries the player's live state. The judging step lives in the default prompt — **servers keeping the old `behavior.yml` need to update it to get it** (see the config table below); dropping the live state is a code change and applies on upgrade
+
+- **Explicit support for 26.x**: the compatibility tables (README and Server Owner Guide) now declare support up to Minecraft 26.x — all seven cores (Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist) on 1.16.5–1.21.x, and Paper / Purpur / Leaf / Folia / Lophine / Mohist on 26.x. 26.x requires Java 25; the build baseline is unchanged and older servers are unaffected
+
+- **Documentation**: the Server Owner Guide (zh/en) now covers native web search, multi-URL fetching and clickable links, and its compatibility table is updated to 26.x; the README compatibility table is synced; the Skill SPI guide, architecture details and capability list are synced to this version
+
+### 🐛 Bug Fixes
+
+- **Fixed Web Fetch being unusable in v2.2.0 (highlight of this release)**: v2.2.0 read the response body by requiring exactly the size-limit number of bytes, so every page smaller than 2 MB failed with `EOFException` — in other words almost every page. Fixed; the memory cap is unchanged
+- **Fixed empty replies from the official DeepSeek API**: players saw "The AI cannot reply right now, please try again later" and the log showed `LLM 返回空响应，共收到 0 个 SSE chunk`. The request declared a compression method by hand, so compressed response bytes were read as text. Compression is now negotiated by the HTTP client itself; servers using other endpoints are unaffected
+- **Fixed `/kila reload` cancelling conversations in progress**: at the moment of a reload, players waiting for a reply got "request failed: Canceled". Reloading now only swaps the client reference and no longer cancels in-flight requests on the shared dispatcher and connection pool
+- **Fixed the MythicMobs placeholder `<caster.ai.answer>` not working after startup**: the plugin used to start after MythicMobs, so the placeholder was only recognized after `/mm reload` and its raw text was printed in chat. It is now registered through MythicMobs' official load event: it works from startup and survives subsequent `/mm reload` commands
+- **Fixed replies starting very late and being truncated when the chat model is `deepseek-flash`**: `deepseek-flash` thinks by default, and the existing thinking governance did not cover this model name — players waited through the reasoning without seeing it, and the reasoning consumed the output budget. Normal chat now explicitly disables thinking and replies start noticeably sooner; diagnostic paths that need thinking are unaffected
+- **Third-party plugin version mismatches no longer break the conversation**: when plugins such as GlobalMarketPlus or MythicMobs expose a different API than the version Kilacraft-AI was built against, the affected skills could previously fail the whole request; they are now treated as unavailable and logged
+- **Fixed entity poses showing as null**: poses added by newer server versions used to display as "current pose: null"; they now follow the interface language — Chinese names on Chinese servers (newer poses such as croaking, sniffing and sliding are added to the built-in translation table), English names on English servers, and a tidied-up raw name as the last resort for brand-new poses
+- **Fixed stale data when querying player state**: status such as pose, sneaking, sprinting, swimming, sleep and oxygen — along with the real-time player info injected into the AI — used to be read directly on a background thread and could come back stale: a flying player asking about their pose was told "standing". All Bukkit query skills (player info/status/inventory, world, server) and the CMI queries now read on the main thread, so results match the actual in-game state
+- **Fixed conversation suggestions being misreported as an empty response on some models**: the suggestion prompt tells the model to output nothing when there is nothing worth suggesting. Some models (e.g. mimo-v2.6-flash) obey, and that was logged as an empty-response warning. An empty result is now treated as normal for this call; player-facing chat keeps its empty-response protection
+
+### ⚠️ Compatibility
+
+#### 📋 Configuration File Changes
+
+The plugin only generates configuration files if they don't already exist — existing files are never overwritten. No new configuration files were added in this version; the following existing files have changed — **keeping any of them will not break functionality** (new keys all have built-in defaults); to get the full functionality of this version, delete the first group below and restart to regenerate them.
+
+**📋 Delete and restart to regenerate**
+
+| File | What changed | If the old file is kept |
+|------|-------------|-------------------------|
+| `behavior.yml` | Default suggestion prompt now judges first whether there is a topic to extend, and outputs NONE when there isn't (zh/en) | Small talk may still get pointless suggestions; if you customised this prompt, merge the new rule by hand |
+| `web.yml` | New `web.search.deepseek.api_key`; `provider` accepts `deepseek` | The DeepSeek search provider cannot be enabled |
+| `config.yml` | New "Searching the web" hint text `messages.searching_message` / `_en` | English servers keeping the old file see the Chinese searching hint |
+| `skills/webfetch/WebFetchSkill.yml` / `_en.yml` | `url` parameter description, `results` / `failed` return fields and hints updated (up to 3 URLs at once) | The AI will not use the multi-URL form, so multi-URL fetching never triggers |
+| `language_en.yml` | 5 new English texts for the "Native Web Search" entry of `/kila doctor` | The new entry shows in Chinese on English servers |
+| `i18n/messages_en.yml` | 26 new log translations (native web search, multi-page fetch, MythicMobs, GlobalMarketPlus, item/pose translation loading, API URL protocol hints) | New log lines show in Chinese on English servers |
+
+**✅ Safe to keep, no action needed**
+
+| File | What changed |
+|------|-------------|
+| `language.yml` | 5 new Chinese texts for the "Native Web Search" entry of `/kila doctor` (identical to the built-in defaults) |
+| `llm.yml` | Factory-default model name updated to `deepseek-flash` (legacy values are rewritten to the canonical name at runtime) |
+| `admin.yml` | Comment only: the recommended DeepSeek model name updated (`deepseek-v4-flash` → `deepseek-flash`) |
+| `skills/websearch/WebSearchSkill.yml` / `_en.yml` | Header comment only: DeepSeek added to the provider list |
+
+#### Upgrading from v2.2.0
+
+1. Stop server, replace JAR, start; no database changes and no new permission nodes
+
+2. **Load order change**: the plugin now starts before MythicMobs (`softdepend` → `loadbefore` in `plugin.yml`), which is what makes the `ai.answer` placeholder work at startup. If a plugin manager on your server pins the order so that MythicMobs still starts first, the log will tell you to run `/mm reload`
+
+3. **Default language per release channel**: fresh installs from the GitHub package default to English, from the Gitee package to Chinese. Servers with an existing `config.yml` are unaffected — whatever `settings.language` says is what is used
+
+4. **`auto` search-provider selection on Chinese-language servers**: `auto` picks the first configured domestic provider in fixed list order, and DeepSeek heads that list from 2.3.0 — servers with both a DeepSeek key and other domestic provider keys will switch to DeepSeek (billed per successful request). To keep using another provider, set `provider` to its name, or leave the DeepSeek key empty
+
+5. **Newer server versions**: the compatibility tables now declare support up to 26.x. 26.x requires Java 25, so update your JDK along with the server; the build baseline is unchanged (Java 17, Bukkit API 1.16.5) and compatibility with older servers is unaffected
+
+6. The heart of this release is **DeepSeek native web search**: it takes effect automatically on servers using a DeepSeek model. Ask a question that needs the web, and check the "Native Web Search" entry in `/kila doctor` to confirm
 
 ---
 

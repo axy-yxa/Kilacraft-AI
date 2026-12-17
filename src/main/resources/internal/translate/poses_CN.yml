@@ -1,0 +1,14 @@
+# Minecraft 姿势（Pose）中英对照表
+# 键为 Bukkit Pose 枚举常量名，值为中文显示名
+# 编译基线是 1.16.5，1.17+ 新增的姿势无法写进代码里的 switch，运行期经本表翻译；
+# 此后服务端再新增的姿势将回退显示美化后的枚举原名
+
+LONG_JUMPING: 长跳
+CROAKING: 鸣叫
+USING_TONGUE: 吐舌
+SNIFFING: 嗅探
+DIGGING: 挖掘
+ROARING: 吼叫
+SLIDING: 滑行
+SHOOTING: 射击
+INHALING: 吸气

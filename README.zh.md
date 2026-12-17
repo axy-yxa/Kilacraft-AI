@@ -88,9 +88,10 @@ llm:
 
 | Minecraft | Java | 服务端 | 状态 |
 |---|---|---|---|
-| 1.16.5 | 17+ | Paper/Purpur/Leaf/Folia | ⚠️ 需 `-DPaper.IgnoreJavaVersion=true` |
-| 1.17 - 1.19 | 17+ | 全部主流 | ✅ |
-| 1.20 - 1.21+ | 21+ | 全部主流 | ✅ |
+| 1.16.5 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.17 - 1.19 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.20 - 1.21.x | 21+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 26.x | 25+ | Paper / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
 
 > 可选依赖：MythicMobs 5.12+（NPC 占位符）· GlobalMarketPlus 1.3.8+（经济）· CMI（传送/查询）· Spark（性能分析，Paper 1.21+ 等已内置）· Vault（多货币）
 > 未安装时对应功能自动禁用，不影响核心对话。

@@ -3,12 +3,13 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 dependency-reduced-pom.xml
-test/
+src/test/java/com/zm/kilacraftAI/llmprobe/
+src/test/resources/llmprobe/
+/test/
 .qoder
 .qoderignore
 .trae
 .zcode
-AGENTS.md
 .shelf
 lib/
 apis
@@ -45,3 +46,7 @@ build/
 ### Mac OS ###
 .DS_Store
 backup/
+
+### AgentAssert 运行数据（录制库/台账/证据包/模板转储/施改状态/生成配置）###
+dogfood/
+/pom-local.xml

@@ -243,6 +243,7 @@ messages:
   "技能执行成功": "Skill execution succeeded"
   "技能执行失败：{}": "Skill execution failed: {}"
   "已回退到普通 AI 处理": "Fell back to normal AI processing"
+  "{} 未完成，改由原生联网搜索处理": "{} did not complete; handing over to native web search"
   "技能执行异常: {}": "Skill execution exception: {}"
   "{} 的历史记录数量：{}": "History count for {}: {}"
   "[系统提示：技能执行失败 - {}]": "[System notice: Skill execution failed - {}]"
@@ -661,8 +662,9 @@ messages:
   "插件命令响应完成，响应长度：{}": "Plugin command response complete, response length: {}"
   "LLM 预算熔断，跳过插件命令调用（玩家 {}）": "LLM budget tripped, skipping plugin command call (player {})"
   "执行回调命令: {}": "Executing callback command: {}"
-  "已加载 {} 个物品翻译": "Loaded {} item translations"
+  "已加载 {} 个物品翻译、{} 个姿势翻译": "Loaded {} item and {} pose translations"
   "加载物品翻译表失败: {}": "Failed to load item translation table: {}"
+  "无法找到 internal/translate/poses_CN.yml 文件": "Cannot find internal/translate/poses_CN.yml"
   "历史记录数量：{}": "History count: {}"
   "提取的内容: {}": "Extracted content: {}"
   "玩家：{}": "Player: {}"
@@ -768,6 +770,15 @@ messages:
   "请求失败：{}": "Request failed: {}"
   "错误响应体: {}": "Error response body: {}"
   "当前 LLM 不支持 response_format，自动降级为普通模式": "Current LLM does not support response_format, auto-downgrading to normal mode"
+  "原生联网搜索已启用（模型：{}）": "Native web search enabled (model: {})"
+  "当前端点或模型不支持原生联网搜索，已自动关闭": "Native web search is not supported by the current endpoint or model and has been turned off"
+  "原生联网搜索探测失败（HTTP {}），稍后重试": "Native web search probe failed (HTTP {}), will retry later"
+  "原生联网搜索探测请求异常，稍后重试": "Native web search probe could not reach the endpoint, will retry later"
+  "原生联网搜索探测被拒绝（HTTP {}）：{}": "Native web search probe was rejected (HTTP {}): {}"
+  "当前端点不支持原生联网搜索，本次请求已去掉工具后重试": "Native web search was rejected by the endpoint; retried without it"
+  "响应流携带 error 字段：{}": "Stream carried an error field: {}"
+  "原生联网搜索：模型执行了 {} 次搜索": "Native web search: the model ran {} search(es)"
+  "**来源**": "**Sources**"
   "... (共{} 字符)": "... ({} chars total)"
   "已取消玩家 {} 的 {} 个在途 LLM 调用": "Player {}: cancelled {} in-flight LLM call(s)"
   "模型名称可能有误，请检查 llm.yml 的 model 配置": "The model name may be incorrect. Please check the 'model' setting in llm.yml"
@@ -805,6 +816,7 @@ messages:
 
   # ==================== GlobalMarketPlusAPI ====================
   "获取GlobalMarket实例失败": "Failed to get GlobalMarket instance"
+  "GlobalMarketPlus API 调用失败: {}": "GlobalMarketPlus API call failed: {}"
   "获取市场物品列表失败": "Failed to get market item list"
   "获取市场统计信息失败": "Failed to get market statistics"
   "代玩家 {} 搜索商品: /{}": "Searching items for player {}: /{}"
@@ -819,7 +831,7 @@ messages:
   "统计背包物品失败: {}": "Failed to count inventory items: {}"
 
   # ==================== MythicMobsPlaceholderManager ====================
-  "无法获取 MythicBukkit 实例": "Cannot get MythicBukkit instance"
+  "MythicMobs 已加载完配置，ai.answer 占位符要执行 /mm reload 后才生效": "MythicMobs has already loaded its config; run /mm reload for the ai.answer placeholder to take effect"
   "无法获取 PlaceholderManager": "Cannot get PlaceholderManager"
 
   # ==================== AIAnswerPlaceholder ====================
@@ -869,6 +881,7 @@ messages:
 
   # ==================== MarketEventCollector ====================
   "写入市场事件失败: {}": "Failed to write market event: {}"
+  "市场事件类不存在，跳过采集: {}": "Market event class not found, skipping collection: {}"
   "{} x{} 价格{}": "{} x{} price {}"
 
   # ==================== PrivateChatListener ====================
@@ -1736,6 +1749,8 @@ messages:
   "强制技能 {} 未解析出意图，降级普通 AI": "Forced skill {} parsed no intent, falling back to normal AI"
   "[系统提示：玩家通过 /kila run {} 指定技能执行，但未能解析出可执行意图。请根据玩家原始需求协助，如需必要参数请直接询问。]": "[System: The player used /kila run {} to force-execute a skill, but no executable intent could be parsed. Help with the player's original request; ask for any required parameters directly.]"
   "自检执行失败: {}": "Diagnostics failed: {}"
+  "原生联网搜索重探未在限时内出结果：{}": "Native web search re-probe did not finish in time: {}"
+  "健康监控：{} | 外部通知：{}（{}渠道）| 推理模型：{} | 登录问候：{}": "Health Monitor: {} | External Notifications: {} ({} channels) | Reasoning Model: {} | Login Greeting: {}"
 
   # ==================== PlayerMetaCollector ====================
   "【玩家实时状态】": "[Player Real-time Status]"
@@ -1945,6 +1960,10 @@ messages:
   "Web 抓取配置未初始化": "Web fetch config not initialized"
   "请提供你想查看的网页链接": "Please provide the web link you want to view"
   "已抓取网页: {}": "Fetched web page: {}"
+  "已抓取 {} 个网页：": "Fetched {} web pages:"
+  "以下地址抓取失败：": "The following addresses could not be fetched:"
+  "{}：{}": "{}: {}"
+  "命中页面缓存: {}": "Page cache hit: {}"
   "（缓存）": " (cached)"
   "HTTP 客户端不可用": "HTTP client unavailable"
   "问题: {}": "Question: {}"
@@ -1961,6 +1980,11 @@ messages:
   "{} 搜索失败，网络异常": "{} search failed, network error"
   "搜索请求超时": "Search request timed out"
   "搜索请求异常": "Search request exception"
+  "玩家已离线": "The player is offline"
+  "{}：api_url 指向 Anthropic Messages 接口（{}），本插件只支持 Chat Completions。Claude 请改填 https://api.anthropic.com/v1/ 或 https://api.anthropic.com/v1/chat/completions": "{}: api_url points to the Anthropic Messages API ({}); this plugin only supports Chat Completions. For Claude use https://api.anthropic.com/v1/ or https://api.anthropic.com/v1/chat/completions"
+  "{}：api_url 指向 OpenAI Responses 接口（{}），本插件只支持 Chat Completions。请改填 https://api.openai.com/v1/chat/completions": "{}: api_url points to the OpenAI Responses API ({}); this plugin only supports Chat Completions. Use https://api.openai.com/v1/chat/completions"
+  "{}：api_url 指向 Gemini 原生接口（{}），本插件只支持 Chat Completions。Gemini 请改填 https://generativelanguage.googleapis.com/v1beta/openai/chat/completions": "{}: api_url points to the native Gemini API ({}); this plugin only supports Chat Completions. For Gemini use https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+  "{}：api_url（{}）指向本插件不支持的接口，本插件只支持 Chat Completions": "{}: api_url ({}) points to an API this plugin does not support; this plugin only supports Chat Completions"
 
   # ==================== SuggestionService 对话推荐 ====================
   "LLM 预算熔断中，跳过推荐（玩家 {}）": "LLM budget tripped, skipping suggestions (player {})"

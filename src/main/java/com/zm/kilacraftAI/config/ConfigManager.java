@@ -69,6 +69,8 @@ public class ConfigManager {
     private String aiName;
     @Getter
     private String thinkingMessage;
+    @Getter
+    private String searchingMessage;
 
     // 语言配置
     @Getter
@@ -335,6 +337,7 @@ public class ConfigManager {
         this.aiName = config.getString("messages.ai_name", "Kilacraft-AI");
         this.aiPrefix = config.getString("messages.ai_prefix", "§7[Kilacraft-AI] §f");
         this.thinkingMessage = getLocalizedString(config, "messages.thinking_message", "正在思考中...");
+        this.searchingMessage = getLocalizedString(config, "messages.searching_message", "正在联网搜索...");
 
         // 安全配置
         this.securityPlayerIsolationEnabled = config.getBoolean("security.player_isolation.enabled", true);
@@ -499,7 +502,7 @@ public class ConfigManager {
 
     /**
      * 按语言读取配置中的本地化字符串
-     * <p>用于主配置文件中仍需本地化的字段（如 messages.thinking_message）。</p>
+     * <p>用于主配置文件中仍需本地化的字段（如 messages.thinking_message、messages.searching_message）。</p>
      */
     private String getLocalizedString(FileConfiguration config, String key, String fallbackDefault) {
         String lang = this.language;

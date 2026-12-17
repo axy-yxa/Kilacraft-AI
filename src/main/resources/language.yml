@@ -289,6 +289,13 @@ commands:
   # 变量: {provider}=已配置的搜索供应商（可能多个，逗号分隔）
   doctor-search-on: "启用（{provider}）"
   doctor-search-no-provider: "启用，但未配置任何搜索供应商"
+  # 原生联网搜索（DeepSeek 服务端工具）；对话模型不是 DeepSeek 时不显示这一项
+  doctor-check-native-search: "原生联网搜索"
+  # 变量: {model}=当前对话模型
+  doctor-native-on: "已启用（{model}）"
+  doctor-native-probing: "正在探测…"
+  doctor-native-unsupported: "当前模型或端点不支持，普通对话不联网"
+  doctor-native-unknown: "未能确认（探测失败），普通对话暂不联网"
 
   # ==================== /kila about 版本与更新检查 ====================
   about-no-permission: "§c你没有权限使用此命令。"

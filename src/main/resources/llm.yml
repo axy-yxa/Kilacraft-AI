@@ -43,7 +43,7 @@ llm:
   
   # 模型名称（根据厂商配置）
   # Model name (configure according to provider)
-  model: "deepseek-v4-flash"
+  model: "deepseek-flash"
 
   # 温度参数（0-2之间）
   # 值越高回答越有创意和随机性
