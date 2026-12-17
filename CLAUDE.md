@@ -255,6 +255,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **H2/MySQL 双兼容 SQL 约束**：`value` 列名反引号、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引存在性。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
 - **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置会让对流式响应也做 gzip 的端点（DeepSeek 官方接口）返回压缩字节，被当成文本读成「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压。
+- **派生的 OkHttpClient 不得清理调度器与连接池**：推理模型客户端（`AdminConfigManager.deriveThinkingHttpClient`）是用 `getSharedHttpClient().newBuilder()` 派生的，与 LLM 提供商的客户端是同一个 `Dispatcher` 与 `ConnectionPool`。重建时只换引用；对旧实例调用 `cancelAll()` / `evictAll()` 会取消共享调度器上的全部在途请求——玩家正在等待的对话请求会以「请求失败：Canceled」收场，`/ai reload` 瞬间的能力探测也会被掐掉。只有自己用 `new OkHttpClient.Builder()` 建的客户端（通知、Embedding）才可以关闭。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。
 - **`language.yml` 的 `commands:` 段 key 必须无前缀嵌套写**（段内 `reload-success:`，读取为 `commands.reload-success`）；带 `commands.` 前缀的扁平 key 在 Bukkit `getString` 下静默失败、服主改了不生效。
