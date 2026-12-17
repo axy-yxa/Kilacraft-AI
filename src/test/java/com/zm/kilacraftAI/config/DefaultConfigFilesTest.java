@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +60,20 @@ class DefaultConfigFilesTest {
         // 两步判断的约定：system 里要求先判断有无话题，user 里要求先答「有/没有」
         assertTrue(y.getString("suggestion.prompts.system_prompt").contains("先判断"), "中文 system 提示词应包含「先判断」");
         assertTrue(y.getString("suggestion.prompts.system_prompt_en").contains("Judge first"), "英文 system 提示词应包含 Judge first");
+    }
+
+    @Test
+    @DisplayName("代码内置的对话推荐兜底提示词与出厂 behavior.yml 一致")
+    void embeddedSuggestionPromptsMatchShippedConfig() {
+        YamlConfiguration y = load("/behavior.yml");
+        assertEquals(y.getString("suggestion.prompts.system_prompt"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT,
+                "DEFAULT_SYSTEM_PROMPT 与 behavior.yml 不一致");
+        assertEquals(y.getString("suggestion.prompts.system_prompt_en"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT_EN,
+                "DEFAULT_SYSTEM_PROMPT_EN 与 behavior.yml 不一致");
+        assertEquals(y.getString("suggestion.prompts.user_prompt_template"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE,
+                "DEFAULT_USER_PROMPT_TEMPLATE 与 behavior.yml 不一致");
+        assertEquals(y.getString("suggestion.prompts.user_prompt_template_en"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE_EN,
+                "DEFAULT_USER_PROMPT_TEMPLATE_EN 与 behavior.yml 不一致");
     }
 
     @Test
