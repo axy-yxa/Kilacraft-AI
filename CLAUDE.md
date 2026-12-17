@@ -29,7 +29,7 @@ mvn -o clean test
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
-- **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6.7 与 `compat-stubs/README.md`。
+- **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6.8 与 `compat-stubs/README.md`。
 - **版本号**：改 `pom.xml` 的 `<version>`；`plugin.yml` 用 `${project.version}` 占位符自动跟随——两处不要写死不一致。
 - **红线**：任何代码/资源改动后，提交前必须 `mvn -o clean test` 通过；只改注释也要编译验证。
 
@@ -209,9 +209,19 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 
 零信任、非合作式扫描：不信任 Skill 声明的参数名，直接扫 `entities` 的 Value，命中「其他已知玩家名（在线 `ONLINE_PLAYER_NAMES` + 近期活跃 `RECENT_PLAYER_NAMES`）且非自身、非白名单」→ 替换为当前玩家名。复合值（如命令文本）拆 token 逐个扫。**白名单 action（合法跨玩家操作，如转账/TPA）仅审计、不替换**——这是有意边界，不是疏漏（替换会破坏命令）。该拦截器始终运行、不可跳过。
 
-### 6.5 Folia 兼容
+### 6.5 线程模型与 Folia 兼容
 
 **一切调度经 `FoliaCompat`，绝不直接 `Bukkit.getScheduler()`**（Folia 无全局主线程）。Folia 检测靠 `RegionizedServer` 类探测（非接口存在，避免 Paper 分支误判）。命令派发：Folia 下对 Player 用 `EntityScheduler`、非玩家用 `GlobalRegionScheduler`。
+
+**读实体、玩家、世界、方块的状态必须回主线程**（事故预防 | 2026-12-17）：
+
+- **哪些线程不是主线程**：`Skill.execute()`（跑在 `KilacraftAI-IO-*` 线程池）、`CompletableFuture.supplyAsync` / 任何 executor 的 lambda、LLM 请求前后在 IO 线程上构造提示词的代码（`PlayerMetaCollector`、问候、对话推荐、画像分析、PlayerWatch、WatchSkill 等）、`AsyncPlayerChatEvent` 等 Bukkit 异步事件、`runAsyncTimer` 的轮询线程。`@EventHandler` 方法默认在主线程，除非事件类名以 `Async` 开头。
+- **为什么**：实体的**姿势、潜行、疾跑、游泳、睡眠、氧气**等存在 NMS 的 `SynchedEntityData` 里，底层是**普通数组**（无 volatile、无锁），主线程每 tick 写，异步线程读没有 happens-before 保证——真机上玩家在飞行，技能却返回「站立」（实体的初始姿态）。另一些字段（生命、食物、游戏模式、飞行速度）是普通字段，Paper 还给 `getHealth` 单独做了异步缓存，所以它们「多数时候」读得对——这正是这类问题长期没被发现的原因：**同一批读取里一部分对一部分错**。
+- **已经怎么做**：`AbstractBukkitQuerySkill.execute` 把整个 `executeActions` 交给 `callSyncOnEntity` 在主线程执行（5 个 Bukkit 查询技能、约 45 个 action 一处覆盖，由 `AbstractBukkitQuerySkillThreadModelTest` 锁死契约）；`PlayerMetaCollector.collect` 内部自己回主线程一次读完全部字段，调用方直接调即可；`CMISkill` 的两个查询各自回主线程。**在 handler 内部不要再包一层 `callSync`**——线程模型的职责只归基类，handler 直接读。
+- **新技能怎么写**：读 `Player` / `LivingEntity` / `Entity` 状态的技能，要么继承 `AbstractBukkitQuerySkill`，要么自己在 `execute` 里经 `FoliaCompat.callSyncOnEntity(player, () -> …, 5)` 执行读取；读 `World` / `Block` / `Server` 经 `FoliaCompat.callSync(...)`。需要多个字段就**一次回主线程全部读完**，不要为每个字段各跑一次同步调用。
+- **性能**：一次查询在主线程上只花几十微秒，成本几乎全在等主线程下一个 tick（≤50ms），相对秒级的 LLM 请求可忽略。handler 里不要做 IO、网络、LLM 调用——那些必须留在 IO 线程。
+- **超时行为**：`callSync*` 超时**抛 `RuntimeException`**，不返回 null——调用后的 `== null` 判的是被调 API 自身的可空返回（如 `getTargetBlock` 瞄不到方块），不是超时。不要为超时另写分支；异常由 `SkillManager` 统一兜成技能失败并记日志。
+- **不需要回主线程的**：纯计算、读插件自己的缓存/配置、读已经拷贝出来的快照数据、`Bukkit.getPlayer` / `isOnline`（在线玩家表是并发容器）。
 
 ### 6.6 批量修改安全规范（事故预防 | 2026-07-25）
 
@@ -227,11 +237,25 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 
 ---
 
-### 6.7 第三方插件集成准则
+### 6.7 逆向第三方实现时的验证规范（事故预防 | 2026-12-17）
+
+**背景**：修 MythicMobs 占位符加载顺序时，靠反编译字节码下结论，连续两轮都错——第一轮把 `enable()` 里的代码误读成构造函数，据此写出的修复让问题比修复前更糟（连 `/mm reload` 都救不回来）；第二轮用 `awk` 截取一个方法，脚本在第 30 行提前退出，漏掉了方法末尾 30 行里的**官方事件**，于是断言「没有回调能插进去」，还差点让维护者在两个次优方案里做选择。两次都是维护者（「不可能没有官方方案」）和真机日志纠正的。
+
+**强制规则**：
+
+1. **先找官方扩展点，再考虑绕过**。知名的插件不会没有给第三方的对接方式——事件、公开接口、注解、服务加载器都算。在确认「官方没提供」之前，不得提出反射私有字段、自动派发命令之类的绕过方案。判断依据要写出来：**完整**读过相关方法、搜过它的 `events` 包、查过官方 wiki 与 javadoc。
+2. **读字节码必须读完整的方法体**。用 `javap -c` 时按方法边界（下一个 `public`/`private`/`protected` 声明行）截取，截完先看末尾几条指令是否是 `return`/`areturn`；用脚本截取后，**用已知答案的方法对拍一次**（比如先用脚本截一个你熟的方法，确认长度对得上）。偏移量要连同所在方法一起记录，不能只记数字。
+3. **生命周期要按真实调用链核对，不能按名字猜**。`load()`/`enable()`/构造函数分别对应 Bukkit 的哪个回调、某个字段在哪一步才被赋值，要在反编译输出里逐个确认，不能因为字段声明了就假设它早就有值。
+4. **单测不得把待验证的事实 mock 成前提**。要验证的是「A 时 X 非空」，测试里就绝不能 `when(X).thenReturn(非空)`。mock 只能用在测试的前提条件上，不能用在被测结论上。拿不准哪个是结论时，问自己：**这个 mock 如果去掉，测试还能不能区分对错？** 不能，就说明它在替被测代码作弊。
+5. **「修好了」的定义包含真机验证**。单测通过只是逻辑层通过；加载顺序、类加载、事件时序这类问题只有真机能证明。没有真机日志证据之前，结论一律写成「待验证」，不得在文档和更新日志里写成已修复。
+
+---
+
+### 6.8 第三方插件集成准则
 
 本项目接入的每个第三方插件（MythicMobs、GlobalMarketPlus、CMI、Spark、Folia 调度器等）都用下表对号入座。**三种方式并存是有意为之，是各自条件下的最优解，不要为了「统一」把已有集成迁移到别的方式。**
 
-#### 6.7.1 选型规则
+#### 6.8.1 选型规则
 
 | 条件 | 做法 | 现有集成 |
 |------|------|---------|
@@ -246,13 +270,13 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **桩不是轻量化手段。** 三种方式对服务器的运行时开销完全相同（都不进发布包）；维护成本上桩最重（生成工具 + 契约校验 + 升级要重新生成），反射居中，`provided` 构件最轻。桩换来的是类型级交互能力，不是轻。
 - 新增集成时业务层不接触第三方类型、返回值一律映射为自有 POJO，这一条与选用哪种方式无关。
 
-#### 6.7.2 三条底线（无论哪种方式都必须满足）
+#### 6.8.2 三条底线（无论哪种方式都必须满足）
 
 1. **业务层永不直接接触第三方类型**：统一经 `compat/` 下的薄封装，返回自有 POJO/DTO。
 2. **`isAvailable()` 判空必须排在任何第三方类引用之前。** 桩方式下继承或实现了桩类的类（如 `AIAnswerPlaceholder`）加载时硬依赖真实插件在场，靠 JVM 懒加载 + 这条约定才安全；在启动早期直接 `new` 这类类、或把它注册成监听器，没装该插件的服务器会 `NoClassDefFoundError`。
 3. **调用点捕获 `Exception | LinkageError`**：`catch (Exception)` 拦不住 `Error`，版本不一致时会把整条对话请求炸穿。技能执行、启动期注册、反射底层的 catch 都要带上 `LinkageError`。
 
-#### 6.7.3 编译桩的用法与约束
+#### 6.8.3 编译桩的用法与约束
 
 - 桩只含类头与方法签名、不含实现，由 `StubGen` 依据真实 jar 生成，源码隔离在 `compat-stubs/`，作为附加源码根参与编译，由 shade 过滤器排除出发布包；运行时生效的是服务器上的真实插件。用法、重新生成与新增集成的步骤见 `compat-stubs/README.md`。
 - **不要手工修改桩，也不要把第三方 jar 提交进仓库**（`lib/` 不入库）。`lib/` 下有真实 jar 时 `StubContractTest` 会做契约校验；升级第三方插件的适配版本时，必须用新 jar 重新生成并校验。
@@ -260,7 +284,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **新增桩的顶层包时**，必须在 `pom.xml` 的 shade 过滤器与 JaCoCo 排除里各加一条规则；`StubContractTest` 会核对，漏了则构建失败。
 - **MythicMobs 必须在 `plugin.yml` 的 `loadbefore` 里**（见 §7）。
 
-#### 6.7.4 集成正确性怎么验证（三层，真机只是最后一层）
+#### 6.8.4 集成正确性怎么验证（三层，真机只是最后一层）
 
 | 层 | 验证什么 | 手段 |
 |----|---------|------|
