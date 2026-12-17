@@ -1,10 +1,21 @@
 package com.zm.kilacraftAI.llm;
 
+import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * DeepSeek 旧版模型名到官方现行规范名的映射，以及 API 地址补全。
@@ -66,5 +77,56 @@ class LLMCompatibilityResolverTest {
                 LLMCompatibilityResolver.resolveApiUrl("https://api.deepseek.com/v1/chat/completions"));
         assertEquals("https://api.example.com/v1/chat/completions?key=1",
                 LLMCompatibilityResolver.resolveApiUrl("https://api.example.com/v1?key=1"));
+    }
+
+    @Test
+    @DisplayName("指向其他协议的地址原样保留，不再被补成坏地址")
+    void otherProtocolUrlsAreLeftAlone() {
+        // 此前会被补成 /v1/messages/chat/completions
+        var anthropic = LLMCompatibilityResolver.resolveApiUrlDetailed("https://api.anthropic.com/v1/messages");
+        assertEquals("https://api.anthropic.com/v1/messages", anthropic.url());
+        assertEquals(LLMCompatibilityResolver.ApiProtocol.ANTHROPIC_MESSAGES, anthropic.protocol());
+        assertFalse(anthropic.isSupported());
+
+        var responses = LLMCompatibilityResolver.resolveApiUrlDetailed("https://api.openai.com/v1/responses");
+        assertEquals(LLMCompatibilityResolver.ApiProtocol.OPENAI_RESPONSES, responses.protocol());
+
+        var gemini = LLMCompatibilityResolver.resolveApiUrlDetailed("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent");
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent", gemini.url());
+        assertEquals(LLMCompatibilityResolver.ApiProtocol.GEMINI_GENERATE_CONTENT, gemini.protocol());
+
+        // 带尾斜杠、带查询串的其他协议地址同样只剥尾斜杠、不改路径
+        var anthropicSlash = LLMCompatibilityResolver.resolveApiUrlDetailed("https://api.anthropic.com/v1/messages/?beta=true");
+        assertEquals("https://api.anthropic.com/v1/messages?beta=true", anthropicSlash.url());
+    }
+
+    @Test
+    @DisplayName("各厂商的 Chat Completions 兼容端点被识别为受支持")
+    void compatibilityEndpointsAreSupported() {
+        for (String url : List.of(
+                "https://api.anthropic.com/v1/",
+                "https://generativelanguage.googleapis.com/v1beta/openai/",
+                "https://api.openai.com/v1")) {
+            var resolved = LLMCompatibilityResolver.resolveApiUrlDetailed(url);
+            assertTrue(resolved.isSupported(), url);
+            assertTrue(resolved.url().endsWith("/chat/completions"), url);
+        }
+    }
+
+    @Test
+    @DisplayName("不支持的协议触发提示，受支持的协议不提示")
+    void warningOnlyForUnsupportedProtocols() {
+        try (MockedStatic<PluginLoggerUtil> logger = mockStatic(PluginLoggerUtil.class);
+             MockedStatic<I18nService> i18n = mockStatic(I18nService.class)) {
+            i18n.when(() -> I18nService.tr(anyString(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+
+            LLMCompatibilityResolver.warnIfUnsupportedProtocol("llm",
+                    LLMCompatibilityResolver.resolveApiUrlDetailed("https://api.deepseek.com/v1/chat/completions"));
+            logger.verifyNoInteractions();
+
+            LLMCompatibilityResolver.warnIfUnsupportedProtocol("llm",
+                    LLMCompatibilityResolver.resolveApiUrlDetailed("https://api.anthropic.com/v1/messages"));
+            logger.verify(() -> PluginLoggerUtil.warn(eq("LLM 配置"), anyString()));
+        }
     }
 }

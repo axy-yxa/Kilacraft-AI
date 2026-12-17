@@ -1981,6 +1981,10 @@ messages:
   "搜索请求超时": "Search request timed out"
   "搜索请求异常": "Search request exception"
   "玩家已离线": "The player is offline"
+  "{}：api_url 指向 Anthropic Messages 接口（{}），本插件只支持 Chat Completions。Claude 请改填 https://api.anthropic.com/v1/ 或 https://api.anthropic.com/v1/chat/completions": "{}: api_url points to the Anthropic Messages API ({}); this plugin only supports Chat Completions. For Claude use https://api.anthropic.com/v1/ or https://api.anthropic.com/v1/chat/completions"
+  "{}：api_url 指向 OpenAI Responses 接口（{}），本插件只支持 Chat Completions。请改填 https://api.openai.com/v1/chat/completions": "{}: api_url points to the OpenAI Responses API ({}); this plugin only supports Chat Completions. Use https://api.openai.com/v1/chat/completions"
+  "{}：api_url 指向 Gemini 原生接口（{}），本插件只支持 Chat Completions。Gemini 请改填 https://generativelanguage.googleapis.com/v1beta/openai/chat/completions": "{}: api_url points to the native Gemini API ({}); this plugin only supports Chat Completions. For Gemini use https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+  "{}：api_url（{}）指向本插件不支持的接口，本插件只支持 Chat Completions": "{}: api_url ({}) points to an API this plugin does not support; this plugin only supports Chat Completions"
 
   # ==================== SuggestionService 对话推荐 ====================
   "LLM 预算熔断中，跳过推荐（玩家 {}）": "LLM budget tripped, skipping suggestions (player {})"

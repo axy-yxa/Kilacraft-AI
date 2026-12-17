@@ -161,7 +161,9 @@ public class AdminConfigManager {
         config = YamlConfiguration.loadConfiguration(configFile);
 
         // 加载推理模型配置
-        thinkingApiUrl = LLMCompatibilityResolver.resolveApiUrl(config.getString("thinking_model.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        LLMCompatibilityResolver.ResolvedApiUrl resolvedThinkingUrl = LLMCompatibilityResolver.resolveApiUrlDetailed(config.getString("thinking_model.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        thinkingApiUrl = resolvedThinkingUrl.url();
+        LLMCompatibilityResolver.warnIfUnsupportedProtocol("thinking_model", resolvedThinkingUrl);
         thinkingApiKey = config.getString("thinking_model.api_key", "");
         thinkingModel = LLMCompatibilityResolver.resolveModel(config.getString("thinking_model.model", "deepseek-v4-pro"));
         thinkingMaxTokens = config.getInt("thinking_model.max_tokens", 4096);
