@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.compat.mythicmobs;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.compat.mythicmobs.placeholders.all.AIAnswerPlaceholder;
+import com.zm.kilacraftAI.i18n.I18nService;
 import io.lumine.mythic.api.skills.placeholders.PlaceholderManager;
 import io.lumine.mythic.bukkit.MythicBukkit;
 import io.lumine.mythic.bukkit.events.MythicPlaceholdersLoadEvent;
@@ -25,12 +26,14 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -161,6 +164,38 @@ class MythicMobsPlaceholderManagerTest {
         verify(pluginManager, never()).registerEvents(any(), any());
         assertNull(registeredListener);
         logger.verify(() -> PluginLoggerUtil.info("MythicMobs", "MythicMobs 未启用，跳过占位符注册"));
+    }
+
+    @Test
+    @DisplayName("兼容模块的加载开关：未安装时为 false，安装了（哪怕未启用）为 true")
+    void compatLoadSwitchFollowsPresenceNotEnabledState() {
+        when(pluginManager.getPlugin("MythicMobs")).thenReturn(null);
+        assertFalse(KilacraftAI.shouldLoadMythicMobsCompat(), "未安装时绝不能去加载引用了 MythicMobs 类型的模块类");
+
+        when(pluginManager.getPlugin("MythicMobs")).thenReturn(mythicMobs);
+        when(mythicMobs.isEnabled()).thenReturn(false);
+        assertTrue(KilacraftAI.shouldLoadMythicMobsCompat(), "已安装但未启用时仍要加载——要赶在它启用前挂好监听器");
+    }
+
+    @Test
+    @DisplayName("入口方法：未安装 MythicMobs 时不触碰管理类，不报错")
+    void entryMethodReturnsBeforeTouchingTheManagerWhenAbsent() throws Exception {
+        when(pluginManager.getPlugin("MythicMobs")).thenReturn(null);
+        KilacraftAI plugin = mock(KilacraftAI.class);
+        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getLogger("test"));
+        try (MockedStatic<I18nService> i18n = mockStatic(I18nService.class)) {
+            i18n.when(() -> I18nService.tr(anyString())).thenAnswer(inv -> inv.getArgument(0));
+            java.lang.reflect.Method entry = KilacraftAI.class.getDeclaredMethod("registerMythicMobsPlaceholders");
+            entry.setAccessible(true);
+
+            // 真机上没装 MythicMobs 时，加载管理类会抛 NoClassDefFoundError。测试 classpath 上有编译桩所以
+            // 加载不会失败，于是改为断言「没有走到加载之后的那一步」：既没登记监听器，也没有报错
+            assertDoesNotThrow(() -> entry.invoke(plugin));
+
+            verify(pluginManager, never()).registerEvents(any(), any());
+            logger.verify(() -> PluginLoggerUtil.error(eq("MythicMobs"), anyString()), never());
+            logger.verify(() -> PluginLoggerUtil.info("MythicMobs", "MythicMobs 未启用，跳过占位符注册"));
+        }
     }
 
     @Test
