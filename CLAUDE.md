@@ -25,7 +25,7 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 mvn -o clean test
 ```
 
-- **测试规模**：约 95 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
+- **测试规模**：约 100 个单元测试（会持续增长），全部通过才算改动合格。JaCoCo 覆盖率报告生成在 `target/site/jacoco`。
 - **超时**：surefire `forkedProcessTimeoutInSeconds=180`，单 JVM；`argLine` 含 `-Djdk.attach.allowAttachSelf=true`（JaCoCo agent 在 JDK 21 需要它）。
 - **只跑某个测试类**：`mvn -o test -Dtest=KnowledgeRetrieverTest`
 - **产物**：`target/Kilacraft-AI-<version>.jar`（shade 打包，已重定位 Gson/OkHttp/HikariCP/SLF4J/H2/bStats）；同时 `maven-assembly-plugin` 产出 `Kilacraft-Skill-API-<version>.jar`（第三方技能开发用的 SPI 包，见 §4）。
@@ -52,7 +52,7 @@ mvn -o clean test
 
 **`onDisable()`（:1014）顺序敏感**，违反会丢消息或竞态：先 cleanup 各 Manager → `taskScheduler.shutdownAll()`（必须在 persistence flushAll **之前**）→ persistence.shutdown → profile.flushAll → **`FoliaCompat.shutdownIOPool()`（必须在 database.shutdown **之前**，否则异步写入因连接池关闭失败丢消息）** → database.shutdown → llm.shutdownAll → **`PendingResumeManager.clearAll()`**（高风险待确认操作绝不跨重启复活）。改 onDisable 务必保持这个顺序。
 
-**soft-depend 条件加载**（`plugin.yml:18`）：GlobalMarketPlus → 市场技能 + 事件采集；CMI → CMI 技能；MythicMobs → 占位符（JDK21+）；Spark → 健康守护采样；Vault 仅声明、代码内无硬集成。
+**条件加载**（`plugin.yml`）：GlobalMarketPlus → 市场技能 + 事件采集；CMI → CMI 技能；Spark → 健康守护采样——三者走 `softdepend`（它们先启用，本插件再挂接）；Vault 仅声明、代码内无硬集成。**MythicMobs 走 `loadbefore`**（本插件先启用，JDK21+）——占位符必须在它解析配置之前登记，原因见 §7，不要改回 `softdepend`。
 
 ### 2.2 核心 AI 请求流水线（玩家消息 → AI 回复）
 
@@ -199,6 +199,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **不得**在注释里暴露方案设计/对话期间的过程标签：修复编号（F1-F20 之类）、优先级（P0-P3）、「供单元测试」「与改动前一致」「向后兼容」、事件日期叙述（如「堵死 X/XX 卡死」)等。
 - 只写两类：(1) 非显而易见的算法/并发/安全设计理由；(2) 简短的不变量/行为说明。精简中文、维护者视角。
 - **禁止类体级分隔注释**：方法与方法之间（含字段组之间）**不得**写 `// ===== text =====` / `// ==================== text ====================` / `// ---- text ----` 这类分隔横幅注释——它们用空行 + Javadoc 即可分隔，横幅纯属噪声。同类风格（无论等号、连字符、星号长度）一律不得出现在方法外。**唯一例外**：方法体内部分段可用此风格注释（如把一个长方法的若干步骤切开），但应尽量精简、能少则少。
+- **临时调试日志永远不入库**：排查问题时临时加的 `debug` 日志、`System.out`、打印堆栈，只存在于工作区，**提交前必须删干净**（`git add -p` 逐块确认）。能留下的日志必须是正式设计的一部分——有明确的长期排查价值、走 `PluginLoggerUtil`、按 §5 登记 i18n。拿不准该不该留，就是不该留。
 
 ### 6.3 命令前缀
 
@@ -254,7 +255,8 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **`DatabaseManager.createProvider` 先 initialize 再发布 volatile**：否则 reload 期间异步刷盘拿到半成品 Provider 抛 NPE。
 - **H2/MySQL 双兼容 SQL 约束**：`value` 列名反引号、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引存在性。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略两类**：`player_profile`/`social_relation` 跨服共享（无 server_id）；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位（替所有子服执行）；社交提取用带 server_id 后缀水位（各子服独立）。改分布式定时任务前先确认用哪类。
-- **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置会让对流式响应也做 gzip 的端点（DeepSeek 官方接口）返回压缩字节，被当成文本读成「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压。
+- **LLM 请求不要手工设置 `Accept-Encoding`**（`GenericLLMProvider.jsonPost`）：OkHttp 只在自己协商压缩时才透明解压。手工设置时，对响应做 gzip 的端点（DeepSeek 官方接口对流式、非流式都会压缩）返回的压缩字节会被当成文本读，表现为「LLM 返回空响应，共收到 0 个 SSE chunk」。让 OkHttp 自己加头、自己解压——服务端收到的请求与压缩效果完全一样，区别只在谁来解压。
+- **MythicMobs 在 `plugin.yml` 里必须是 `loadbefore`，不能改回 `softdepend`**：MythicMobs 分词技能与物品配置时，会把占位符的查找结果（**包括「没找到」**）缓存进 `PlaceholderExecutor.placeholderCache`，只有 `/mm reload` 会清空它。之后才登记的占位符不会被识别，`ai.answer` 的原文会被直接发进聊天栏。所以本插件必须先于 MythicMobs 启用，并在它尚未启用时就完成登记（`MythicMobsPlaceholderManager.registerPlaceholders`）。
 - **派生的 OkHttpClient 不得清理调度器与连接池**：推理模型客户端（`AdminConfigManager.deriveThinkingHttpClient`）是用 `getSharedHttpClient().newBuilder()` 派生的，与 LLM 提供商的客户端是同一个 `Dispatcher` 与 `ConnectionPool`。重建时只换引用；对旧实例调用 `cancelAll()` / `evictAll()` 会取消共享调度器上的全部在途请求——玩家正在等待的对话请求会以「请求失败：Canceled」收场，`/ai reload` 瞬间的能力探测也会被掐掉。只有自己用 `new OkHttpClient.Builder()` 建的客户端（通知、Embedding）才可以关闭。
 - **画像分析 prompt 红线**：严禁记录任何会变的数值快照（余额/库存/坐标/在售商品等），只记定性关系与稳定倾向。改 prompt 要同步 yml 和代码两份。
 - **§c 错误信号协议**（§2.4）：所有 LLM 错误返回走 `LLMResponseUtil.errorResponse()`。
