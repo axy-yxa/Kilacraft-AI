@@ -116,7 +116,7 @@ class DeepSeekServerToolsTest {
     }
 
     @Test
-    @DisplayName("状态未知时请求路径上的补探有 5 分钟间隔，明确要求重试的调用不受间隔限制")
+    @DisplayName("状态未知时请求路径上的补探按 15 秒、30 秒、60 秒…递增退避；明确要求重试的调用无视退避并从头计")
     void requestPathProbingIsThrottled() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         Prober failing = (u, k, m) -> {
@@ -126,15 +126,36 @@ class DeepSeekServerToolsTest {
         assertEquals(State.UNKNOWN, tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().state());
         assertEquals(1, calls.get());
 
+        // 第一次失败后等 15 秒
         assertFalse(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().attempted());
-        assertEquals(1, calls.get());
-
-        now += TimeUnit.MINUTES.toNanos(5);
+        now += TimeUnit.SECONDS.toNanos(15);
         assertTrue(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().attempted());
         assertEquals(2, calls.get());
 
-        assertTrue(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, true).get().attempted());
+        // 第二次失败后等 30 秒
+        now += TimeUnit.SECONDS.toNanos(29);
+        assertFalse(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().attempted());
+        now += TimeUnit.SECONDS.toNanos(1);
+        assertTrue(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().attempted());
         assertEquals(3, calls.get());
+
+        // 第三次失败后本该等 60 秒，明确重试不受此限，且下一轮退避重新从 15 秒起
+        assertTrue(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, true).get().attempted());
+        assertEquals(4, calls.get());
+        now += TimeUnit.SECONDS.toNanos(15);
+        assertTrue(tools.probeAsync(DIRECT, failing, URL, "k", MODEL, false).get().attempted());
+        assertEquals(5, calls.get());
+    }
+
+    @Test
+    @DisplayName("退避逐次翻倍但封顶 5 分钟")
+    void backoffIsCappedAtFiveMinutes() {
+        assertEquals(0, DeepSeekServerTools.backoffNanos(0));
+        assertEquals(TimeUnit.SECONDS.toNanos(15), DeepSeekServerTools.backoffNanos(1));
+        assertEquals(TimeUnit.SECONDS.toNanos(30), DeepSeekServerTools.backoffNanos(2));
+        assertEquals(TimeUnit.SECONDS.toNanos(240), DeepSeekServerTools.backoffNanos(5));
+        assertEquals(TimeUnit.MINUTES.toNanos(5), DeepSeekServerTools.backoffNanos(6));
+        assertEquals(TimeUnit.MINUTES.toNanos(5), DeepSeekServerTools.backoffNanos(50));
     }
 
     @Test
@@ -152,7 +173,8 @@ class DeepSeekServerToolsTest {
     @Test
     @DisplayName("探测任务迟迟不执行时，到期回到未知；迟到的结果仍然生效")
     void hungProbeReturnsToUnknownThenAppliesLateResult() throws Exception {
-        DeepSeekServerTools quickDeadline = new DeepSeekServerTools(() -> now, 0);
+        // 期限取 1 秒而不是 0：期限走的是系统延时器而不是注入的时钟，取 0 会与下面的断言抢跑
+        DeepSeekServerTools quickDeadline = new DeepSeekServerTools(() -> now, 1);
         Deque<Runnable> queued = new ArrayDeque<>();
 
         CompletableFuture<Outcome> future = quickDeadline.probeAsync(queued::add, (u, k, m) -> 200, URL, "k", MODEL, false);
@@ -165,7 +187,7 @@ class DeepSeekServerToolsTest {
     }
 
     @Test
-    @DisplayName("执行器拒绝任务时立刻回到未知；被拒绝也算一次尝试，过了间隔才能再探")
+    @DisplayName("执行器拒绝任务时立刻回到未知；被拒绝也算一次尝试，同样受退避约束")
     void rejectedSubmissionStaysUnknown() throws Exception {
         Executor rejecting = task -> {
             throw new RejectedExecutionException("pool is saturated");
@@ -177,7 +199,7 @@ class DeepSeekServerToolsTest {
 
         // 线程池正忙，紧接着的对话不该每次都去撞一遍
         assertFalse(tools.probeAsync(rejecting, (u, k, m) -> 200, URL, "k", MODEL, false).get().attempted());
-        now += TimeUnit.MINUTES.toNanos(5);
+        now += TimeUnit.SECONDS.toNanos(15);
         assertEquals(State.SUPPORTED, probe(URL, 200).state());
     }
 

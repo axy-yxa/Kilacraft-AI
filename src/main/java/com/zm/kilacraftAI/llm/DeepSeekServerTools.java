@@ -31,8 +31,13 @@ import java.util.function.LongSupplier;
  */
 public final class DeepSeekServerTools {
 
-    /** 请求路径上补探的最小间隔：状态未知时，玩家对话顺带触发一次后台探测 */
-    private static final long RETRY_BACKOFF_NANOS = TimeUnit.MINUTES.toNanos(5);
+    /**
+     * 请求路径上补探的退避：15 秒起逐次翻倍，封顶 5 分钟。状态未知时由玩家对话顺带触发探测，
+     * 启动初期网络未就绪、请求被意外取消这类瞬时故障几秒内就能恢复；
+     * 持续异常的端点也不会被每次对话都撞一遍
+     */
+    private static final long RETRY_BACKOFF_BASE_NANOS = TimeUnit.SECONDS.toNanos(15);
+    private static final long RETRY_BACKOFF_MAX_NANOS = TimeUnit.MINUTES.toNanos(5);
     /**
      * 探测从提交到出结论的兜底期限。I/O 线程池队列满时任务会被直接丢弃，
      * 不设期限的话状态会永远停在「探测中」
@@ -107,6 +112,10 @@ public final class DeepSeekServerTools {
          */
         volatile Long lastAttemptNanos;
         /**
+         * 连续没能得出结论的探测次数，决定请求路径上的退避时长
+         */
+        volatile int inconclusiveProbes;
+        /**
          * 真实请求被端点以「工具不可用」拒绝过：探测结论不得再把它翻回「支持」
          */
         volatile boolean rejectedByRequest;
@@ -158,7 +167,7 @@ public final class DeepSeekServerTools {
     /**
      * 按需发起一次探测
      *
-     * @param bypassBackoff 为真时无视重试间隔（重载、诊断这类明确要「再试一次」的场合）
+     * @param bypassBackoff 为真时无视重试间隔并从头计退避（重载、诊断这类明确要「再试一次」的场合）
      * @return 探测结局；已有结论或处在重试间隔内时，直接带回当前状态
      */
     public CompletableFuture<Outcome> probeAsync(Executor executor, Prober prober, String apiUrl, String apiKey, String model, boolean bypassBackoff) {
@@ -176,7 +185,7 @@ public final class DeepSeekServerTools {
             return CompletableFuture.completedFuture(new Outcome(current, null, null));
         }
         Long lastAttempt = entry.lastAttemptNanos;
-        if (!bypassBackoff && lastAttempt != null && nanoClock.getAsLong() - lastAttempt < RETRY_BACKOFF_NANOS) {
+        if (!bypassBackoff && lastAttempt != null && nanoClock.getAsLong() - lastAttempt < backoffNanos(entry.inconclusiveProbes)) {
             return CompletableFuture.completedFuture(new Outcome(current, null, null));
         }
 
@@ -193,6 +202,9 @@ public final class DeepSeekServerTools {
         }
 
         entry.lastAttemptNanos = nanoClock.getAsLong();
+        if (bypassBackoff) {
+            entry.inconclusiveProbes = 0;
+        }
         entry.state.set(State.PROBING);
         // 兜底期限走独立的延时器：探测任务被 I/O 线程池丢弃时，状态不能永远停在「探测中」
         CompletableFuture.delayedExecutor(deadlineSeconds, TimeUnit.SECONDS).execute(() -> {
@@ -203,6 +215,7 @@ public final class DeepSeekServerTools {
             executor.execute(() -> runProbe(entry, future, prober, apiUrl, apiKey, model));
         } catch (RejectedExecutionException e) {
             entry.state.set(State.UNKNOWN);
+            entry.inconclusiveProbes++;
             future.complete(new Outcome(State.UNKNOWN, null, e));
         }
         return future;
@@ -261,8 +274,22 @@ public final class DeepSeekServerTools {
         if (outcome.state() == State.SUPPORTED && entry.rejectedByRequest) {
             outcome = new Outcome(State.UNSUPPORTED, outcome.httpStatus(), null);
         }
+        if (outcome.state() == State.UNKNOWN) {
+            entry.inconclusiveProbes++;
+        }
         entry.state.set(outcome.state());
         future.complete(outcome);
+    }
+
+    /**
+     * 连续 {@code inconclusiveProbes} 次没得出结论后，请求路径上两次探测之间的最小间隔
+     */
+    static long backoffNanos(int inconclusiveProbes) {
+        if (inconclusiveProbes <= 0) {
+            return 0;
+        }
+        int shift = Math.min(inconclusiveProbes - 1, 5);
+        return Math.min(RETRY_BACKOFF_BASE_NANOS << shift, RETRY_BACKOFF_MAX_NANOS);
     }
 
     private static State classify(int status) {
