@@ -64,7 +64,7 @@ llm:
 
 **3.** 重启服务器，输入 `/ai 你好` 测试
 
-> 支持所有 OpenAI 兼容 API — DeepSeek / 智谱AI / Moonshot / 硅基流动（国内）· OpenAI / Groq / Gemini / OpenRouter（国际），修改 `api_url` 和 `model` 即可切换。
+> 支持所有 OpenAI 兼容 API — DeepSeek / 智谱AI / Moonshot / 硅基流动（国内）· OpenAI / Groq / Gemini / OpenRouter / OrcaRouter（国际），修改 `api_url` 和 `model` 即可切换。
 
 ## 使用示例
 

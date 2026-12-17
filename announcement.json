@@ -1,0 +1,6 @@
+[
+  {"id": "20260817-test-player", "audience": "PLAYER", "text": "Kilacraft-AI 现已支持深度思考模式，试试问一个复杂问题，看 AI 一步步推理。", "expire": "2026-08-30"},
+  {"id": "20260817-test-all", "audience": "ALL", "text": "Kilacraft-UI 客户端面板开发中：面板内对话、执行过程可视化，敬请期待。", "url": "https://github.com/axy-yxa/Kilacraft-AI", "expire": "2026-09-30"},
+  {"id": "20260817-test-admin", "audience": "ADMIN", "text": "社区反馈渠道已开放，欢迎服主提交使用问题与功能建议。", "url": "https://github.com/axy-yxa/Kilacraft-AI/issues", "expire": "2099-12-31"},
+  {"id": "20260817-test-expire-today", "audience": "PLAYER", "text": "边界测试：本条今天 23:59 前仍展示，明天起自动消失。", "expire": "2026-08-17"}
+]
