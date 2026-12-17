@@ -90,6 +90,7 @@ Player: Alert me when my health drops below 5
 | 1.16.5 | 17+ | Paper/Purpur/Leaf/Folia | ⚠️ Requires `-DPaper.IgnoreJavaVersion=true` |
 | 1.17 - 1.19 | 17+ | All major cores | ✅ |
 | 1.20 - 1.21+ | 21+ | All major cores | ✅ |
+| 26.3 | 25+ | Paper | ✅ Tested |
 
 > Optional dependencies: MythicMobs 5.12+ (NPC placeholders) · GlobalMarketPlus 1.3.8+ (economy) · CMI (teleport/query) · Spark (performance analysis, Paper 1.21+ etc. have it built-in) · Vault (multi-currency)
 > Features auto-disable when plugins are missing — core chat remains unaffected.
