@@ -4,12 +4,11 @@
 
 ## 为什么需要
 
-有些插件无法或不宜作为普通 Maven 依赖：
-
-- 没有公开构件（GlobalMarketPlus）；
-- 构件所在仓库慢到不可用，且许可条款不允许把它的 jar 转发进本仓库（MythicMobs）。
+桩用于「无公开构件或许可不许转发，且业务代码需要继承、实现其类型」的场合。本项目当前唯一的桩是 MythicMobs：构件所在仓库慢到不可用，且许可条款不允许把它的 jar 转发进本仓库；`AIAnswerPlaceholder` 需要继承它的占位符基类，反射表达不了。
 
 桩让任何人克隆仓库后都能离线构建，又不违反第三方许可，也不用把几十兆的 jar 提交进仓库。
+
+桩不是所有集成的默认方式：厂商有公开构件时用 `provided` 依赖，只需调用若干方法时用反射（如 GlobalMarketPlus）。选型规则见 `CLAUDE.md` §6.7。
 
 ## 目录
 
@@ -55,6 +54,8 @@ java -cp target/test-classes com.zm.kilacraft.stubs.stubgen.StubGen \
 参考 jar 的匹配规则在 `src/test/resources/reference-jars.properties`，也可用 `-Dstub.reference.dir=<目录>` 或 `-Dstub.reference.jars=<路径;路径>` 指定。
 
 ## 为新的插件生成桩
+
+先按 `CLAUDE.md` §6.7 确认该插件确实该走桩（无公开构件，且业务代码需要继承、实现其类型）；只需调用若干方法的，用反射封装即可，不要生成桩。确认后：
 
 1. 取得该插件的真实 jar，放入 `lib/`。
 2. 新建 `compat-stubs/<插件名>.roots`，列出业务代码**直接继承、实现或调用其成员**的类型。
