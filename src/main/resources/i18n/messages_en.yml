@@ -830,7 +830,7 @@ messages:
   "统计背包物品失败: {}": "Failed to count inventory items: {}"
 
   # ==================== MythicMobsPlaceholderManager ====================
-  "无法获取 MythicBukkit 实例": "Cannot get MythicBukkit instance"
+  "MythicMobs 已加载完配置，ai.answer 占位符要执行 /mm reload 后才生效": "MythicMobs has already loaded its config; run /mm reload for the ai.answer placeholder to take effect"
   "无法获取 PlaceholderManager": "Cannot get PlaceholderManager"
 
   # ==================== AIAnswerPlaceholder ====================

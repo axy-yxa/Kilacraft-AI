@@ -16,11 +16,15 @@ description: ${project.description}
 load: POSTWORLD
 # 软依赖列表 / Soft Dependency List
 softdepend:
-  - MythicMobs
   - GlobalMarketPlus
   - Vault
   - CMI
   - Spark
+# 须先于以下插件加载 / Must load before these plugins
+# ai.answer 占位符必须先于 MythicMobs 解析技能与物品配置登记，原因见 MythicMobsPlaceholderManager
+# The ai.answer placeholder must be registered before MythicMobs parses its skills and items; see MythicMobsPlaceholderManager
+loadbefore:
+  - MythicMobs
 
 # 命令定义 / command definition
 commands:
