@@ -79,7 +79,7 @@ ChatListener（玩家聊天 / 连续对话模式 / 关键词触发）
 - **玩家数据隔离唯一咽喉**：`SkillManager.executeSkillByIntent`（`SkillManager.java:183`）调 `SkillSecurityFilter.sanitize`，拦截器**始终运行、不可跳过**（§6.4）。
 - **后台 LLM 调用绝不打扰玩家**：意图识别 / 续体分类统一用 `buildSilentHandler`（`SkillIntentRecognizer`），`isStreamOutputEnabled()=false`。
 - **§c 错误信号协议**（§2.4）。
-- **原生联网搜索只进玩家主动对话**：请求只有在调用类型为 `NORMAL_CHAT`、非 JSON 输出、且处理器 `allowsServerTools()` 为真时才声明服务端工具（`DeepSeekServerTools.shouldAttach`）；能力以探测结论为准，不确定一律不带。回复里的 `[citationurl:N]` 只删除、不编号——它的 N 与返回的来源对不上。
+- **原生联网搜索只进玩家主动对话**：请求只有在调用类型为 `NORMAL_CHAT`、非 JSON 输出、且处理器 `allowsServerTools()` 为真时才声明服务端工具（`DeepSeekServerTools.shouldAttach`）；能力以探测结论为准，不确定一律不带。回复里的 `[citationurl:N]` 只删除、不编号——它的 N 与返回的来源对不上。内置 `web_search` 技能没能完成而原生搜索可用时，回退不注入失败提示（`AIRequestHandler.nativeSearchTakesOver`），否则模型会照着提示说「联网搜索未配置」。
 - **`RequestContext`**（`AIRequestHandler` 内 record）：`name/player/history/sendResponse/sendError/scenario/isBroadcast/source/executionSource`。仅玩家流程构建；控制台 AI 对话路径**已移除**（历史决策，勿重建）。
 
 ### 2.3 线程与并发模型

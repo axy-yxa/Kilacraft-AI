@@ -243,6 +243,7 @@ messages:
   "技能执行成功": "Skill execution succeeded"
   "技能执行失败：{}": "Skill execution failed: {}"
   "已回退到普通 AI 处理": "Fell back to normal AI processing"
+  "{} 未完成，改由原生联网搜索处理": "{} did not complete; handing over to native web search"
   "技能执行异常: {}": "Skill execution exception: {}"
   "{} 的历史记录数量：{}": "History count for {}: {}"
   "[系统提示：技能执行失败 - {}]": "[System notice: Skill execution failed - {}]"

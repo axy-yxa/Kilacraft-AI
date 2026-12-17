@@ -11,6 +11,9 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.LanguageManager;
 import com.zm.kilacraftAI.handler.impl.PlayerResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.llm.DeepSeekServerTools;
+import com.zm.kilacraftAI.llm.GenericLLMProvider;
+import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.output.AIResponsePipeline;
@@ -23,6 +26,7 @@ import com.zm.kilacraftAI.skills.framework.task.AnalysisSummary;
 import com.zm.kilacraftAI.skills.framework.task.TaskExecutor;
 import com.zm.kilacraftAI.skills.framework.task.TaskPlan;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Deque;
 import java.util.HashMap;
@@ -327,6 +331,11 @@ public class AIRequestHandler {
                 // 保存历史记录
                 validator.saveToHistory(ctx.history(), message, finalResult.getMessage(), ctx.player() != null ? ctx.player().getUniqueId() : null, null, ctx.source());
                 triggerSuggestion(ctx, OutputScenarioEnum.SKILL_RESULT);
+            } else if (nativeSearchTakesOver(intent.getSkillName(), currentLlmProvider())) {
+                // 内置搜索技能没能完成，但对话模型自带联网搜索：不注入失败提示，原样交给普通对话。
+                // 注入的话，模型会照着提示向玩家复述「联网搜索未配置」，哪怕它自己刚搜到了结果
+                PluginLoggerUtil.debug("技能执行", "{} 未完成，改由原生联网搜索处理", intent.getSkillName());
+                handleNormalAIRequest(message, ctx, null);
             } else {
                 PluginLoggerUtil.debug("技能执行", "技能执行失败：{}", finalResult.getMessage());
                 PluginLoggerUtil.debug("技能执行", "已回退到普通 AI 处理");
@@ -342,6 +351,27 @@ public class AIRequestHandler {
             PluginLoggerUtil.error("技能执行", I18nService.tr("技能执行异常: {}", throwable.getMessage()), throwable);
             return null;
         });
+    }
+
+    @Nullable
+    private LLMProvider currentLlmProvider() {
+        return plugin.getLlmManager() != null ? plugin.getLlmManager().getCurrentProvider() : null;
+    }
+
+    /**
+     * 内置搜索技能没能完成时，是否改由对话模型自带的原生联网搜索处理。
+     *
+     * <p>只看能力探测的结论：已确认或正在确认支持才接管，其余情况照旧把技能失败如实告知。</p>
+     *
+     * @param skillName 刚执行过的技能名
+     * @param provider  当前 LLM 提供商，可为 null
+     */
+    static boolean nativeSearchTakesOver(String skillName, @Nullable LLMProvider provider) {
+        if (!"web_search".equals(skillName) || !(provider instanceof GenericLLMProvider generic)) {
+            return false;
+        }
+        DeepSeekServerTools.State state = generic.nativeSearchStatus().state();
+        return state == DeepSeekServerTools.State.SUPPORTED || state == DeepSeekServerTools.State.PROBING;
     }
 
     /**
