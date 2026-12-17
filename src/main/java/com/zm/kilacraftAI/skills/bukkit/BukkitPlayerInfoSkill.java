@@ -185,13 +185,8 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
      * 飞行状态（additional_methods: getAllowFlight/isFlying，模板「允许飞行：{allow_flight}, 正在飞行：{is_flying}」）
      */
     private SkillResult getFlyStatus(Player player) {
-        // 同 getPose：isFlying 读的是实体同步数据，回主线程读才有可见性保证
-        boolean[] flags = FoliaCompat.callSyncOnEntity(player, () -> new boolean[]{player.getAllowFlight(), player.isFlying()}, 5);
-        if (flags == null) {
-            return SkillResult.failure(I18nService.tr("获取飞行状态超时，请稍后再试"));
-        }
-        boolean allowFlight = flags[0];
-        boolean isFlying = flags[1];
+        boolean allowFlight = player.getAllowFlight();
+        boolean isFlying = player.isFlying();
         Map<String, Object> dataMap = new HashMap<>();
         Map<String, Object> rawMap = new HashMap<>();
         rawMap.put("allow_flight", allowFlight);
@@ -262,11 +257,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
      * 载具状态（additional_methods: isInsideVehicle，模板「是否在载具中：{in_vehicle}」）
      */
     private SkillResult getVehicle(Player player) {
-        // 同 getPose：isInsideVehicle 读的是实体同步数据，回主线程读才有可见性保证
-        Boolean inVehicle = FoliaCompat.callSyncOnEntity(player, player::isInsideVehicle, 5);
-        if (inVehicle == null) {
-            return SkillResult.failure(I18nService.tr("获取载具状态超时，请稍后再试"));
-        }
+        boolean inVehicle = player.isInsideVehicle();
         Map<String, Object> dataMap = new HashMap<>();
         Map<String, Object> rawMap = new HashMap<>();
         rawMap.put("in_vehicle", inVehicle);
@@ -390,15 +381,11 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     /**
      * 姿势（method_chain: getPose，data_field: pose）
      *
-     * <p>必须回主线程读：{@code getPose()} 读的是实体的同步数据（{@code SynchedEntityData}），
-     * 底层是普通数组，主线程每 tick 写、技能线程直接读没有可见性保证——真机上出现过玩家在飞行、
-     * 异步线程却读到初始值 STANDING 的情况。{@code callSyncOnEntity} 在非 Folia 下走 callSyncMethod。</p>
+     * <p>{@code getPose()} 读的是实体的同步数据（{@code SynchedEntityData}），必须回主线程读——
+     * 由基类 {@code AbstractBukkitQuerySkill.execute} 统一保证，这里直接读即可。</p>
      */
     private SkillResult getPose(Player player) {
-        org.bukkit.entity.Pose pose = FoliaCompat.callSyncOnEntity(player, player::getPose, 5);
-        if (pose == null) {
-            return SkillResult.failure(I18nService.tr("获取姿势超时，请稍后再试"));
-        }
+        org.bukkit.entity.Pose pose = player.getPose();
         Map<String, Object> dataMap = new HashMap<>();
         dataMap.put("raw_result", pose);
         dataMap.put("api_id", "get_player_pose");

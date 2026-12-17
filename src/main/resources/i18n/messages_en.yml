@@ -1980,9 +1980,6 @@ messages:
   "{} 搜索失败，网络异常": "{} search failed, network error"
   "搜索请求超时": "Search request timed out"
   "搜索请求异常": "Search request exception"
-  "获取姿势超时，请稍后再试": "Timed out reading the pose, please try again later"
-  "获取飞行状态超时，请稍后再试": "Timed out reading the flight status, please try again later"
-  "获取载具状态超时，请稍后再试": "Timed out reading the vehicle status, please try again later"
 
   # ==================== SuggestionService 对话推荐 ====================
   "LLM 预算熔断中，跳过推荐（玩家 {}）": "LLM budget tripped, skipping suggestions (player {})"
