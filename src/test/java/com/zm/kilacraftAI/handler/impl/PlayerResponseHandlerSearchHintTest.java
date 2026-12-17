@@ -31,7 +31,7 @@ import static org.mockito.Mockito.*;
 class PlayerResponseHandlerSearchHintTest {
 
     private static final String PREFIX = "§7[Kilacraft-AI] §f";
-    private static final String SEARCHING = "🔍 正在联网搜索...";
+    private static final String SEARCHING = "正在联网搜索...";
 
     private MockedStatic<KilacraftAI> pluginStatic;
     private ConfigManager configManager;

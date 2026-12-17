@@ -139,7 +139,7 @@ Most providers offer free tiers, so you can start at zero cost; you can configur
 
 - **Cost**: only a turn where the model actually searches costs extra tokens (roughly 4,000–12,000 in testing); small talk adds nothing.
 - **Sources**: replies that relied on the web end with a "Sources" list. In chat the titles are clickable and show the address on hover. The sources also enter the conversation history, so the AI can repeat them when asked.
-- **Searching hint**: a short "🔍 Searching the web..." line is shown when the search starts. The wording lives in `messages.searching_message` in `config.yml`; leave it empty to hide the hint.
+- **Searching hint**: a short "Searching the web..." line is shown when the search starts. The wording lives in `messages.searching_message` in `config.yml`; leave it empty to hide the hint.
 - **Unsupported models**: skipped automatically and chat is unaffected. The plugin probes once at startup and on `/kila reload`; `/kila doctor` shows the verdict under "Native Web Search".
 - **Privacy**: with this on, the model turns part of the player's question into search terms and sends them to a search engine. Use another chat model if that is not acceptable.
 

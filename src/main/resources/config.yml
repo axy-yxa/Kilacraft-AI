@@ -137,10 +137,10 @@ messages:
   thinking_message_en: "Thinking..."
   # "正在联网搜索"提示文本（DeepSeek 原生联网搜索开始后显示；留空则不显示）
   # "Searching the web" prompt text (shown when DeepSeek native web search starts; empty disables it)
-  searching_message: "🔍 正在联网搜索..."
+  searching_message: "正在联网搜索..."
   # 英文版提示文本（language=en 时生效）
   # English prompt text (effective when language=en)
-  searching_message_en: "🔍 Searching the web..."
+  searching_message_en: "Searching the web..."
 
 # ==================== 安全配置 / Security Configuration ====================
 # 玩家数据隔离：防止通过AI技能查询/操作其他玩家的敏感数据

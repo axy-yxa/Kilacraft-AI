@@ -337,7 +337,7 @@ public class ConfigManager {
         this.aiName = config.getString("messages.ai_name", "Kilacraft-AI");
         this.aiPrefix = config.getString("messages.ai_prefix", "§7[Kilacraft-AI] §f");
         this.thinkingMessage = getLocalizedString(config, "messages.thinking_message", "正在思考中...");
-        this.searchingMessage = getLocalizedString(config, "messages.searching_message", "🔍 正在联网搜索...");
+        this.searchingMessage = getLocalizedString(config, "messages.searching_message", "正在联网搜索...");
 
         // 安全配置
         this.securityPlayerIsolationEnabled = config.getBoolean("security.player_isolation.enabled", true);
