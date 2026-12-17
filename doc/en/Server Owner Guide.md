@@ -16,10 +16,10 @@
 
 | Minecraft Version | Java Requirement | Supported Servers |
 | :---: | :---: | :---: |
-| **1.16.5** | Java 17+ | Paper / Purpur / Leaf / Folia |
-| **1.17 - 1.19** | Java 17+ | All |
-| **1.20 - 1.21+** | Java 21+ | All |
-| **26.3** | Java 25+ | Paper (tested) |
+| **1.16.5** | Java 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **1.17 - 1.19** | Java 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **1.20 - 1.21.x** | Java 21+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **26.x** | Java 25+ | Paper / Purpur / Leaf / Folia / Lophine / Mohist |
 
 > One JAR compatible with all versions. Developed on Spigot 1.16.5 API, fully supports Folia regional thread scheduling.
 
