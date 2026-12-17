@@ -718,6 +718,9 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * <p>画像受 {@code isProfileInjectionEnabled} 开关控制；player 为 null 时返回空串。
      * 意图识别三入口（Phase 1 / Phase 2 / 续体分类）**不注入**动态上下文：识别输入只含
      * 当前话语+对话历史+技能描述，画像/实时状态/时间会诱导模型做倾向性选择且状态值在识别期到执行期之间可能已过期
+     * <p>对话推荐只注入画像、**不注入实时状态**：推荐的依据是对话历史，玩家的坐标/手持/血量对「预测下一个问题」
+     * 没有价值，反而成为素材——模型会顺着这些状态编出「我手上拿的钻石是什么情况」之类的推荐。
+     * 画像（游戏风格、兴趣偏好）则与推荐方向直接相关，保留
      */
     private String buildDynamicContext(@Nullable Player player, @Nullable CacheCallTypeEnum callType) {
         if (player == null) {
@@ -739,10 +742,12 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
             }
         }
 
-        // 玩家实时元数据
-        String meta = PlayerMetaCollector.collect(player);
-        if (!meta.isEmpty()) {
-            sb.append(meta).append("\n\n");
+        // 玩家实时元数据（对话推荐不要，见方法注释）
+        if (callType != CacheCallTypeEnum.SUGGESTION) {
+            String meta = PlayerMetaCollector.collect(player);
+            if (!meta.isEmpty()) {
+                sb.append(meta).append("\n\n");
+            }
         }
 
         // 当前时间
