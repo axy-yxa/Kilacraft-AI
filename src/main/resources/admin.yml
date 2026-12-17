@@ -11,7 +11,7 @@ thinking_model:
   # 可用厂商示例（均兼容 OpenAI Chat Completions API）：
   # Available provider examples (all compatible with OpenAI Chat Completions API):
   # - DeepSeek: https://api.deepseek.com/v1/chat/completions
-  #   Models: deepseek-v4-pro（推荐）, deepseek-v4-flash
+  #   Models: deepseek-v4-pro（推荐）, deepseek-flash
   # - OpenAI: https://api.openai.com/v1/chat/completions
   #   Models: o3, o4-mini, o3-mini, o1, o1-mini
   # - SiliconFlow（硅基流动）: https://api.siliconflow.cn/v1/chat/completions

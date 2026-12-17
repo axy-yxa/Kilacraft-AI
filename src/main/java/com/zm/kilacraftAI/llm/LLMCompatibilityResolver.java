@@ -18,7 +18,13 @@ public final class LLMCompatibilityResolver {
     }
 
     /**
-     * 将已废弃的 DeepSeek 模型名映射到当前模型名。
+     * 将已废弃的 DeepSeek 模型名映射到官方现行规范名。
+     *
+     * <p>官方模型名经历两轮更名：V4 发布时 {@code deepseek-chat}/{@code deepseek-reasoner} 停用；
+     * V4.1-Flash 发布后 {@code deepseek-flash} 成为 Flash 线的规范名，
+     * {@code deepseek-v4-flash} 与 {@code deepseek-v4-flash-vision-exp} 退役（官方暂时仍接受，
+     * 自动路由到 V4.1 Flash）。这里统一改写到现行规范名，不再依赖已退役的别名；
+     * 仅内存改写，不修改配置文件。</p>
      *
      * @param model 配置中的模型名
      * @return 兼容后的模型名
@@ -30,7 +36,7 @@ public final class LLMCompatibilityResolver {
 
         String normalized = model.trim();
         return switch (normalized.toLowerCase(Locale.ROOT)) {
-            case "deepseek-chat" -> "deepseek-v4-flash";
+            case "deepseek-chat", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp" -> "deepseek-flash";
             case "deepseek-reasoner" -> "deepseek-v4-pro";
             default -> normalized;
         };
