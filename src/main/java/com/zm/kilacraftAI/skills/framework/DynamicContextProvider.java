@@ -15,6 +15,10 @@ import org.bukkit.entity.Player;
  * <p><b>安全提示</b>：返回的文本会原样拼进 LLM 提示词，实现方须确保内容可信，
  * 不应包含来自玩家的未消毒输入。</p>
  *
+ * <p><b>不在 SPI 白名单内</b>：本接口与 {@link ProbeSource} 都是 {@code skills/framework} 下的内部接口，
+ * 不进 {@code Kilacraft-Skill-API} jar（白名单见 {@code src/assembly/skill-api.xml}），第三方技能无法访问。
+ * 需要注入动态内容的内置 skill 自己实现即可，不必改 {@link Skill} 契约。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-07-23
  */

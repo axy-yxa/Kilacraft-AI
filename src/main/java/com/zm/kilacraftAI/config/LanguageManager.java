@@ -17,6 +17,11 @@ import java.util.List;
  * 语言配置管理器
  * 负责加载和管理 language.yml 中的所有系统提示文本
  *
+ * <p>key 的路径写法：{@code language.yml} 里嵌套段下的 key <b>不带段前缀</b>——{@code commands:}
+ * 段内写 {@code reload-success:}，读取时才拼成 {@code commands.reload-success}。若在 yml 里把 key
+ * 写成 {@code commands.reload-success:} 这样的扁平带前缀形式，Bukkit 的 {@code getString} 会静默
+ * 返回默认值，服主改了文案却不生效。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-03-29
  */
