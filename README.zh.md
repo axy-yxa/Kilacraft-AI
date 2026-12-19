@@ -175,7 +175,7 @@ llm:
 ## 开发者
 
 - **客户端 Mod 仓库**：[Kilacraft-UI](https://gitee.com/zm_mmm/kilacraft-ui) —— Fabric 客户端 Mod（可视化对话面板），与服务端经 Plugin Channel 协议通信
-- **源码编译**需 JDK 17+（MythicMobs 经编译桩接入），生成的 JAR 兼容 Java 17+ 运行
+- **源码编译**需 JDK 17+
 - 第三方插件可通过 **Skill SPI** 注册自定义技能 → [接入文档](./doc/文档/Skill-SPI-接入文档.md)
 - 仓库内置 [AGENTS.md](./AGENTS.md) 开发规范，使用 AI 编程工具二次开发时开箱即用
 - 欢迎 [Issues](https://gitee.com/zm_mmm/kilacraft-ai/issues) / Pull Request

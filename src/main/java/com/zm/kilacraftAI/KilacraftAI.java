@@ -798,9 +798,11 @@ public final class KilacraftAI extends JavaPlugin {
     /**
      * 注册 MythicMobs 占位符（反射调用，运行时检测 JDK 版本）
      *
-     * <p>使用反射避免编译时对 Java 21 的硬依赖。判空必须在 {@code Class.forName} <b>之前</b>：
+     * <p>管理类经反射按需加载。判空必须在 {@code Class.forName} <b>之前</b>：
      * 管理类的方法签名引用了 MythicMobs 的类型，加载这个类本身就会解析它们——未安装 MythicMobs 的服务器上
      * 一加载就抛 {@code NoClassDefFoundError}，轮不到管理类内部的判空。</p>
+     *
+     * <p>运行时检测的 JDK 版本是 MythicMobs 自身的要求（5.12 为 Java 21 字节码），不是本插件的构建或运行基线。</p>
      */
     private void registerMythicMobsPlaceholders() {
         // 未安装 MythicMobs：连管理类都不加载
