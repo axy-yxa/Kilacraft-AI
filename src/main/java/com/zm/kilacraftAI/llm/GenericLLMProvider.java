@@ -53,6 +53,11 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * 原生联网搜索能力探测的超时：探测只借服务端的参数校验出结论，正常几百毫秒内返回
      */
     private static final int PROBE_TIMEOUT_SECONDS = 10;
+    /**
+     * 带服务端工具且开启思考时的输出长度下限：深度搜索的推理有几百 token，
+     * 与配置的默认上限同量级，不抬高的话正文会被思考挤掉
+     */
+    static final int NATIVE_SEARCH_THINKING_MIN_TOKENS = 2000;
 
     // 性能优化：预分配缓冲区容量
     private static final int BUFFER_SIZE = 8192;
@@ -734,11 +739,6 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         JsonObject requestBody = new JsonObject();
         requestBody.addProperty("model", cachedModel);
         requestBody.addProperty("temperature", cachedTemperature);
-        // JSON 输出场景（意图识别、画像分析）不设 max_tokens，避免复杂 JSON 被截断导致解析失败
-        // 自然语言输出场景（普通对话、通知、广播、问候）使用配置值，限制输出长度
-        if (!enableJsonOutput) {
-            requestBody.addProperty("max_tokens", cachedMaxTokens);
-        }
         // 始终使用流式请求，并请求流结束时返回完整 usage（含缓存 token）
         requestBody.addProperty("stream", true);
         JsonObject streamOptions = new JsonObject();
@@ -766,6 +766,14 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                 responseHandler != null && responseHandler.allowsServerTools(), nativeSearchState);
         if (nativeSearch) {
             requestBody.add("tools", DeepSeekServerTools.toolsPayload());
+        }
+
+        // JSON 输出场景（意图识别、画像分析）不设 max_tokens，避免复杂 JSON 被截断导致解析失败
+        // 自然语言输出场景（普通对话、通知、广播、问候）使用配置值，限制输出长度；
+        // 带工具且开着思考时取下限，给推理与正文都留出余地
+        if (!enableJsonOutput) {
+            int maxTokens = nativeSearch && thinkingEnabled ? Math.max(cachedMaxTokens, NATIVE_SEARCH_THINKING_MIN_TOKENS) : cachedMaxTokens;
+            requestBody.addProperty("max_tokens", maxTokens);
         }
 
         JsonArray messages = new JsonArray();
@@ -1129,6 +1137,8 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
                                     if (activity.started() && activity.isSearch()) {
                                         searchCount++;
                                     }
+                                    // 钩子始终触发（面板阶段卡、执行轨迹），与是否流式无关
+                                    LifecycleHookRegistry.getInstance().fireToolCall(activity.toEvent(playerId, responseHandler.getSessionId(), cacheCallTypeEnum));
                                     responseHandler.showToolActivity(activity);
                                 }
                             }

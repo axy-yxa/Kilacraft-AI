@@ -117,7 +117,7 @@ Macro stage boundaries. Each fires once per request (stages 4-6 repeat across Re
 | `onRequestEnd(RequestEvent)` | Request ended (terminal endRequest) |
 | `onCancel(CancelEvent)` | Request cancelled (cross-cutting, any stage) |
 
-### 2.2 Layer 2: LlmCallHook (LLM call level, 3 methods)
+### 2.2 Layer 2: LlmCallHook (LLM call level, 4 methods)
 
 Fine-grained events for each model call, hooked at the single choke point `GenericLLMProvider.processRequestWithCustomSystemPrompt`.
 
@@ -126,6 +126,7 @@ Fine-grained events for each model call, hooked at the single choke point `Gener
 | `onLlmCallStart(LlmCallEvent)` | Inside processRequestWithCustomSystemPrompt, before the HTTP call |
 | `onReasoningChunk(ReasoningEvent)` | When parseSSEStream parses `delta.reasoning_content` |
 | `onLlmCallComplete(LlmCallEvent)` | Inside processRequestWithCustomSystemPrompt, after SSE parsing, before return |
+| `onToolCall(ToolCallEvent)` | When parseSSEStream parses `server_tool_event` (start / end of a native web search call) |
 
 > **Core value**: `onReasoningChunk` carries `cacheCallType`, letting consumers route reasoning to different display areas by stage
 > (intent analysis / parameter extraction / verdict / final reply collapsible sections). It does not depend on handler-chain forwarding (bypasses the silentHandler restriction).
@@ -295,6 +296,7 @@ Unregistered in: `ModChannelHandler.cleanup()` (at onDisable).
 | onVerdictComplete | STAGE_PUSH (verdict segment type/round/mode/reasoning/elapsedMs) | Isomorphic with the trace verdict segment |
 | onReasoningChunk | REASONING_START (first chunk) / REASONING_CHUNK | per-player reasoningStage tracking |
 | onLlmCallComplete | REASONING_END | Only when reasoningStage has an entry for that player |
+| onToolCall | STAGE_PUSH (skill segment, skill=web_search, native=true; running on start, SUCCESS on end) | Start and end cards of one call share a stepId; calls that never end are closed with a FAILURE card in onLlmCallComplete |
 | onCancel | STREAM_CANCEL | Only when cause==STOP and the player is online |
 
 > In-progress indication is self-explanatory via segment content (STAGE_PUSH segments carry the progress themselves); there is no separate stage-status protocol packet.
@@ -320,7 +322,8 @@ Registered in: the `AIRequestHandler` constructor (each of the three interfaces 
 | Hook method | Collected content |
 |---------|---------|
 | `onReasoningChunk` | Continuously accumulates reasoning deltas (pendingReasoning, interrupt fallback) |
-| `onLlmCallComplete` | Closes a reasoning segment (phase by cacheCallType: intent/verdict/analysis) |
+| `onLlmCallComplete` | Closes a reasoning segment (phase by cacheCallType: intent/verdict/analysis); native web searches that never ended are closed as FAILURE segments |
+| `onToolCall` | Appends one skill segment per native web search when it ends (skill=web_search, native=true); start events only record the call and are not traced |
 | `onStepComplete` | Appends a skill segment (stepId/skill/action/status/message/round/elapsedMs) |
 | `onVerdictComplete` | Appends a verdict segment (round/mode/reasoning) |
 | `onRequestBegin` | Clears leftovers from the previous request (leak prevention) |
@@ -397,6 +400,7 @@ public class MyPlugin extends JavaPlugin implements org.bukkit.event.Listener {
 | onLlmCallStart | `KilacraftLlmCallStartEvent` | cacheCallType / enableJson / enableReasoning |
 | onReasoningChunk | `KilacraftReasoningChunkEvent` | cacheCallType / delta / accumulated |
 | onLlmCallComplete | `KilacraftLlmCallCompleteEvent` | cacheCallType / response / reasoning / totalTokens |
+| onToolCall | (no public event) | The model's native tool activity stays on the internal hooks |
 | onStepStart | `KilacraftStepStartEvent` | stepId / skillName / action / round |
 | onStepComplete | `KilacraftStepCompleteEvent` | stepId / skillName / action / status (SkillStatus enum) / message / round / elapsedMs |
 | onSkillLog | `KilacraftSkillLogEvent` | skillName / action / entities / source / round |

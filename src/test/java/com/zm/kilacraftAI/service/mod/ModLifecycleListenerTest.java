@@ -6,6 +6,7 @@ import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +19,7 @@ import org.mockito.MockedStatic;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.anyLong;
 
@@ -159,5 +161,39 @@ class ModLifecycleListenerTest {
         assertEquals("DONE", stage.get("mode").getAsString());
         assertEquals(1, stage.get("round").getAsInt());
         assertEquals("理由", stage.get("reasoning").getAsString());
+    }
+
+    @Test
+    @DisplayName("原生联网搜索：开始推进行中的技能卡，结束推终态卡，两张同 stepId")
+    void nativeSearchPushesRunningThenFinalStage() {
+        ArgumentCaptor<java.util.List<com.google.gson.JsonObject>> captor = ArgumentCaptor.forClass(java.util.List.class);
+        listener.onToolCall(new ToolCallEvent(playerId, 0L, CacheCallTypeEnum.NORMAL_CHAT, "s1", 0, "search", "search", "词一 · 词二", true));
+        verify(handler).sendStagePush(eq(player), eq(0L), captor.capture());
+        com.google.gson.JsonObject running = captor.getValue().get(0);
+        assertEquals("skill", running.get("type").getAsString());
+        assertEquals("native_s1", running.get("stepId").getAsString());
+        assertEquals("web_search", running.get("skill").getAsString());
+        assertEquals("running", running.get("status").getAsString());
+        assertEquals("词一 · 词二", running.get("message").getAsString());
+        assertTrue(running.get("native").getAsBoolean());
+
+        listener.onToolCall(new ToolCallEvent(playerId, 0L, CacheCallTypeEnum.NORMAL_CHAT, "s1", 0, "", "", "", false));
+        verify(handler, times(2)).sendStagePush(eq(player), eq(0L), captor.capture());
+        com.google.gson.JsonObject done = captor.getValue().get(0);
+        assertEquals("native_s1", done.get("stepId").getAsString());
+        assertEquals("SUCCESS", done.get("status").getAsString());
+        assertEquals("词一 · 词二", done.get("message").getAsString());
+    }
+
+    @Test
+    @DisplayName("模型调用结束时没等到结束事件的搜索：补一张失败卡，面板不留进行中的卡")
+    void unfinishedNativeSearchIsClosedOnCallComplete() {
+        listener.onToolCall(new ToolCallEvent(playerId, 0L, CacheCallTypeEnum.NORMAL_CHAT, "s3", 0, "search", "search", "词", true));
+        listener.onLlmCallComplete(new LlmCallEvent(playerId, 0L, CacheCallTypeEnum.NORMAL_CHAT, false, false, "ok", null, 0));
+
+        ArgumentCaptor<java.util.List<com.google.gson.JsonObject>> captor = ArgumentCaptor.forClass(java.util.List.class);
+        verify(handler, times(2)).sendStagePush(eq(player), eq(0L), captor.capture());
+        assertEquals("FAILURE", captor.getValue().get(0).get("status").getAsString());
+        verify(handler, never()).sendReasoningEnd(any(), anyLong(), anyString());
     }
 }

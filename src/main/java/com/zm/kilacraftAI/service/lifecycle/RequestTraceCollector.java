@@ -12,6 +12,7 @@ import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.SkillExecutionHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RequestEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.VerdictEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.StepEvent;
@@ -60,6 +61,11 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
      * verdict 段开始时间（onVerdictStart 记录，onVerdictComplete 算耗时）
      */
     private final Map<SessionKey, Long> verdictStart = new ConcurrentHashMap<>();
+
+    /**
+     * 模型原生工具活动（联网搜索）的开始时间与明细，结束时回查
+     */
+    private final ToolCallStageTracker toolCalls = new ToolCallStageTracker();
 
     private RequestTraceCollector() {
     }
@@ -113,6 +119,25 @@ public final class RequestTraceCollector implements LlmCallHook, SkillExecutionH
             TraceState s = stateFor(key);
             int idx = insertIdx == null ? s.stages.size() : Math.min(insertIdx, s.stages.size());
             s.stages.add(idx, stage);
+        }
+        // 没等到结束事件的工具调用按失败补进轨迹：与实时推送的收尾一致
+        List<JsonObject> unfinished = toolCalls.onLlmCallComplete(event.playerId(), event.sessionId());
+        if (!unfinished.isEmpty()) {
+            stateFor(key).stages.addAll(unfinished);
+        }
+    }
+
+    /**
+     * 模型的原生联网搜索：每次调用在轨迹里留一张终态卡。进行中的那张不进轨迹——
+     * 轨迹是事后回看，只需要结果；开始事件先记下，结束时才有完整的耗时
+     */
+    @Override
+    public void onToolCall(ToolCallEvent event) {
+        if (event.playerId() == null) return;
+        JsonObject stage = toolCalls.onToolCall(event);
+        // 开始事件只用于记下这次调用（回查明细与开始时间），不进轨迹
+        if (stage != null && !event.started()) {
+            stateFor(new SessionKey(event.playerId(), event.sessionId())).stages.add(stage);
         }
     }
 

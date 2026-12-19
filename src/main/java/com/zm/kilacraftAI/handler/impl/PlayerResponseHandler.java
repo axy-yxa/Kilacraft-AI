@@ -72,18 +72,20 @@ public class PlayerResponseHandler implements AIResponseHandler {
 
     @Override
     public void showResponse(String response) {
-        // 如果有自定义发送逻辑（如公屏广播），使用它
-        if (customSendResponse != null) {
+        // 如果有自定义发送逻辑（如公屏广播），使用它。带来源的回复（原生联网搜索）例外：
+        // 自定义发送逻辑不带来源，而来源要跟着最终文本一起交给输出管线（面板的 STREAM_END 附带来源），
+        // 所以下面按默认逻辑输出——两条路径的路由结果相同
+        if (customSendResponse != null && sources.isEmpty()) {
             customSendResponse.accept(response);
             return;
         }
 
         // 默认逻辑：流式模式（Mod 玩家主动对话恒流式，被动推送走原生）：通过管线完成流式输出
         if (plugin.getResponsePipeline().streamActiveFor(player, scenario)) {
-            plugin.getResponsePipeline().completeStream(player, response, scenario, sessionId);
+            plugin.getResponsePipeline().completeStream(player, response, scenario, sessionId, sources);
         } else {
             // 非流式模式：使用统一响应管线（普通对话场景）
-            plugin.getResponsePipeline().send(player, response, scenario, sessionId);
+            plugin.getResponsePipeline().send(player, response, scenario, sessionId, sources);
         }
     }
 

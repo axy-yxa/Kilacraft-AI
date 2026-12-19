@@ -7,6 +7,8 @@ import com.zm.kilacraftAI.common.exception.EmptyResponseException;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.llm.CitationProcessor.Source;
+import com.zm.kilacraftAI.service.mod.ModConnectionManager;
+import com.zm.kilacraftAI.service.mod.PlayerOptionManager;
 import com.zm.kilacraftAI.llm.GenericLLMProvider.BuiltRequest;
 import com.zm.kilacraftAI.llm.cache.SSEParseResult;
 import okhttp3.MediaType;
@@ -290,5 +292,32 @@ class GenericLLMProviderNativeSearchTest {
         public void showSources(List<Source> sources) {
             this.sources.add(sources);
         }
+    }
+
+    @Test
+    @DisplayName("带工具且开着深度思考时，max_tokens 抬到下限 2000；没开思考时仍是配置值")
+    void maxTokensGetAFloorWhenToolsAndThinkingAreBothOn() {
+        seed(200);
+        when(configManager.getMaxTokens()).thenReturn(600);
+        when(configManager.isDeepThinkingEnabled()).thenReturn(true);
+        ModConnectionManager mod = mock(ModConnectionManager.class);
+        PlayerOptionManager options = mock(PlayerOptionManager.class);
+        org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
+        java.util.UUID id = java.util.UUID.randomUUID();
+        when(player.getUniqueId()).thenReturn(id);
+        when(KilacraftAI.getInstance().getModConnectionManager()).thenReturn(mod);
+        when(KilacraftAI.getInstance().getPlayerOptionManager()).thenReturn(options);
+        when(mod.isModReady(id)).thenReturn(true);
+        when(options.isDeepThinkingEnabled(id)).thenReturn(true);
+        RecordingHandler handler = new RecordingHandler(true, false);
+
+        GenericLLMProvider provider = provider(URL, MODEL);
+        BuiltRequest thinking = provider.buildRequestBody("hi", player, null, "sys", null, false, CacheCallTypeEnum.NORMAL_CHAT, handler);
+        assertTrue(thinking.nativeSearch());
+        assertEquals(2000, thinking.body().get("max_tokens").getAsInt(), "深度搜索的推理会挤占输出长度，要留出余地");
+
+        when(options.isDeepThinkingEnabled(id)).thenReturn(false);
+        BuiltRequest plain = provider.buildRequestBody("hi", player, null, "sys", null, false, CacheCallTypeEnum.NORMAL_CHAT, handler);
+        assertEquals(600, plain.body().get("max_tokens").getAsInt());
     }
 }

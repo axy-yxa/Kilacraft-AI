@@ -4,6 +4,9 @@ import com.zm.kilacraftAI.llm.DeepSeekServerTools.State;
 import com.zm.kilacraftAI.llm.GenericLLMProvider;
 import com.zm.kilacraftAI.llm.GenericLLMProvider.NativeSearchStatus;
 import com.zm.kilacraftAI.llm.LLMProvider;
+import com.zm.kilacraftAI.skills.framework.task.AnalysisSummary;
+import com.zm.kilacraftAI.skills.framework.task.TaskPlan;
+import com.zm.kilacraftAI.skills.framework.task.TaskStep;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -50,5 +53,32 @@ class AIRequestHandlerNativeSearchTakeoverTest {
     void doesNotTakeOverWithoutGenericProvider() {
         assertFalse(AIRequestHandler.nativeSearchTakesOver("web_search", null));
         assertFalse(AIRequestHandler.nativeSearchTakesOver("web_search", mock(LLMProvider.class)));
+    }
+
+    @Test
+    @DisplayName("任务计划只有一步联网搜索且没成功时接管；搜索成功、多步计划、别的技能都不接管")
+    void takesOverForAFailedBareWebSearchPlan() {
+        GenericLLMProvider provider = mock(GenericLLMProvider.class);
+        when(provider.nativeSearchStatus()).thenReturn(new NativeSearchStatus(State.SUPPORTED, MODEL));
+
+        assertTrue(AIRequestHandler.nativeSearchTakesOver(plan("web_search"), result("FAILURE"), provider));
+        assertTrue(AIRequestHandler.nativeSearchTakesOver(plan("web_search"), result("NEED_INFO"), provider), "没成功的都算，不只是失败");
+        assertFalse(AIRequestHandler.nativeSearchTakesOver(plan("web_search"), result("SUCCESS"), provider));
+        assertFalse(AIRequestHandler.nativeSearchTakesOver(plan("web_fetch"), result("FAILURE"), provider));
+
+        TaskPlan twoSteps = plan("web_search");
+        twoSteps.addStep(new TaskStep("step_1", "market_query", "query_price", java.util.Map.of(), java.util.List.of()));
+        assertFalse(AIRequestHandler.nativeSearchTakesOver(twoSteps, result("FAILURE"), provider), "多步计划交给裁决与回退逻辑");
+        assertFalse(AIRequestHandler.nativeSearchTakesOver(null, result("FAILURE"), provider));
+    }
+
+    private static TaskPlan plan(String skill) {
+        TaskPlan plan = new TaskPlan("测试目标", null);
+        plan.addStep(new TaskStep("step_0", skill, "search", java.util.Map.of(), java.util.List.of()));
+        return plan;
+    }
+
+    private static AnalysisSummary result(String status) {
+        return new AnalysisSummary().addResult("step_0", status, "结果");
     }
 }

@@ -5,10 +5,13 @@ import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.llm.CitationProcessor;
 import com.zm.kilacraftAI.config.OutputConfigManager;
 import com.zm.kilacraftAI.service.mod.ModChannelHandler;
 import lombok.Getter;
 import org.bukkit.entity.Player;
+
+import java.util.List;
 
 /**
  * AI 响应输出管线
@@ -46,6 +49,13 @@ public class AIResponsePipeline {
      * @param scenario   输出场景（用于场景级载体配置）
      */
     public void send(Player player, String rawMessage, OutputScenarioEnum scenario, long sessionId) {
+        send(player, rawMessage, scenario, sessionId, List.of());
+    }
+
+    /**
+     * 发送 AI 响应到玩家，带上本次回复引用的来源（原生联网搜索；仅 Mod 面板的 STREAM_END 会用到）
+     */
+    public void send(Player player, String rawMessage, OutputScenarioEnum scenario, long sessionId, List<CitationProcessor.Source> sources) {
         if (player == null || rawMessage == null) {
             return;
         }
@@ -59,7 +69,7 @@ public class AIResponsePipeline {
 
         // Mod 通道分流：玩家主动对话进 Mod，被动推送走原生（判定标准见 shouldRouteToMod）
         if (shouldRouteToMod(player, scenario)) {
-            plugin.getModChannelHandler().sendStreamMessage(player, rawMessage, scenario, sessionId);
+            plugin.getModChannelHandler().sendStreamMessage(player, rawMessage, scenario, sessionId, sources);
             return;
         }
 
@@ -164,13 +174,20 @@ public class AIResponsePipeline {
      * @param scenario     输出场景（用于场景级载体配置）
      */
     public void completeStream(Player player, String finalMessage, OutputScenarioEnum scenario, long sessionId) {
+        completeStream(player, finalMessage, scenario, sessionId, List.of());
+    }
+
+    /**
+     * 完成流式输出，带上本次回复引用的来源（原生联网搜索；仅 Mod 面板的 STREAM_END 会用到）
+     */
+    public void completeStream(Player player, String finalMessage, OutputScenarioEnum scenario, long sessionId, List<CitationProcessor.Source> sources) {
         if (player == null) {
             return;
         }
 
         // Mod 通道分流：发完整原始 Markdown 作为 STREAM_END，不走原生状态机
         if (modReady(player)) {
-            plugin.getModChannelHandler().sendStreamMessage(player, finalMessage, scenario, sessionId);
+            plugin.getModChannelHandler().sendStreamMessage(player, finalMessage, scenario, sessionId, sources);
             PluginLoggerUtil.debug("AI响应", "{} 收到AI回复 [{}]：{}", player.getName(), scenario.name(), finalMessage);
             if (soundEffectManager != null) {
                 soundEffectManager.playResponseSound(player);

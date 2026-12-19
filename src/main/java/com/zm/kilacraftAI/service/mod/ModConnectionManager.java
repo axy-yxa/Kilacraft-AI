@@ -2,6 +2,8 @@ package com.zm.kilacraftAI.service.mod;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.llm.DeepSeekServerTools;
+import com.zm.kilacraftAI.llm.GenericLLMProvider;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -51,10 +53,14 @@ public class ModConnectionManager {
 
     /**
      * 计算当前服务端能力位（HELLO 下发用）：webSearch = web.yml search.enabled 且有供应商
-     * 已配置 key；deepThinking = llm.yml 总开关；shareEnabled = config.yml share_enabled（刷书防护）。
+     * 已配置 key，或对话模型自带原生联网搜索且端点已确认支持（两者任一可用即算开放）；
+     * deepThinking = llm.yml 总开关；shareEnabled = config.yml share_enabled（刷书防护）。
+     *
+     * <p>只认「已确认支持」：握手时探测还没出结论的话这一位先为 false，玩家仍可在面板里手动打开开关。</p>
      */
     public Capabilities capabilities() {
         boolean webSearch = plugin.getWebConfigManager() != null && plugin.getWebConfigManager().isSearchEnabled() && plugin.getWebConfigManager().hasAnyProviderConfigured();
+        webSearch = webSearch || nativeWebSearchSupported();
         boolean deepThinking = plugin.getConfigManager().isDeepThinkingEnabled();
         return new Capabilities(webSearch, deepThinking, plugin.getConfigManager().isShareEnabled());
     }
@@ -77,5 +83,14 @@ public class ModConnectionManager {
      */
     public Set<UUID> getReadyPlayerIds() {
         return new HashSet<>(readyPlayers.keySet());
+    }
+
+    /**
+     * 当前对话模型是否自带可用的原生联网搜索。
+     */
+    private boolean nativeWebSearchSupported() {
+        return plugin.getLlmManager() != null
+                && plugin.getLlmManager().getCurrentProvider() instanceof GenericLLMProvider generic
+                && generic.nativeSearchStatus().state() == DeepSeekServerTools.State.SUPPORTED;
     }
 }

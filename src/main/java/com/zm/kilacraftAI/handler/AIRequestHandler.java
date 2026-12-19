@@ -42,6 +42,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -329,6 +330,11 @@ public class AIRequestHandler {
             PluginLoggerUtil.debug("AI请求", "max_rounds={}，闭环关闭，走 PAE 开环", maxRounds);
             TaskExecutor taskExecutor = new TaskExecutor(plugin.getSkillManager());
             taskExecutor.executeTask(taskPlan, context, ctx.history(), message, null, null, ctx.sessionId(), ctx.generation()).thenAccept(summary -> {
+                // 先于 NEED_INFO 判断：改由原生搜索处理时，不再向 Mod 玩家发「需要补充信息」信号
+                if (nativeSearchTakesOver(taskPlan, summary)) {
+                    takeOverWithNativeSearch(taskPlan.getSteps().get(0).getSkillName(), message, ctx);
+                    return;
+                }
                 boolean hasNeedInfo = summary.getResults().stream().anyMatch(r -> SkillStatus.NEED_INFO.name().equals(r.status()));
                 if (resume && ctx.player() != null && !hasNeedInfo) {
                     PendingResumeManager.getInstance().clear(ctx.player().getUniqueId(), ctx.sessionId());
@@ -350,7 +356,16 @@ public class AIRequestHandler {
             return;
         }
 
-        plugin.getBatchReActLoop().execute(taskPlan, context, ctx.history(), message, ctx.player(), null, ctx.sessionId(), ctx.generation()).thenAccept(batchResult -> {
+        // 内置联网搜索没能完成而对话模型自带联网搜索时，不让闭环继续裁决、重试：这一轮执行完就回退，由下方接管。
+        // 记下触发接管的那一步技能名——闭环里重规划过的计划可能已经不是最初那个
+        AtomicReference<String> takeoverSkill = new AtomicReference<>();
+        plugin.getBatchReActLoop().execute(taskPlan, context, ctx.history(), message, ctx.player(), null, ctx.sessionId(), ctx.generation(), (roundPlan, summary) -> {
+            if (!nativeSearchTakesOver(roundPlan, summary)) {
+                return false;
+            }
+            takeoverSkill.set(roundPlan.getSteps().get(0).getSkillName());
+            return true;
+        }).thenAccept(batchResult -> {
             // 生命周期取消守卫：STOP 后闭环完成也不输出（中断兜底由 endRequest 处理）。
             // endRequest 必须只在 cancel 分支调——正常终态（DONE/FALLBACK/NEED_INFO）由下游
             // outputTaskResult/handleNormalAIRequest 内部 saveToHistory 消费收集器后再 endRequest，
@@ -372,8 +387,12 @@ public class AIRequestHandler {
                     if (resume && ctx.player() != null) {
                         PendingResumeManager.getInstance().clear(ctx.player().getUniqueId(), ctx.sessionId());
                     }
-                    String enrichedMessage = buildFallbackMessage(message, batchResult);
-                    handleNormalAIRequest(enrichedMessage, ctx, message);
+                    if (takeoverSkill.get() != null) {
+                        takeOverWithNativeSearch(takeoverSkill.get(), message, ctx);
+                    } else {
+                        String enrichedMessage = buildFallbackMessage(message, batchResult);
+                        handleNormalAIRequest(enrichedMessage, ctx, message);
+                    }
                 }
                 case NEED_INFO -> {
                     if (ctx.player() != null) {
@@ -549,6 +568,39 @@ public class AIRequestHandler {
         }
         DeepSeekServerTools.State state = generic.nativeSearchStatus().state();
         return state == DeepSeekServerTools.State.SUPPORTED || state == DeepSeekServerTools.State.PROBING;
+    }
+
+    /**
+     * 内置搜索技能没能完成，改由对话模型自带的原生联网搜索处理：不转述失败，把玩家的原话原样交给普通对话。
+     * 注入失败提示的话，模型会照着提示向玩家复述「联网搜索未配置」，哪怕它自己刚搜到了结果
+     */
+    private void takeOverWithNativeSearch(String skillName, String message, RequestContext ctx) {
+        PluginLoggerUtil.debug("技能执行", "{} 未完成，改由原生联网搜索处理", skillName);
+        if (ctx.player() != null) {
+            // 这一步若是 NEED_INFO（如缺少关键词），技能层已经存下续体槽位；改由原生搜索处理后用不上，清掉，
+            // 否则玩家的下一句话会被当成对这次追问的补值。清空槽位对不是 NEED_INFO 的情况无副作用
+            PendingResumeManager.getInstance().clear(ctx.player().getUniqueId(), ctx.sessionId());
+        }
+        handleNormalAIRequest(message, ctx, null);
+    }
+
+    private boolean nativeSearchTakesOver(TaskPlan plan, AnalysisSummary summary) {
+        return nativeSearchTakesOver(plan, summary, currentLlmProvider());
+    }
+
+    /**
+     * 任务计划只是一次内置联网搜索、而这次搜索没有成功时，是否改由原生联网搜索处理。
+     *
+     * <p>只看单步计划：多步任务里的一步没完成，交由裁决与回退逻辑照常处理。</p>
+     */
+    static boolean nativeSearchTakesOver(TaskPlan plan, AnalysisSummary summary, @Nullable LLMProvider provider) {
+        if (plan == null || summary == null || plan.getStepCount() != 1 || summary.getResults().size() != 1) {
+            return false;
+        }
+        if (SkillStatus.SUCCESS.name().equals(summary.getResults().get(0).status())) {
+            return false;
+        }
+        return nativeSearchTakesOver(plan.getSteps().get(0).getSkillName(), provider);
     }
 
     /**

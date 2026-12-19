@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ConversationSourceEnum;
+import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.config.LanguageManager;
@@ -292,5 +293,29 @@ class ModChannelHandlerProtocolTest {
 
         assertFalse(rlm.tryBegin(playerId, 1L).isPresent(), "冷却拒绝不应清除在途标记");
         rlm.end(playerId, 1L, gen.getAsLong());
+    }
+
+    @Test
+    @DisplayName("STREAM_END：带来源时附带 sources 数组（title + url），没有来源时不带该字段")
+    void streamEndCarriesSources() {
+        handler.sendStreamMessage(player, "正文\n\n**来源**\n- [A](https://a.example/x)", OutputScenarioEnum.NORMAL_CHAT, 7L,
+                java.util.List.of(new com.zm.kilacraftAI.llm.CitationProcessor.Source("A", "https://a.example/x")));
+        JsonObject withSources = lastSentEnvelope();
+        assertEquals("STREAM_END", withSources.get("type").getAsString());
+        JsonObject payload = withSources.getAsJsonObject("payload");
+        com.google.gson.JsonArray sources = payload.getAsJsonArray("sources");
+        assertEquals(1, sources.size());
+        assertEquals("A", sources.get(0).getAsJsonObject().get("title").getAsString());
+        assertEquals("https://a.example/x", sources.get(0).getAsJsonObject().get("url").getAsString());
+
+        handler.sendStreamMessage(player, "普通回复", OutputScenarioEnum.NORMAL_CHAT, 7L);
+        assertFalse(lastSentEnvelope().getAsJsonObject("payload").has("sources"));
+    }
+
+    private JsonObject lastSentEnvelope() {
+        ArgumentCaptor<byte[]> captor = ArgumentCaptor.forClass(byte[].class);
+        verify(player, atLeastOnce()).sendPluginMessage(eq(plugin), eq(ModProtocol.CHANNEL), captor.capture());
+        java.util.List<byte[]> all = captor.getAllValues();
+        return JsonParser.parseString(new String(all.get(all.size() - 1), StandardCharsets.UTF_8)).getAsJsonObject();
     }
 }

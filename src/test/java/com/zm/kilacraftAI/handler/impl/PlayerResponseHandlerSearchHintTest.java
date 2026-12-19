@@ -44,6 +44,8 @@ class PlayerResponseHandlerSearchHintTest {
     private StreamOutputManager streamOutputManager;
     private Player player;
     private PlayerResponseHandler handler;
+    private java.util.function.Consumer<String> customSend;
+    private PlayerResponseHandler customHandler;
     private ModConnectionManager modConnectionManager;
     private PlayerOptionManager playerOptionManager;
 
@@ -71,7 +73,9 @@ class PlayerResponseHandlerSearchHintTest {
 
         player = mock(Player.class);
         when(player.isOnline()).thenReturn(true);
+        customSend = mock();
         handler = new PlayerResponseHandler(plugin, player, OutputScenarioEnum.NORMAL_CHAT, null, SESSION);
+        customHandler = new PlayerResponseHandler(plugin, player, OutputScenarioEnum.NORMAL_CHAT, customSend, SESSION);
     }
 
     @AfterEach
@@ -166,5 +170,22 @@ class PlayerResponseHandlerSearchHintTest {
 
     private static ToolActivity searchCompleted(String id) {
         return new ToolActivity(id, 0, "", "", "", false);
+    }
+
+    @Test
+    @DisplayName("带来源的回复不走自定义发送逻辑，而是经输出管线带来源输出（面板的 STREAM_END 附带来源）")
+    void sourcedReplyGoesThroughThePipelineWithSources() {
+        when(pipeline.streamActiveFor(player, OutputScenarioEnum.NORMAL_CHAT)).thenReturn(true);
+        List<Source> sources = List.of(new Source("A", "https://a.example/x"));
+
+        // 没有来源的回复走自定义发送逻辑
+        customHandler.showResponse("普通回答");
+        verify(customSend).accept("普通回答");
+
+        // 带来源的回复改走输出管线：处理器每个请求一个实例，来源在最终文本之前写入
+        customHandler.showSources(sources);
+        customHandler.showResponse("回答");
+        verifyNoMoreInteractions(customSend);
+        verify(pipeline).completeStream(player, "回答", OutputScenarioEnum.NORMAL_CHAT, SESSION, sources);
     }
 }

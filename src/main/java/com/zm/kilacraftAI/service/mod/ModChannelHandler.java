@@ -14,6 +14,7 @@ import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.db.dao.ConversationSessionDao;
 import com.zm.kilacraftAI.handler.AIRequestHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.llm.CitationProcessor;
 import com.zm.kilacraftAI.llm.GenericLLMProvider;
 import com.zm.kilacraftAI.service.announcement.AnnouncementMessage;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
@@ -135,6 +136,14 @@ public class ModChannelHandler implements PluginMessageListener {
      * 发送非流式完整 AI 回复（原始 Markdown）。
      */
     public void sendStreamMessage(Player player, String rawMarkdown, OutputScenarioEnum scenario, long sessionId) {
+        sendStreamMessage(player, rawMarkdown, scenario, sessionId, List.of());
+    }
+
+    /**
+     * 发送完整回复（STREAM_END）。原生联网搜索得到的来源以 {@code sources} 数组附带，
+     * 供面板将来的独立来源区使用；正文里本身带「来源」列表，没有来源时不带该字段。
+     */
+    public void sendStreamMessage(Player player, String rawMarkdown, OutputScenarioEnum scenario, long sessionId, List<CitationProcessor.Source> sources) {
         JsonObject payload = new JsonObject();
         payload.addProperty("replyId", player.getUniqueId().toString());
         payload.addProperty("content", rawMarkdown);
@@ -145,6 +154,16 @@ public class ModChannelHandler implements PluginMessageListener {
             totalTokens = generic.consumeLastTotalTokens(player.getUniqueId(), sessionId);
         }
         payload.addProperty("totalTokens", totalTokens);
+        if (sources != null && !sources.isEmpty()) {
+            JsonArray arr = new JsonArray(sources.size());
+            for (CitationProcessor.Source source : sources) {
+                JsonObject item = new JsonObject();
+                item.addProperty("title", source.title());
+                item.addProperty("url", source.url());
+                arr.add(item);
+            }
+            payload.add("sources", arr);
+        }
         send(player, ModProtocol.envelope(ModProtocol.TYPE_STREAM_END, payload));
     }
 

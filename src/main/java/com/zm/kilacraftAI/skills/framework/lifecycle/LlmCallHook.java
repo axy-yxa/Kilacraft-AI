@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.skills.framework.lifecycle;
 
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 
 /**
  * LLM 调用级生命周期钩子（第二层）—— 每次模型调用的细粒度事件。
@@ -36,6 +37,12 @@ public interface LlmCallHook {
      * 思考过程增量（SSE delta.reasoning_content）。按 cacheCallType 区分阶段。
      */
     default void onReasoningChunk(ReasoningEvent event) {
+    }
+
+    /**
+     * 模型在服务端执行了一次工具活动（原生联网搜索的开始与结束）。
+     */
+    default void onToolCall(ToolCallEvent event) {
     }
 
     /**

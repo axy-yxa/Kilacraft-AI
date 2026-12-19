@@ -53,6 +53,10 @@ public final class ModProtocol {
     public static final String TYPE_HISTORY_SYNC = "HISTORY_SYNC";
     public static final String TYPE_STREAM_START = "STREAM_START";
     public static final String TYPE_STREAM_CHUNK = "STREAM_CHUNK";
+    /**
+     * S→C 完整回复。payload: {replyId, content（原始 Markdown）, scenario, totalTokens}；
+     * 原生联网搜索带来源时另有 sources: [{title, url}]（正文里本身带「来源」列表，没有来源时不带该字段）。
+     */
     public static final String TYPE_STREAM_END = "STREAM_END";
     public static final String TYPE_STREAM_CANCEL = "STREAM_CANCEL";
     public static final String TYPE_USER_ECHO = "USER_ECHO";
@@ -155,6 +159,7 @@ public final class ModProtocol {
     /**
      * 实时段推送（S→C）：payload 的 stages 数组与 conversation.trace 的 stages 完全同构——
      * 实时段即 trace 段的预写，skill 段（running/终态按 stepId 替换）与 verdict 段共用此通道。
+     * 模型的原生联网搜索也以 skill 段出现（skill=web_search，native=true），客户端归进「联网搜索」分组。
      */
     public static final String TYPE_STAGE_PUSH = "STAGE_PUSH";
     /**

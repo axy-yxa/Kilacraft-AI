@@ -4,12 +4,14 @@ import com.google.gson.JsonObject;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.service.fileops.FileOpsAuditSanitizer;
+import com.zm.kilacraftAI.service.lifecycle.ToolCallStageTracker;
 import com.zm.kilacraftAI.skills.framework.lifecycle.CancelCause;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LlmCallHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.RequestLifecycleHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.SkillExecutionHook;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.CancelEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.RequestEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.VerdictEvent;
@@ -53,6 +55,11 @@ public class ModLifecycleListener implements RequestLifecycleHook, LlmCallHook, 
      * per-session 裁决段开始时间（onVerdictStart 记录，onVerdictComplete 算耗时）。
      */
     private final Map<SessionKey, Long> verdictStart = new ConcurrentHashMap<>();
+
+    /**
+     * 模型原生工具活动（联网搜索）的开始时间与明细，结束时回查；每张阶段卡经 pushStage 推给面板
+     */
+    private final ToolCallStageTracker toolCalls = new ToolCallStageTracker();
 
     public ModLifecycleListener(KilacraftAI plugin) {
         this.plugin = plugin;
@@ -146,6 +153,29 @@ public class ModLifecycleListener implements RequestLifecycleHook, LlmCallHook, 
                 ModChannelHandler h = handler();
                 if (h != null) h.sendReasoningEnd(p, event.sessionId(), stage);
             }
+        }
+        // 模型调用已结束：没等到结束事件的工具调用按失败收尾，面板上不留「进行中」的卡。
+        // 先清后判在线：玩家已下线时记录也要清掉，不残留到同一会话的下一次调用
+        java.util.List<JsonObject> unfinished = toolCalls.onLlmCallComplete(event.playerId(), event.sessionId());
+        if (unfinished.isEmpty()) return;
+        Player p = player(event.playerId());
+        if (p == null || !p.isOnline()) return;
+        for (JsonObject closing : unfinished) {
+            pushStage(p, event.sessionId(), closing);
+        }
+    }
+
+    /**
+     * 模型的原生联网搜索：开始推进行中的技能卡，结束推终态卡。以技能形态出现（skill=web_search），
+     * 面板的「联网搜索」分组直接复用，客户端不需要认识新的阶段类型
+     */
+    @Override
+    public void onToolCall(ToolCallEvent event) {
+        Player p = player(event.playerId());
+        if (p == null || !p.isOnline()) return;
+        JsonObject stage = toolCalls.onToolCall(event);
+        if (stage != null) {
+            pushStage(p, event.sessionId(), stage);
         }
     }
 

@@ -2,7 +2,11 @@ package com.zm.kilacraftAI.llm;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
 
 /**
  * 模型在服务端执行的一次工具活动（联网搜索、打开网页等）
@@ -23,10 +27,23 @@ import org.jetbrains.annotations.Nullable;
 public record ToolActivity(String callId, int step, String kind, String action, String detail, boolean started) {
 
     /**
+     * 原生联网搜索在阶段卡与执行轨迹里使用的技能名：与内置的联网搜索技能同名，
+     * 面板据此把它归进「联网搜索」分组；{@code native} 标记再把它与真正的技能执行区分开
+     */
+    public static final String STAGE_SKILL = "web_search";
+
+    /**
      * 是否为搜索类活动
      */
     public boolean isSearch() {
         return "search".equals(kind) || "deep_search".equals(kind);
+    }
+
+    /**
+     * 转成生命周期钩子事件
+     */
+    public ToolCallEvent toEvent(UUID playerId, long sessionId, @Nullable CacheCallTypeEnum cacheCallType) {
+        return new ToolCallEvent(playerId, sessionId, cacheCallType, callId, step, kind, action, detail, started);
     }
 
     /**

@@ -115,4 +115,22 @@ class ModConnectionManagerTest {
         assertFalse(manager.isModReady(playerId));
         assertTrue(manager.getReadyPlayerIds().isEmpty());
     }
+
+    @Test
+    @DisplayName("能力位：对话模型自带原生联网搜索且端点已确认支持时，webSearch 也为 true（没配搜索供应商 Key）")
+    void capabilitiesWebSearchWithNativeSearch() {
+        when(plugin.getWebConfigManager()).thenReturn(null);
+        com.zm.kilacraftAI.llm.LLMManager llmManager = mock(com.zm.kilacraftAI.llm.LLMManager.class);
+        com.zm.kilacraftAI.llm.GenericLLMProvider provider = mock(com.zm.kilacraftAI.llm.GenericLLMProvider.class);
+        when(plugin.getLlmManager()).thenReturn(llmManager);
+        when(llmManager.getCurrentProvider()).thenReturn(provider);
+
+        when(provider.nativeSearchStatus()).thenReturn(new com.zm.kilacraftAI.llm.GenericLLMProvider.NativeSearchStatus(
+                com.zm.kilacraftAI.llm.DeepSeekServerTools.State.PROBING, "deepseek-flash"));
+        assertFalse(manager.capabilities().webSearch(), "探测还没出结论时先不开放");
+
+        when(provider.nativeSearchStatus()).thenReturn(new com.zm.kilacraftAI.llm.GenericLLMProvider.NativeSearchStatus(
+                com.zm.kilacraftAI.llm.DeepSeekServerTools.State.SUPPORTED, "deepseek-flash"));
+        assertTrue(manager.capabilities().webSearch());
+    }
 }

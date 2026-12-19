@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -115,6 +116,36 @@ class BatchReActLoopTest {
         assertEquals(BatchResult.Terminal.DONE, result.terminal());
         assertEquals("结果满足需求", result.verdictReasoning());
         assertEquals(1, result.roundsCompleted());
+    }
+
+    @Test
+    void early_fallback_skips_verdict_and_returns_fallback() {
+        mockExecuteSkill(SkillResult.failure("联网搜索功能未配置"));
+        VerdictService verdictService = (VerdictService) plugin.getVerdictService();
+
+        BatchResult result = loop.execute(singleStepPlan("web_search", "search", Map.of("query", "x")),
+            baseContext(), null, "搜一下", null, null, 0, 1L,
+            (plan, summary) -> summary.getResults().stream().anyMatch(r -> "FAILURE".equals(r.status()))).join();
+
+        assertEquals(BatchResult.Terminal.FALLBACK, result.terminal());
+        assertEquals(1, result.roundsCompleted(), "裁决之前就结束，不进入修正轮");
+        assertEquals("联网搜索功能未配置", result.summary().getResults().get(0).message());
+        verifyNoInteractions(verdictService);
+    }
+
+    @Test
+    void early_fallback_that_declines_leaves_the_loop_untouched() {
+        mockExecuteSkill(SkillResult.failure("联网搜索功能未配置"));
+        VerdictService verdictService = (VerdictService) plugin.getVerdictService();
+        when(verdictService.verdict(any(), eq(1), eq(3), isNull(), anyLong()))
+            .thenReturn(CompletableFuture.completedFuture(
+                new ExecutionVerdict(ExecutionVerdict.VerdictMode.FALLBACK, "无法完成", List.of(), List.of())));
+
+        BatchResult result = loop.execute(singleStepPlan("web_search", "search", Map.of("query", "x")),
+            baseContext(), null, "搜一下", null, null, 0, 1L, (plan, summary) -> false).join();
+
+        assertEquals(BatchResult.Terminal.FALLBACK, result.terminal());
+        assertEquals("无法完成", result.verdictReasoning(), "判定不成立时照常裁决");
     }
 
     @Test

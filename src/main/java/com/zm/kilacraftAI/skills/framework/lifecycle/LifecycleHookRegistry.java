@@ -4,6 +4,7 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.LlmCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ReasoningEvent;
+import com.zm.kilacraftAI.skills.framework.lifecycle.event.LlmCallEvents.ToolCallEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvents.*;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.SkillLogEvent;
 import com.zm.kilacraftAI.skills.framework.lifecycle.event.SkillExecutionEvents.StepEvent;
@@ -205,6 +206,16 @@ public final class LifecycleHookRegistry {
                 hook.onLlmCallComplete(event);
             } catch (Throwable e) {
                 PluginLoggerUtil.error("生命周期钩子", I18nService.tr("LLM调用完成钩子异常: {}", e.getMessage()), e);
+            }
+        }
+    }
+
+    public void fireToolCall(ToolCallEvent event) {
+        for (LlmCallHook hook : llmHooks) {
+            try {
+                hook.onToolCall(event);
+            } catch (Throwable e) {
+                PluginLoggerUtil.error("生命周期钩子", I18nService.tr("工具调用钩子异常: {}", e.getMessage()), e);
             }
         }
     }

@@ -32,4 +32,15 @@ public final class LlmCallEvents {
      */
     public record ReasoningEvent(UUID playerId, long sessionId, CacheCallTypeEnum cacheCallType, String delta, String accumulated) {
     }
+
+    /**
+     * 模型在服务端执行工具的活动事件（原生联网搜索）。一次调用有开始与结束两条，靠 {@code callId} 对应；
+     * 结束事件不带 kind / action / detail，需要展示细节的消费者按 {@code callId} 回查开始事件。
+     *
+     * @param callId     调用标识，缺失时为「步号:序号」
+     * @param started    true 为开始，false 为结束
+     */
+    public record ToolCallEvent(UUID playerId, long sessionId, CacheCallTypeEnum cacheCallType, String callId, int step,
+                                String kind, String action, String detail, boolean started) {
+    }
 }
