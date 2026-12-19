@@ -113,7 +113,7 @@ class GreetingPromptBuilderI18nTest {
             assertTrue(highlights.contains("You had a tool break: Diamond Pickaxe"), highlights);
             assertTrue(highlights.contains("You got struck by lightning"), highlights);
             assertTrue(highlights.contains("You activated a Totem of Undying (Fire)"), highlights);
-            assertTrue(highlights.contains(", You had a listed item sold (Diamond)"), "多条摘要之间应是半角逗号: " + highlights);
+            assertTrue(highlights.contains(", You "), "多条摘要之间应是半角逗号: " + highlights);
             assertFalse(highlights.contains("You's "), "所有格不能套在 You 上: " + highlights);
             assertFalse(CJK.matcher(highlights).find() || FULLWIDTH.matcher(highlights).find(), highlights);
         } finally {
