@@ -745,7 +745,7 @@ A: 见 [§8](#8-多步骤任务数据传递)：在 description / action 描述�
 
 **集成到你的插件（推荐）**：用户无需额外安装，通过 SPI 自动注册，维护成本低。
 
-**独立 Skill 插件**：创建独立 Bukkit 插件项目，发布到 MineBBS/SpigotMC/GitHub，README 标注 "Requires Kilacraft-AI 2.2.0+"。
+**独立 Skill 插件**：创建独立 Bukkit 插件项目，发布到 MineBBS/SpigotMC/GitHub，README 标注 "Requires Kilacraft-AI 2.3.0+"。
 
 ### 19.2 安全审查（必做）
 

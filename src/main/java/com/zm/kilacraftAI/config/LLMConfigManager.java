@@ -89,9 +89,11 @@ public class LLMConfigManager {
         FileConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
 
         // LLM 基础配置
-        this.apiUrl = LLMCompatibilityResolver.resolveApiUrl(yaml.getString("llm.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        LLMCompatibilityResolver.ResolvedApiUrl resolvedUrl = LLMCompatibilityResolver.resolveApiUrlDetailed(yaml.getString("llm.api_url", "https://api.deepseek.com/v1/chat/completions"));
+        this.apiUrl = resolvedUrl.url();
+        LLMCompatibilityResolver.warnIfUnsupportedProtocol("llm", resolvedUrl);
         this.apiKey = yaml.getString("llm.api_key", "");
-        this.model = LLMCompatibilityResolver.resolveModel(yaml.getString("llm.model", "deepseek-v4-flash"));
+        this.model = LLMCompatibilityResolver.resolveModel(yaml.getString("llm.model", "deepseek-flash"));
         this.temperature = yaml.getDouble("llm.temperature", 0.7);
         this.maxTokens = yaml.getInt("llm.max_tokens", 600);
         this.deepThinkingEnabled = yaml.getBoolean("llm.deep_thinking_enabled", false);

@@ -34,7 +34,7 @@
 | 🤖 | AI Engine | LLM intent recognition · Multi-step task planning & execution · Self-checking answer quality · 5 output carriers · Streaming output · Public broadcast |
 | 🖥️ | Visual Panel | Client mod (separate repo) · Chat bubbles · Reasoning/execution visualization · Command palette · Conversation sharing as books |
 | 🔍 | Bukkit API | 71 read-only APIs (5 skills) · Multi-step data passing · Fine-grained permissions |
-| 🌐 | Web Access | Web search (9 providers) · Web fetch (SSRF triple protection) · Real-time info beyond training data |
+| 🌐 | Web Access | Web search (10 providers) · Web fetch (SSRF triple protection) · Real-time info beyond training data |
 | 💰 | Economy | GlobalMarketPlus integration · Natural language balance/price queries · AI-powered trading (sell/buy/transfer/auction) |
 | 🎮 | CMI Integration | Teleport (home/warp/TPA) · Enhanced player info (playtime/AFK/vanish/online list) |
 | 📊 | Vanilla Stats | 82 statistics query · Internal enum registry · Distance/time auto-conversion |
@@ -78,7 +78,7 @@ llm:
 
 **3.** Restart the server, then test with `/ai Hello`
 
-> Supports all OpenAI-compatible APIs — DeepSeek / Zhipu AI / Moonshot / SiliconFlow (China) · OpenAI / Groq / Gemini / OpenRouter (International). Just change `api_url` and `model`.
+> Supports all OpenAI-compatible APIs — DeepSeek / Zhipu AI / Moonshot / SiliconFlow (China) · OpenAI / Groq / Gemini / OpenRouter / OrcaRouter (International). Just change `api_url` and `model`.
 
 ## Examples
 
@@ -102,9 +102,10 @@ Player: Remind me when my iron ingots reach 64
 
 | Minecraft | Java | Server | Status |
 |---|---|---|---|
-| 1.16.5 | 17+ | Paper/Purpur/Leaf/Folia | ⚠️ Requires `-DPaper.IgnoreJavaVersion=true` |
-| 1.17 - 1.19 | 17+ | All major cores | ✅ |
-| 1.20 - 1.21+ | 21+ | All major cores | ✅ |
+| 1.16.5 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.17 - 1.19 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.20 - 1.21.x | 21+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 26.x | 25+ | Paper / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
 
 > **Client mod** (optional): currently supports 1.21.11 (development-verified); the official support matrix ships with the mod release — see the [Kilacraft-UI repository](https://gitee.com/zm_mmm/kilacraft-ui). Players without the mod get the exact native experience.
 > Optional dependencies: MythicMobs 5.12+ (NPC placeholders) · GlobalMarketPlus 1.3.8+ (economy) · CMI (teleport/query) · Spark (performance analysis, Paper 1.21+ etc. have it built-in) · Vault (multi-currency)
@@ -118,7 +119,7 @@ Player: Remind me when my iron ingots reach 64
 | **Vanilla Stats** | 82 vanilla cumulative stat queries, internal enum registry, auto unit conversion | None |
 | **Global Market** | Search/list/collect/buy-order/delist/transfer/auction/bulk-sell/bulk-buy (9 operations) | GlobalMarketPlus |
 | **CMI Integration** | 5 queries (home/warp/player info/kits/online list) + 3 teleports | CMI |
-| **Web Search** | Real-time search (9 providers, auto-routed by server language, up to 5 sub-searches) | Provider API Key |
+| **Web Search** | Real-time search (10 providers, auto-routed by server language, up to 5 sub-searches) | Provider API Key |
 | **Web Fetch** | Fetch a URL's content and answer questions, zero config, SSRF triple protection | None |
 | **Player Watch** | Condition watch + 11 event types, natural language creation, notification only | None |
 | **Online Subscription** | Subscribe to friends' online/offline notifications (5 per player) | None |

@@ -11,6 +11,9 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.LanguageManager;
 import com.zm.kilacraftAI.handler.impl.PlayerResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.llm.DeepSeekServerTools;
+import com.zm.kilacraftAI.llm.GenericLLMProvider;
+import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.metrics.MetricsCollector;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.lifecycle.CommittedActionCache;
@@ -34,6 +37,7 @@ import com.zm.kilacraftAI.skills.framework.resume.PendingResume;
 import com.zm.kilacraftAI.skills.framework.resume.PendingResumeManager;
 import com.zm.kilacraftAI.skills.framework.task.*;
 import org.bukkit.entity.Player;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -524,6 +528,27 @@ public class AIRequestHandler {
         if (pending != null) {
             handler.sendNeedInfo(player, sessionId, pending);
         }
+    }
+
+    @Nullable
+    private LLMProvider currentLlmProvider() {
+        return plugin.getLlmManager() != null ? plugin.getLlmManager().getCurrentProvider() : null;
+    }
+
+    /**
+     * 内置搜索技能没能完成时，是否改由对话模型自带的原生联网搜索处理。
+     *
+     * <p>只看能力探测的结论：已确认或正在确认支持才接管，其余情况照旧把技能失败如实告知。</p>
+     *
+     * @param skillName 刚执行过的技能名
+     * @param provider  当前 LLM 提供商，可为 null
+     */
+    static boolean nativeSearchTakesOver(String skillName, @Nullable LLMProvider provider) {
+        if (!"web_search".equals(skillName) || !(provider instanceof GenericLLMProvider generic)) {
+            return false;
+        }
+        DeepSeekServerTools.State state = generic.nativeSearchStatus().state();
+        return state == DeepSeekServerTools.State.SUPPORTED || state == DeepSeekServerTools.State.PROBING;
     }
 
     /**

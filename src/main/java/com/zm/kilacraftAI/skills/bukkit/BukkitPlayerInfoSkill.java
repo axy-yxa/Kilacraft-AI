@@ -374,6 +374,9 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
 
     /**
      * 姿势（method_chain: getPose，data_field: pose）
+     *
+     * <p>{@code getPose()} 读的是实体的同步数据（{@code SynchedEntityData}），必须回主线程读——
+     * 由基类 {@code AbstractBukkitQuerySkill.execute} 统一保证，这里直接读即可。</p>
      */
     private SkillResult getPose(Player player) {
         org.bukkit.entity.Pose pose = player.getPose();

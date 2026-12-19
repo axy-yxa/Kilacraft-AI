@@ -35,7 +35,7 @@
 | 🤖 | AI 智能引擎 | LLM 意图识别 · 多步骤任务规划与执行 · 答案质量自查修正 · 5 种输出载体 · 流式输出 · 公屏广播 |
 | 🖥️ | 可视化面板 | 客户端 Mod（独立仓库）· 气泡对话流 · 思考/执行过程可视化 · 命令面板 · 对话分享成书 |
 | 🔍 | Bukkit API | 71 个只读 API（5 个技能）· 多步骤数据传递 · 细粒度权限 |
-| 🌐 | 联网能力 | 联网搜索（9 家供应商）· 网页抓取（SSRF 三重防护）· 实时信息不再受训练数据限制 |
+| 🌐 | 联网能力 | 联网搜索（10 家供应商）· 网页抓取（SSRF 三重防护）· 实时信息不再受训练数据限制 |
 | 💰 | 经济系统 | GlobalMarketPlus 集成 · 自然语言查询余额/价格 · AI 代玩家上架/购买/转账 |
 | 🎮 | CMI 集成 | 传送（家/地标/TPA）· 玩家增强信息（时长/AFK/隐身/在线列表） |
 | 📊 | 原版统计 | 82 项统计查询 · 内部枚举注册表 · 距离/时长自动换算 |
@@ -79,7 +79,7 @@ llm:
 
 **3.** 重启服务器，输入 `/ai 你好` 测试
 
-> 支持所有 OpenAI 兼容 API — DeepSeek / 智谱AI / Moonshot / 硅基流动（国内）· OpenAI / Groq / Gemini / OpenRouter（国际），修改 `api_url` 和 `model` 即可切换。
+> 支持所有 OpenAI 兼容 API — DeepSeek / 智谱AI / Moonshot / 硅基流动（国内）· OpenAI / Groq / Gemini / OpenRouter / OrcaRouter（国际），修改 `api_url` 和 `model` 即可切换。
 
 ## 使用示例
 
@@ -103,9 +103,10 @@ llm:
 
 | Minecraft | Java | 服务端 | 状态 |
 |---|---|---|---|
-| 1.16.5 | 17+ | Paper/Purpur/Leaf/Folia | ⚠️ 需 `-DPaper.IgnoreJavaVersion=true` |
-| 1.17 - 1.19 | 17+ | 全部主流 | ✅ |
-| 1.20 - 1.21+ | 21+ | 全部主流 | ✅ |
+| 1.16.5 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.17 - 1.19 | 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 1.20 - 1.21.x | 21+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
+| 26.x | 25+ | Paper / Purpur / Leaf / Folia / Lophine / Mohist | ✅ |
 
 > **客户端 Mod**（可选）：当前支持 1.21.11（开发验证版），正式发布支持矩阵见 [Kilacraft-UI 仓库](https://gitee.com/zm_mmm/kilacraft-ui)。不装 Mod 的玩家体验与原生完全一致。
 > 可选依赖：MythicMobs 5.12+（NPC 占位符）· GlobalMarketPlus 1.3.8+（经济）· CMI（传送/查询）· Spark（性能分析，Paper 1.21+ 等已内置）· Vault（多货币）
@@ -119,7 +120,7 @@ llm:
 | **原版统计** | 82 项原版累计统计查询，内部枚举注册表，自动单位转换 | 无 |
 | **全球市场** | 搜索/上架/领取/求购/下架/转账/拍卖/批量操作（9 种） | GlobalMarketPlus |
 | **CMI 集成** | 5 查询（家/地标/玩家信息/套装列表/在线列表）+ 3 传送 | CMI |
-| **联网搜索** | 实时信息搜索（9 家供应商，按语言自动路由，最多拆 5 个子搜索） | 供应商 API Key |
+| **联网搜索** | 实时信息搜索（10 家供应商，按语言自动路由，最多拆 5 个子搜索） | 供应商 API Key |
 | **网页抓取** | 给定网址抓正文并回答，零配置，SSRF 三重防护 | 无 |
 | **玩家监听** | 条件监听 + 11 种事件监听，自然语言创建，触发只通知 | 无 |
 | **上下线订阅** | 订阅好友上线/下线通知（每玩家 5 个） | 无 |

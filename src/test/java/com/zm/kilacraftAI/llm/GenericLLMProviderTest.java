@@ -68,10 +68,12 @@ class GenericLLMProviderTest {
     }
 
     private String parseSSE(Response response, AIResponseHandler handler) throws Throwable {
-        Method m = GenericLLMProvider.class.getDeclaredMethod("parseSSEStream", Response.class, AIResponseHandler.class, java.util.UUID.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
+        Method m = GenericLLMProvider.class.getDeclaredMethod("parseSSEStream", Response.class, AIResponseHandler.class, java.util.UUID.class,
+            com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, boolean.class, boolean.class);
         m.setAccessible(true);
         try {
-            Object raw = m.invoke(provider, response, handler, null, null);
+            // 不带服务端工具、不允许空结果：与普通对话以外的调用一致
+            Object raw = m.invoke(provider, response, handler, null, null, false, false);
             // SSEParseResult is a private record; extract content via reflection
             return (String) raw.getClass().getMethod("content").invoke(raw);
         } catch (InvocationTargetException e) {
@@ -365,11 +367,12 @@ class GenericLLMProviderTest {
         f.setAccessible(true);
         f.set(provider, "deepseek-chat");
         Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody",
-            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
+            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
+            AIResponseHandler.class);
         m.setAccessible(true);
         // player 传 null：跳过动态上下文采集，仅测顶层 body 字段
-        return (com.google.gson.JsonObject) m.invoke(provider, userMsg, null, new java.util.ArrayDeque<>(),
-            "system-prompt", null, jsonMode, null);
+        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, userMsg, null, new java.util.ArrayDeque<>(),
+            "system-prompt", null, jsonMode, null, null)).body();
     }
 
     @Test @DisplayName("buildRequestBody: JSON 模式 → response_format + 不设 max_tokens")
@@ -401,10 +404,11 @@ class GenericLLMProviderTest {
         setCached("cachedTemperature", 0.5);
         setCached("cachedMaxTokens", 600);
         Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody",
-            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
+            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
+            AIResponseHandler.class);
         m.setAccessible(true);
-        com.google.gson.JsonObject body = (com.google.gson.JsonObject) m.invoke(provider,
-            "用户的问题", null, history, systemPrompt, knowledgeContext, false, null);
+        com.google.gson.JsonObject body = ((GenericLLMProvider.BuiltRequest) m.invoke(provider,
+            "用户的问题", null, history, systemPrompt, knowledgeContext, false, null, null)).body();
         return body.getAsJsonArray("messages");
     }
 
@@ -488,12 +492,13 @@ class GenericLLMProviderTest {
         setCached("cachedTemperature", 0.5);
         setCached("cachedMaxTokens", 600);
         java.lang.reflect.Method m = GenericLLMProvider.class.getDeclaredMethod(
-            "buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
+            "buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
+            AIResponseHandler.class);
         m.setAccessible(true);
         // player 传 null：跳过动态上下文采集，仅测顶层 body 字段
-        return (com.google.gson.JsonObject) m.invoke(provider, "hello", null,
+        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, "hello", null,
             new java.util.ArrayDeque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message>(),
-            "sys", null, enableJson, null);
+            "sys", null, enableJson, null, null)).body();
     }
 
     // ========== disableThinkingIfNeeded（4 组参数格式 + 默认不处理）==========

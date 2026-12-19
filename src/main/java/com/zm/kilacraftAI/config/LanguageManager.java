@@ -19,6 +19,11 @@ import java.util.Map;
  * 语言配置管理器
  * <p>负责加载和管理 language.yml 中的所有系统提示文本。
  *
+ * <p>key 的路径写法：{@code language.yml} 里嵌套段下的 key <b>不带段前缀</b>——{@code commands:}
+ * 段内写 {@code reload-success:}，读取时才拼成 {@code commands.reload-success}。若在 yml 里把 key
+ * 写成 {@code commands.reload-success:} 这样的扁平带前缀形式，Bukkit 的 {@code getString} 会静默
+ * 返回默认值，服主改了文案却不生效。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-03-29
  */
@@ -310,6 +315,16 @@ public class LanguageManager {
     private String commandDoctorSearchOn;
     @Getter
     private String commandDoctorSearchNoProvider;
+    @Getter
+    private String commandDoctorCheckNativeSearch;
+    @Getter
+    private String commandDoctorNativeOn;
+    @Getter
+    private String commandDoctorNativeProbing;
+    @Getter
+    private String commandDoctorNativeUnsupported;
+    @Getter
+    private String commandDoctorNativeUnknown;
     @Getter
     private String commandAboutNoPermission;
     @Getter
@@ -744,6 +759,11 @@ public class LanguageManager {
         this.commandDoctorCheckWebFetch = config.getString("commands.doctor-check-web-fetch", "Web 抓取");
         this.commandDoctorSearchOn = config.getString("commands.doctor-search-on", "启用（{provider}）");
         this.commandDoctorSearchNoProvider = config.getString("commands.doctor-search-no-provider", "启用，但未配置任何搜索供应商");
+        this.commandDoctorCheckNativeSearch = config.getString("commands.doctor-check-native-search", "原生联网搜索");
+        this.commandDoctorNativeOn = config.getString("commands.doctor-native-on", "已启用（{model}）");
+        this.commandDoctorNativeProbing = config.getString("commands.doctor-native-probing", "正在探测…");
+        this.commandDoctorNativeUnsupported = config.getString("commands.doctor-native-unsupported", "当前模型或端点不支持，普通对话不联网");
+        this.commandDoctorNativeUnknown = config.getString("commands.doctor-native-unknown", "未能确认（探测失败），普通对话暂不联网");
         this.commandAboutNoPermission = config.getString("commands.about-no-permission", "§c你没有权限使用此命令。");
         this.commandShareNoPermission = config.getString("commands.share-no-permission", "§c你没有权限分享对话。");
         this.commandAboutTitle = config.getString("commands.about-title", "§6[Kilacraft-AI] §f版本信息");

@@ -3,9 +3,16 @@ package com.zm.kilacraftAI.handler.impl;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
+import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
+import com.zm.kilacraftAI.llm.CitationProcessor;
+import com.zm.kilacraftAI.llm.ToolActivity;
+import com.zm.kilacraftAI.service.mod.ModConnectionManager;
+import com.zm.kilacraftAI.service.mod.PlayerOptionManager;
+
 import org.bukkit.entity.Player;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -28,6 +35,14 @@ public class PlayerResponseHandler implements AIResponseHandler {
      * 思考内容累积（ResponseEvent 回传用）
      */
     private final StringBuilder reasoningBuffer = new StringBuilder();
+    /**
+     * 搜索提示只出一次：本次请求第一次出现搜索类工具活动时
+     */
+    private boolean searchHintShown;
+    /**
+     * 本次回复引用的来源，由 LLM 层在给出最终文本前写入
+     */
+    private volatile List<CitationProcessor.Source> sources = List.of();
 
     public PlayerResponseHandler(KilacraftAI plugin, Player player, OutputScenarioEnum scenario, Consumer<String> customSendResponse, long sessionId) {
         this.plugin = plugin;
@@ -111,5 +126,40 @@ public class PlayerResponseHandler implements AIResponseHandler {
         // Mod 玩家主动对话恒流式（走专用 STREAM_CHUNK 通道，不碰聊天框）；
         // 被动推送（GREETING 等）走原生——按全局配置
         return plugin.getResponsePipeline().streamActiveFor(player, scenario);
+    }
+
+    @Override
+    public boolean allowsServerTools() {
+        // Mod 玩家的「联网搜索」开关同时管原生联网搜索：玩家在界面上关了，模型就不该再搜。
+        // 没装 Mod 的玩家没有这个开关，恒允许
+        ModConnectionManager mod = plugin.getModConnectionManager();
+        PlayerOptionManager options = plugin.getPlayerOptionManager();
+        return mod == null || !mod.isModReady(player.getUniqueId())
+                || options == null || options.isWebSearchEnabled(player.getUniqueId());
+    }
+
+    @Override
+    public void showToolActivity(ToolActivity activity) {
+        String searchingMessage = MessageUtil.getSearchingMessage();
+        // 文案留空则不提示
+        if (searchHintShown || !activity.started() || !activity.isSearch() || searchingMessage == null || searchingMessage.isBlank()) {
+            return;
+        }
+        searchHintShown = true;
+        MessageUtil.sendThinkingMessage(player, sessionId, MessageUtil.getAIPrefix() + searchingMessage);
+    }
+
+    @Override
+    public void showSources(List<CitationProcessor.Source> sources) {
+        this.sources = List.copyOf(sources);
+    }
+
+    /**
+     * 本次回复引用的来源（LLM 层给出最终文本之前可用）
+     *
+     * @return 来源列表，没有引用时为空
+     */
+    public List<CitationProcessor.Source> getSources() {
+        return sources;
     }
 }

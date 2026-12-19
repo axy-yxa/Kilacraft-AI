@@ -166,24 +166,80 @@ public class StreamOutputManager {
     }
 
     /**
+     * 在流式生成期间更新一次状态文案（如「正在联网搜索」）
+     *
+     * <p>只在该玩家处于 GENERATING 时生效：等待期的占位符被换成这句文案，
+     * 下一个正文片段到来后自然覆盖它。线程安全：回调在异步线程，必须切换到同步线程调用 Bukkit API</p>
+     *
+     * @param player    目标玩家
+     * @param sessionId 本次流式生成所属的会话
+     * @param message   状态文案（带 ai_prefix）
+     * @param channel   输出载体（由调用方传入配置值）
+     * @return 该会话正处于生成中、文案已提交显示时为 true；入参无效、未开流式或没有进行中的流式状态时为 false
+     */
+    public boolean showStatus(Player player, long sessionId, String message, OutputChannelEnum channel) {
+        if (player == null || message == null || message.isEmpty() || !config.isStreamEnabled()) {
+            return false;
+        }
+        if (!isGenerating(player.getUniqueId(), sessionId)) {
+            return false;
+        }
+
+        if (FoliaCompat.isPrimaryThread()) {
+            showStatusSync(player, sessionId, message, channel);
+        } else {
+            FoliaCompat.runTask(plugin, () -> showStatusSync(player, sessionId, message, channel));
+        }
+        return true;
+    }
+
+    private boolean isGenerating(UUID playerId, long sessionId) {
+        return playerStates.get(new SessionKey(playerId, sessionId)) == GenerationState.GENERATING;
+    }
+
+    /**
+     * 同步更新状态文案（必须在主线程/区域线程调用）
+     */
+    private void showStatusSync(Player player, long sessionId, String message, OutputChannelEnum channel) {
+        // 双重检查：防止线程切换期间状态变化
+        if (!isGenerating(player.getUniqueId(), sessionId)) {
+            return;
+        }
+        dispatchToChannel(player, message, channel);
+    }
+
+    /**
      * 完成流式生成
      *
      * <p>LLM 响应完成后调用，设置 COMPLETED 状态并更新载体为带前缀的最终消息</p>
      * <p>线程安全：LLM 回调在异步线程，必须切换到同步线程</p>
      *
      * @param player           目标玩家
+     * @param sessionId        本次流式生成所属的会话
      * @param formattedMessage 已格式化的最终消息（带 ai_prefix）
      * @param channel          输出载体
      */
     public void completeGeneration(Player player, long sessionId, String formattedMessage, OutputChannelEnum channel) {
-        if (player == null || !config.isStreamEnabled()) {
+        completeGeneration(player, sessionId, FormattedMessage.plain(formattedMessage), channel);
+    }
+
+    /**
+     * 完成流式生成并发送带链接的消息：聊天栏里链接可点击，其余载体只显示链接标题
+     *
+     * @param player    目标玩家
+     * @param sessionId 本次流式生成所属的会话
+     * @param message   已格式化的最终消息（带 ai_prefix）
+     * @param channel   输出载体
+     */
+    public void completeGeneration(Player player, long sessionId, FormattedMessage message, OutputChannelEnum channel) {
+        if (player == null || message == null || !config.isStreamEnabled()) {
             return;
         }
 
         if (FoliaCompat.isPrimaryThread()) {
-            completeGenerationSync(player, sessionId, formattedMessage, channel);
+            completeGenerationSync(player, sessionId, message, channel);
         } else {
-            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, sessionId, formattedMessage, channel));
+            FoliaCompat.runTask(plugin, () -> completeGenerationSync(player, sessionId, message, channel));
         }
     }
 
@@ -193,7 +249,7 @@ public class StreamOutputManager {
      * <p>在主线程中原子执行：先设置 COMPLETED 状态拒绝后续 chunk，再更新载体为最终内容</p>
      * <p>这保证了最终带前缀的内容不会被后续残留 chunk 覆盖</p>
      */
-    private void completeGenerationSync(Player player, long sessionId, String formattedMessage, OutputChannelEnum channel) {
+    private void completeGenerationSync(Player player, long sessionId, FormattedMessage message, OutputChannelEnum channel) {
         UUID playerId = player.getUniqueId();
         SessionKey key = new SessionKey(playerId, sessionId);
 
@@ -202,7 +258,7 @@ public class StreamOutputManager {
         playerStates.remove(new SessionKey(playerId, 0));
 
         // 更新载体为带前缀的最终消息（在 COMPLETED 之后，不会被后续 chunk 覆盖）
-        dispatchToChannel(player, formattedMessage, channel);
+        dispatchToChannel(player, message, channel);
 
         // 延迟清理状态（避免立即清理导致闪烁）；须按本会话键清理——键类型是 SessionKey
         FoliaCompat.runTaskLater(plugin, () -> playerStates.remove(key), 20L);
@@ -244,6 +300,18 @@ public class StreamOutputManager {
         // SIDEBAR 载体需要特殊处理：title 使用 ai_prefix，content 不带 prefix
         if (channel == OutputChannelEnum.SIDEBAR) {
             getDispatcher().getScoreboardManager().sendSidebar(player, message);
+            return;
+        }
+
+        getDispatcher().dispatch(player, message, channel);
+    }
+
+    /**
+     * 根据载体类型分发带链接的消息；SIDEBAR 只显示不含链接语法的文本
+     */
+    private void dispatchToChannel(Player player, FormattedMessage message, OutputChannelEnum channel) {
+        if (channel == OutputChannelEnum.SIDEBAR) {
+            getDispatcher().getScoreboardManager().sendSidebar(player, message.plain());
             return;
         }
 

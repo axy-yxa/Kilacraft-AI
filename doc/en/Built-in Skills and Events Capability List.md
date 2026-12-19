@@ -426,7 +426,7 @@ Player: How many times have I died in total
 
 #### Core Features
 
-- ✅ **9 search engine providers**: 5 domestic (Zhipu/Baidu Qianfan/Volcengine Doubao/Qiniu Baidu/Alibaba IQS) + 4 international (Tavily/Brave/Exa/You.com); `provider: auto` routes by server language
+- ✅ **10 search engine providers**: 6 domestic (DeepSeek/Zhipu/Baidu Qianfan/Volcengine Doubao/Qiniu Baidu/Alibaba IQS) + 4 international (Tavily/Brave/Exa/You.com); `provider: auto` routes by server language
 - ✅ **Time range filtering**: `recency` accepts day/week/month/year
 - ✅ **Auto multi-step search**: complex queries split into up to 5 sub-searches
 - ✅ Requires `kilacraft.websearch` permission + API Key configured by server owner
@@ -1163,7 +1163,7 @@ Since v2.2.0 the old single `apis.yml` data-driven model has been removed: the 7
 - **"No permission" prompt**: Permissions are granted per skill — 5 nodes for the 5 skills (see the permission column in the main text's "3-7" section); grant via `/lp user <player> permission set kilacraft.api.player.status true`.
 - **AI cannot recognize an API**: Check that the relevant `Bukkit*.yml` config file exists and is valid YAML, then run `/kila reload`; the old `apis.yml` is deprecated — no need to create or edit it.
 
-> **Plugin Version**: 2.2.0+
+> **Plugin Version**: 3.0.0+
 > **Total Built-in Skills**: 20
 > **Total API Actions**: 71 read-only queries (5 Bukkit query skills combined) + 8 (CMISkill) + 2 (BukkitFXSkill) + 8 (MarketQuerySkill, incl. `query_seller_items`) + 9 (MarketActionSkill) + 3 (UtilitySkill), etc.
 > **Event Watch Types**: 11 (WatchSkill)

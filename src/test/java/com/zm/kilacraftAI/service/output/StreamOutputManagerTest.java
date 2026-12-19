@@ -142,7 +142,7 @@ class StreamOutputManagerTest {
         states().put(new com.zm.kilacraftAI.service.conversation.SessionKey(playerId, 1L), StreamOutputManager.GenerationState.GENERATING);
         manager.completeGeneration(player, 1L, "Final reply", OutputChannelEnum.CHAT);
         assertEquals(StreamOutputManager.GenerationState.COMPLETED, states().get(new com.zm.kilacraftAI.service.conversation.SessionKey(playerId, 1L)));
-        verify(dispatcher).dispatch(any(), eq("Final reply"), eq(OutputChannelEnum.CHAT));
+        verify(dispatcher).dispatch(any(), eq(com.zm.kilacraftAI.service.output.FormattedMessage.plain("Final reply")), eq(OutputChannelEnum.CHAT));
     }
 
     @Test

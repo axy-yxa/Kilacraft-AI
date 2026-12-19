@@ -394,7 +394,7 @@ public final class KilacraftAI extends JavaPlugin {
             if (getServer().getPluginManager().getPlugin("GlobalMarketPlus") != null) {
                 try {
                     marketEventCollector = new MarketEventCollector(databaseManager, databaseManager.getConfig().getServerId());
-                    getServer().getPluginManager().registerEvents(marketEventCollector, this);
+                    marketEventCollector.register(this);
                     PluginLoggerUtil.info("数据库", "GlobalMarketPlus 事件采集器已注册");
                 } catch (Exception e) {
                     PluginLoggerUtil.warn("市场事件", "GMP 事件监听注册失败: {}", e.getMessage());
@@ -784,9 +784,18 @@ public final class KilacraftAI extends JavaPlugin {
 
     /**
      * 注册 MythicMobs 占位符（反射调用，运行时检测 JDK 版本）
-     * <p>使用反射避免编译时对 Java 21 的硬依赖</p>
+     *
+     * <p>使用反射避免编译时对 Java 21 的硬依赖。判空必须在 {@code Class.forName} <b>之前</b>：
+     * 管理类的方法签名引用了 MythicMobs 的类型，加载这个类本身就会解析它们——未安装 MythicMobs 的服务器上
+     * 一加载就抛 {@code NoClassDefFoundError}，轮不到管理类内部的判空。</p>
      */
     private void registerMythicMobsPlaceholders() {
+        // 未安装 MythicMobs：连管理类都不加载
+        if (!shouldLoadMythicMobsCompat()) {
+            PluginLoggerUtil.info("MythicMobs", I18nService.tr("MythicMobs 未启用，跳过占位符注册"));
+            return;
+        }
+
         try {
             String javaVersion = System.getProperty("java.version");
             int majorVersion = Integer.parseInt(javaVersion.split("\\.")[0]);
@@ -802,9 +811,21 @@ public final class KilacraftAI extends JavaPlugin {
             }
         } catch (ClassNotFoundException e) {
             PluginLoggerUtil.error("MythicMobs", "MythicMobs 兼容模块缺失，请检查 JAR 包完整性");
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
+            // 反射只包装目标方法内部抛出的错误，管理类自身在加载或链接阶段失败时直接抛出
             PluginLoggerUtil.error("MythicMobs", I18nService.tr("MythicMobs 占位符注册失败：{}", e.getMessage()), e);
         }
+    }
+
+    /**
+     * 是否可以加载 MythicMobs 兼容模块。
+     *
+     * <p>只有服务器上装了 MythicMobs 才可以：兼容模块的方法签名引用了它的类型，加载模块本身就会解析它们，
+     * 没装的话一加载就抛 {@code NoClassDefFoundError}。这个判断必须发生在任何对模块类的引用之前，
+     * 所以单独成方法，便于锁定契约。</p>
+     */
+    public static boolean shouldLoadMythicMobsCompat() {
+        return org.bukkit.Bukkit.getPluginManager().getPlugin("MythicMobs") != null;
     }
 
     /**

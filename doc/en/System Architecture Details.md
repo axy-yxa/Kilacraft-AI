@@ -156,7 +156,7 @@ One-line positioning of each subsystem with pointers to details (not expanded he
 | Login greeting | Personalized greeting aggregated from offline events | Server Owner Guide |
 | Server admin | Health monitoring (Spark + AI diagnostics) / player analysis / audit logs | Admin Features Guide |
 | Player watch / online subscription | Condition & 11 event types, friends' online/offline notifications (proactive layer, independent of the request pipeline) | Built-in Skills and Events Capability List |
-| Web access | WebSearch (9 providers) / WebFetch (SSRF triple protection) | Built-in Skills and Events Capability List |
+| Web access | WebSearch (10 providers) / WebFetch (SSRF triple protection) | Built-in Skills and Events Capability List |
 | Chat suggestions | Clickable follow-up questions after replies (shared core with trigger-command builder) | Server Owner Guide |
 | LLM budget governance | Per-player hourly budget + binary circuit breaker | Server Owner Guide |
 | Mod client bridge | Protocol channel and visual panel of the optional client mod | Lifecycle and Hooks Technical Documentation + server `service/mod` package |

@@ -375,8 +375,14 @@ public final class BukkitAPIResultFormatter {
 
     /**
      * 格式化玩家姿势
+     *
+     * <p>编译基线（1.16.5）之外的姿势常量无法写进 switch：新值先查内置姿势对照表（中文环境出中文），
+     * 查不到再回退为美化后的枚举原名。任何情况下都不会输出 null。</p>
      */
     public static String formatPose(Pose pose) {
+        if (pose == null) {
+            return I18nService.tr("当前姿势：{}", I18nService.tr("未知"));
+        }
         String displayName = switch (pose) {
             case STANDING -> I18nService.isZh() ? "站立" : "Standing";
             case FALL_FLYING -> I18nService.isZh() ? "鞘翅飞行" : "Elytra flying";
@@ -385,8 +391,26 @@ public final class BukkitAPIResultFormatter {
             case SPIN_ATTACK -> I18nService.isZh() ? "旋转攻击" : "Spin attack";
             case SNEAKING -> I18nService.isZh() ? "潜行" : "Sneaking";
             case DYING -> I18nService.isZh() ? "死亡" : "Dead";
+            default -> formatUnknownPose(pose.name());
         };
         return I18nService.tr("当前姿势：{}", displayName);
+    }
+
+    /**
+     * 编译期未知姿势的显示：中文环境查内置姿势对照表，查不到或英文环境回退为美化后的枚举名
+     */
+    static String formatUnknownPose(String poseName) {
+        ItemTranslator translator = ItemTranslator.getInstance();
+        String chinese = translator != null ? translator.translatePoseToChinese(poseName) : null;
+        return chinese != null ? chinese : prettifyEnumName(poseName);
+    }
+
+    /**
+     * 枚举常量名转展示名：CROAKING → Croaking、USING_TONGUE → Using tongue
+     */
+    static String prettifyEnumName(String enumName) {
+        String lower = enumName.toLowerCase(Locale.ROOT).replace('_', ' ');
+        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
     }
 
     /**

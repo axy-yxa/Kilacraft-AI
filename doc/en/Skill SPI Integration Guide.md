@@ -746,7 +746,7 @@ A: See [§8](#8-multi-step-task-data-passing): document the returned data fields
 
 **Integrate into your plugin (recommended)**: users need no extra install; auto-registered via SPI; low maintenance.
 
-**Standalone Skill plugin**: create a standalone Bukkit plugin project, publish to MineBBS/SpigotMC/GitHub, label the README "Requires Kilacraft-AI 2.2.0+".
+**Standalone Skill plugin**: create a standalone Bukkit plugin project, publish to MineBBS/SpigotMC/GitHub, label the README "Requires Kilacraft-AI 2.3.0+".
 
 ### 19.2 Security Review (Required)
 

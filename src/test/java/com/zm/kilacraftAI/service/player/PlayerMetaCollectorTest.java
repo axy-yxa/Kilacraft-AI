@@ -1,5 +1,6 @@
 package com.zm.kilacraftAI.service.player;
 
+import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.service.translate.ItemTranslator;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -11,11 +12,15 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -28,10 +33,25 @@ import static org.mockito.Mockito.*;
  */
 class PlayerMetaCollectorTest {
 
+    private MockedStatic<FoliaCompat> foliaMock;
+
     @BeforeAll
     static void initTranslator() {
         // 置 ItemTranslator.instance 为非空（空翻译表），使 formatItemStack 走翻译路径不抛 NPE
         new ItemTranslator();
+    }
+
+    @BeforeEach
+    void runSyncCallsInline() {
+        // collect() 回主线程读取：测试环境没有服务端，让同步调用直接执行读取本身
+        foliaMock = mockStatic(FoliaCompat.class);
+        foliaMock.when(() -> FoliaCompat.callSyncOnEntity(any(Player.class), any(), anyLong()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+    }
+
+    @AfterEach
+    void closeFoliaMock() {
+        foliaMock.close();
     }
 
     @Test

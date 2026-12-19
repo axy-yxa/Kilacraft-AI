@@ -13,7 +13,7 @@
 |:---:|:---|:---|
 | 🤖 | AI Engine | Natural-language chat · multi-step task auto-execution · answer quality self-check & correction · 5 output carriers · streaming output |
 | 🔍 | Bukkit API | 71 read-only interfaces: player inventory/status/info, world info, server info |
-| 🌐 | Web Access | Web search (9 providers) · page fetch (zero config) · real-time info beyond training data |
+| 🌐 | Web Access | Web search (10 providers) · page fetch (zero config) · real-time info beyond training data |
 | 💰 | Economy System | GlobalMarketPlus integration · balance/price queries · AI lists/buys/transfers/auctions on the player's behalf |
 | 🎮 | CMI Integration | Teleports (home/warp/TPA) · enhanced player info (playtime/AFK/vanish/online list) |
 | 🔧 | Command Execution | AI executes server commands as the player · inherits permissions · command knowledge base |
@@ -51,10 +51,11 @@
 **Minimum Requirements: Minecraft 1.16.5 + Java 17**
 
 | Minecraft Version | Java Requirement | Supported Servers |
-|:--------------:|:------:|:---------------------------:|
-| **1.16.5** | Java 17+ | Paper / Purpur / Leaf / Folia |
-| **1.17 - 1.19** | Java 17+ | All mainstream |
-| **1.20 - 1.21+** | Java 21+ | All mainstream |
+| :---: | :---: | :---: |
+| **1.16.5** | Java 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **1.17 - 1.19** | Java 17+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **1.20 - 1.21.x** | Java 21+ | Paper / Spigot / Purpur / Leaf / Folia / Lophine / Mohist |
+| **26.x** | Java 25+ | Paper / Purpur / Leaf / Folia / Lophine / Mohist |
 
 > One JAR compatible with all versions, with full support for Folia regionalized thread scheduling. Client Mod version support: see Section 4.
 
@@ -185,11 +186,26 @@ Run `/kila knowledge reload` to load. When players ask questions, the AI automat
 
 ### Web Search
 
-The AI breaks through training-data cutoff dates, querying version updates, mod recommendations, gold price/exchange rates, match scores, wikis, and more in real time. 9 search engine providers built in, auto-routed by server language; time-range filtering (today / this week / this month / this year) and automatic decomposition of complex questions into up to 5 sub-searches. Owners just fill one API Key in `web.yml` to activate; permission `kilacraft.websearch` is available to all players by default.
+Let AI break through training-data cutoff limits and query Minecraft version updates, mod recommendations, today's gold price/exchange rates, sports scores, wiki articles, and more in real time. Built-in **10 search-engine providers**, auto-routed by server language (`provider: auto`), or manually specified:
+
+- 6 domestic (China): DeepSeek Web Search, Zhipu AI, Baidu Qianfan, Volcengine Doubao, Qiniu Baidu, Aliyun Bailian IQS
+- 4 international: Tavily, Brave, Exa, You.com
+
+Most providers offer free tiers, so you can start at zero cost; you can configure multiple providers as mutual backups. Server owners just fill in one API Key in `web.yml`. DeepSeek Web Search shares the same API Key as the chat model (`web.search.deepseek.api_key`) and is billed per successful request (CNY 5 per 1,000; failed, empty or timed-out requests are not charged); its returned summaries are written for the model, making it a natural pick when DeepSeek is your chat provider. Supports time-range filtering (today / last week / last month) and automatic multi-step search (complex questions are split into up to 5 sub-searches). Requires `kilacraft.websearch` permission (default: all players, but only takes effect once the server owner configures an API Key).
+
+**DeepSeek native web search**: when the chat model is DeepSeek and the endpoint supports server-side tools (`deepseek-flash` on the official API), conversations the player starts carry DeepSeek's own web search and **the model decides whether to search**. Nothing to configure and on by default; it is independent of the web search skill above and needs no search API Key in `web.yml`.
+
+- **Cost**: only a turn where the model actually searches costs extra tokens (roughly 4,000–12,000 in testing); small talk adds nothing.
+- **Sources**: replies that relied on the web end with a "Sources" list. In chat the titles are clickable and show the address on hover. The sources also enter the conversation history, so the AI can repeat them when asked.
+- **Searching hint**: a short "Searching the web..." line is shown when the search starts. The wording lives in `messages.searching_message` in `config.yml`; leave it empty to hide the hint.
+- **Unsupported models**: skipped automatically and chat is unaffected. The plugin probes once at startup and on `/kila reload`; `/kila doctor` shows the verdict under "Native Web Search".
+- **Privacy**: with this on, the model turns part of the player's question into search terms and sends them to a search engine. Use another chat model if that is not acceptable.
 
 ### Web Fetch
 
 Give the AI a specific URL and it fetches the page body, reads it, then answers your question — "help me read what this tutorial is about", "what's the crafting recipe on this mod's wiki". **Zero config, no API Key needed**; built-in SSRF protection (private-network blocking + anti DNS-rebinding + enforced HTTPS, hard response-body size limit). Permission `kilacraft.webfetch` is available to all players by default. Complements search: search finds pages by keyword, fetch reads the body of a specific URL.
+
+A single message can carry up to **3 links** for the AI to read together: they are fetched in parallel, extra links are ignored, and a link that cannot be opened is listed with its reason without affecting the other pages. Pages that were read are **cached for 5 minutes** in memory, so following up on the same page does not fetch it again. Links that appear in AI replies can be clicked in chat.
 
 ### Conversation Suggestions
 

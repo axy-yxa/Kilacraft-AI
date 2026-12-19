@@ -16,11 +16,17 @@ description: ${project.description}
 load: POSTWORLD
 # 软依赖列表 / Soft Dependency List
 softdepend:
-  - MythicMobs
   - GlobalMarketPlus
   - Vault
   - CMI
   - Spark
+# 须先于以下插件启用 / Must be enabled before these plugins
+# 原因：ai.answer 经 MythicMobs 的官方事件 MythicPlaceholdersLoadEvent 登记，要接住它开服时的那一次，
+# 监听器必须在它启用之前注册。见 MythicMobsPlaceholderManager
+# Reason: ai.answer is registered via MythicMobs' official MythicPlaceholdersLoadEvent; to catch the
+# one fired at startup, the listener must be registered before it is enabled. See MythicMobsPlaceholderManager
+loadbefore:
+  - MythicMobs
 
 # 命令定义 / command definition
 commands:

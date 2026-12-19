@@ -15,11 +15,13 @@ action_descriptions:
   fetch: |
     Function: Fetch the content of the specified URL, strip noise such as scripts and navigation, and extract the main text.
     Parameters:
-      - url (required, string): the page address; must be a full link starting with http:// or https://.
+      - url (required, string): the page address; must be a full link starting with http:// or https://. When the player gives several links and wants them read together, put all of them here, one per line, at most 3; fill in just one when only one page is needed.
       - question (optional, default empty, string): the player's specific question about the page; when provided it is included in the message so the LLM can summarize accordingly.
-    Returns data fields: url (page address), title (page title), content (extracted body text), question (the player's question, if provided).
+    Returns data fields: url (page address), title (page title), content (extracted body text), question (the player's question, if provided). When several addresses are fetched at once there are also results (a list with the url, title and content of each address) and failed (the url and reason of each address that could not be fetched).
     Precondition: url must be a complete address starting with http:// or https://; relative paths or bare domains cannot be fetched.
 
 hints:
   - |
     When the player adds a specific question (e.g. "where is the tutorial on this page"), put it in the question parameter so the summary is focused; omit it when no question is given, letting the AI produce a general summary.
+  - |
+    If the player's message contains several links but asks about only one of them, put only that one in url; fill in several only when the player explicitly asks to look at them together.

@@ -15,6 +15,11 @@ import java.util.concurrent.CompletableFuture;
  * （{@link SkillStatus#SUCCESS}→true，其余→false）；<b>呈现层打标</b>由归一化层
  * 按 {@link #getStatus()} 统一处理，message 应为裸文本（不含 {@code [STATUS]} 前缀）。</p>
  *
+ * <p><b>{@code data} 不会进 LLM。</b>二次分析与回退普通 AI 全程只取 {@code message}；{@code data}
+ * 的消费者只有多步任务的占位符解析（{@code {step_x.field}}）与监听系统的条件比较。
+ * 因此凡是需要模型解读的内容（搜索结果摘要、网页正文、报告全文等）必须写进 {@code message}，
+ * 放进 {@code data} 模型是看不到的。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-03-30
  */
