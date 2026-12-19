@@ -273,10 +273,10 @@ public final class BukkitAPIResultFormatter {
 
         StringBuilder sb = new StringBuilder();
         if (displayName != null) {
-            sb.append(label).append("：").append(displayName);
+            sb.append(label).append(I18nService.tr("：")).append(displayName);
         } else {
             String chineseName = ItemTranslator.getInstance().translateToChinese(type);
-            sb.append(label).append("：").append(chineseName);
+            sb.append(label).append(I18nService.tr("：")).append(chineseName);
         }
         if (amount > 1) {
             sb.append(" x").append(amount);

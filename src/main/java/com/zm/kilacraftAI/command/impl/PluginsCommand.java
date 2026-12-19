@@ -169,11 +169,11 @@ public final class PluginsCommand {
                             long elapsed = System.currentTimeMillis() - startTime;
                             PluginLoggerUtil.debug("命令", String.format("回调执行耗时: %dms", elapsed));
                             if (elapsed > timeoutSeconds * 800L) {
-                                PluginLoggerUtil.warn("命令", String.format("回调命令执行较慢 (%dms)，接近超时阈值 (%ds)", elapsed, timeoutSeconds));
+                                PluginLoggerUtil.warn("命令", String.format(I18nService.tr("回调命令执行较慢 (%dms)，接近超时阈值 (%ds)"), elapsed, timeoutSeconds));
                             }
                         } catch (TimeoutException e) {
                             task.cancel(true);
-                            PluginLoggerUtil.warn("命令", String.format("回调命令执行超时 (%ds)，已强制中断。命令: %s", timeoutSeconds, finalCallbackCommand.length() > 100 ? finalCallbackCommand.substring(0, 100) + "..." : finalCallbackCommand));
+                            PluginLoggerUtil.warn("命令", String.format(I18nService.tr("回调命令执行超时 (%ds)，已强制中断。命令: %s"), timeoutSeconds, finalCallbackCommand.length() > 100 ? finalCallbackCommand.substring(0, 100) + "..." : finalCallbackCommand));
                         } catch (CancellationException e) {
                             // cancelled by timeout, already logged
                         } catch (ExecutionException e) {

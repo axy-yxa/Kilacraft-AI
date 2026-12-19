@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.service.share;
 
 import com.zm.kilacraftAI.common.util.MessageUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -55,7 +56,7 @@ public final class ShareBookService {
         List<String> pages = buildPages(messages);
         ItemStack book = new ItemStack(Material.WRITTEN_BOOK);
         BookMeta meta = (BookMeta) book.getItemMeta();
-        meta.setTitle("§d与 AI 的对话");
+        meta.setTitle(I18nService.tr("§d与 AI 的对话"));
         meta.setAuthor("Kilacraft-AI");
         meta.setPages(pages);
         book.setItemMeta(meta);
@@ -77,17 +78,17 @@ public final class ShareBookService {
         int maxLines = MAX_PAGES * CONTENT_LINES;
         for (ConversationManager.Message msg : messages) {
             if ("user".equals(msg.role)) {
-                wrapByWidth("§b玩家：" + escapeFormatCodes(msg.content), contentLines, maxLines);
+                wrapByWidth(I18nService.tr("§b玩家：") + escapeFormatCodes(msg.content), contentLines, maxLines);
             } else if ("assistant".equals(msg.role)) {
                 wrapByWidth("§f" + escapeFormatCodes(MessageUtil.convertMarkdownToMinecraft(msg.content)), contentLines, maxLines);
             }
             // error/command 角色不参与分享
             if (contentLines.size() > maxLines) {
-                throw new ShareLimitException("分享内容超过 " + MAX_PAGES + " 页上限");
+                throw new ShareLimitException(I18nService.tr("分享内容超过 {} 页上限", MAX_PAGES));
             }
         }
         if (contentLines.isEmpty()) {
-            throw new ShareLimitException("没有可分享的对话内容");
+            throw new ShareLimitException(I18nService.tr("没有可分享的对话内容"));
         }
 
         // 2. 计算总页数（页眉含总页数，需两遍）
@@ -97,7 +98,7 @@ public final class ShareBookService {
         List<String> pages = new ArrayList<>(pageCount);
         for (int p = 0; p < pageCount; p++) {
             StringBuilder page = new StringBuilder();
-            page.append("§7— 第 ").append(p + 1).append('/').append(pageCount).append(" 页 —\n");
+            page.append(I18nService.tr("§7— 第 ")).append(p + 1).append('/').append(pageCount).append(I18nService.tr(" 页 —\n"));
             int start = p * CONTENT_LINES;
             int end = Math.min(start + CONTENT_LINES, contentLines.size());
             for (int i = start; i < end; i++) {
@@ -162,7 +163,7 @@ public final class ShareBookService {
      */
     private static void addLine(List<String> out, String line, int maxLines) {
         if (out.size() >= maxLines) {
-            throw new ShareLimitException("分享内容超过 " + MAX_PAGES + " 页上限");
+            throw new ShareLimitException(I18nService.tr("分享内容超过 {} 页上限", MAX_PAGES));
         }
         out.add(line);
     }

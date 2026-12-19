@@ -229,7 +229,7 @@ public class VersionInfoSkill implements Skill {
                     boolean isCurrent = r.tagName().equalsIgnoreCase("v" + current) || r.tagName().equalsIgnoreCase(current);
                     String marker = isCurrent ? I18nService.tr("（当前运行）") : "";
                     String date = r.publishedAt().isEmpty() ? I18nService.tr("未知") : r.publishedAt();
-                    sb.append(i + 1).append(". ").append(r.tagName()).append(" — ").append(r.name()).append("（").append(date).append("）").append(marker).append("\n");
+                    sb.append(i + 1).append(". ").append(r.tagName()).append(" — ").append(r.name()).append(I18nService.tr("（")).append(date).append(I18nService.tr("）")).append(marker).append("\n");
 
                     Map<String, Object> versionInfo = new LinkedHashMap<>();
                     versionInfo.put("tag", r.tagName());

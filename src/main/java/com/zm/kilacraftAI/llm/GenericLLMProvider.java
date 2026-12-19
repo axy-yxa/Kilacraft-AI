@@ -1280,7 +1280,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
         PluginLoggerUtil.warn("LLM请求", I18nService.tr("AI 请求失败（HTTP {}）：{}。原始错误：{}", String.valueOf(code), hint, providerMsg != null && !providerMsg.isEmpty() ? providerMsg : errorBody));
 
-        return hint + "（HTTP " + code + "）";
+        return hint + I18nService.tr("（") + "HTTP " + code + I18nService.tr("）");
     }
 
     /**

@@ -227,7 +227,7 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
             return null;
         }
 
-        String summary = visible.stream().map(entry -> entry.command() + "（" + firstKeyword(entry) + "）").collect(Collectors.joining("、"));
+        String summary = visible.stream().map(entry -> entry.command() + I18nService.tr("（") + firstKeyword(entry) + I18nService.tr("）")).collect(Collectors.joining(I18nService.tr("、")));
         return I18nService.tr("当前可执行命令：{} 等 {} 条。", summary, visible.size()) + "\n" + I18nService.tr("command 参数应优先使用上述命令列表中记录的命令。");
     }
 

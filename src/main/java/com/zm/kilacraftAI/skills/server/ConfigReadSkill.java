@@ -346,7 +346,7 @@ public class ConfigReadSkill implements Skill {
                     m.append(I18nService.tr("API 版本：{}", meta.apiVersion())).append('\n');
                 }
                 if (!meta.authors().isEmpty()) {
-                    m.append(I18nService.tr("作者：{}", String.join("、", meta.authors()))).append('\n');
+                    m.append(I18nService.tr("作者：{}", String.join(I18nService.tr("、"), meta.authors()))).append('\n');
                 }
                 if (meta.website() != null) {
                     m.append(I18nService.tr("网站：{}", meta.website())).append('\n');
@@ -355,17 +355,17 @@ public class ConfigReadSkill implements Skill {
                     m.append(I18nService.tr("描述：{}", truncate(meta.description().replace('\n', ' '), 200))).append('\n');
                 }
                 if (!meta.depend().isEmpty()) {
-                    m.append(I18nService.tr("依赖：{}", String.join("、", meta.depend()))).append('\n');
+                    m.append(I18nService.tr("依赖：{}", String.join(I18nService.tr("、"), meta.depend()))).append('\n');
                 }
                 if (!meta.softDepend().isEmpty()) {
-                    m.append(I18nService.tr("软依赖：{}", String.join("、", meta.softDepend()))).append('\n');
+                    m.append(I18nService.tr("软依赖：{}", String.join(I18nService.tr("、"), meta.softDepend()))).append('\n');
                 }
                 if (!meta.commands().isEmpty()) {
-                    String names = meta.commands().stream().map(cmd -> String.valueOf(cmd.get("name"))).limit(15).collect(Collectors.joining("、"));
+                    String names = meta.commands().stream().map(cmd -> String.valueOf(cmd.get("name"))).limit(15).collect(Collectors.joining(I18nService.tr("、")));
                     m.append(I18nService.tr("命令（{} 个）：{}", meta.commands().size(), names)).append('\n');
                 }
                 if (!meta.permissions().isEmpty()) {
-                    String names = meta.permissions().stream().limit(15).collect(Collectors.joining("、"));
+                    String names = meta.permissions().stream().limit(15).collect(Collectors.joining(I18nService.tr("、")));
                     m.append(I18nService.tr("权限（{} 个）：{}", meta.permissions().size(), names)).append('\n');
                 }
                 if (!meta.loaded()) {

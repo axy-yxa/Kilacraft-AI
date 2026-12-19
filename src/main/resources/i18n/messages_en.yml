@@ -110,6 +110,8 @@ modules:
   "备份清理": "Backup Cleanup"
   "日志分析": "Log Analysis"
   "配置阅读": "Config Read"
+  "LLM 配置": "LLM Config"
+  "触发指令": "Trigger Action"
 
 # ==================== 消息翻译 ====================
 # Message Translations
@@ -625,7 +627,6 @@ messages:
   "命令文档内置段已同步：新增 {}": "Command document built-in section synced: added {}"
   "命令文档内置段已同步：移除 {}": "Command document built-in section synced: removed {}"
   "命令文档内置段已同步": "Command document built-in section synced"
-  "、": ", "
 
   # ==================== CMISkill ====================
   "查询失败: {}": "Query failed: {}"
@@ -693,6 +694,8 @@ messages:
   "{} x{}: 库存不足 (市场仅有 {} 个)": "{} x{}: Insufficient stock (only {} available on market)"
   "\n  在售信息:": "\n  Listing info:"
   "\n    [{}] ${} x {}个": "\n    [{}] ${} x {} pcs"
+  "%s x%d: $%.2f (单价: $%.2f)": "%s x%d: $%.2f (unit price: $%.2f)"
+  "%s x%d: $%.2f (单价: $%.2f - $%.2f)": "%s x%d: $%.2f (unit price: $%.2f - $%.2f)"
 
   # ==================== MarketActionSkill ====================
   "读取玩家手持物品失败: {}": "Failed to read player's held item: {}"
@@ -754,6 +757,17 @@ messages:
   "请告诉我要以多少单价批量收购？当前余额: ${}": "At what unit price would you like to bulk buy? Current balance: ${}"
   "{}异常: {}": "{} exception: {}"
   "{}时发生异常: {}": "Exception occurred during {}: {}"
+  "搜索商品": "Item search"
+  "上架商品": "Item listing"
+  "领取邮件": "Mail pickup"
+  "发起收购": "Buy order"
+  "下架商品": "Delisting"
+  "转账": "Money transfer"
+  "发起拍卖": "Auction listing"
+  "批量上架": "Bulk listing"
+  "批量收购": "Bulk buy order"
+  "上架失败，可能没有权限、物品在黑名单中、余额不足以支付税额或命令不可用": "Listing failed: possibly no permission, the item is blacklisted, the balance cannot cover the tax, or the command is unavailable"
+  "发起拍卖失败，可能没有权限、余额不足以支付税额或命令不可用": "Auction failed: possibly no permission, the balance cannot cover the tax, or the command is unavailable"
 
   "提取关键词：{}": "Extracted keywords: {}"
   "缓存文件：{} - 首次分段并缓存，耗时 {}ms": "Cache file: {} - first segmentation and cache, took {}ms"
@@ -1205,6 +1219,7 @@ messages:
   "[{}] 执行完成 (耗时{}ms, 本轮{}条, 累计{}条)": "[{}] Execution complete ({}ms, {} this round, {} total)"
   "[{}] 执行完成 (耗时{}ms, 无新数据)": "[{}] Execution complete ({}ms, no new data)"
   "[{}] 执行失败: {}": "[{}] Execution failed: {}"
+  "已移除: {} ({})": "Removed: {} ({})"
 
   # ==================== SoundEffectManager ====================
   "播放音效失败": "Failed to play sound"
@@ -1214,20 +1229,20 @@ messages:
 
   # ==================== GreetingPromptBuilder ====================
   "【离线期间发生的事】": "[What happened while you were offline]"
+  "你": "You"
   "{}不在的时候，全服共发生了 {} 件事": "While {} was away, {} server events occurred in total"
   "【好友在线状态】\n": "[Friends Online Status]\n"
   "没有好友在线": "No friends online"
   "（服务器当前在线 {} 人）": "({} players currently online on the server)"
   "{} 已在线 {}": "{} has been online for {}"
   "离线好友：": "Offline friends:"
-  "前下线）": " ago went offline)"
   "【好友动态】": "[Friends Activity]"
   "某位好友": "a friend"
   "好友登录频次：{}": "Friend login frequency: {}"
   "{} {} 次": "{} {} times"
   "【上次游玩亮点】\n": "[Last Session Highlights]\n"
-  "{}上架的商品已卖出": "{}'s listed item has been sold"
-  "{}上架的 {} 件商品已卖出": "{} listed {} items have been sold"
+  "{}上架的商品已卖出": "{} had a listed item sold"
+  "{}上架的 {} 件商品已卖出": "{} had {} listed items sold"
   "{}收到了 {} 收入": "{} received {} in income"
   "{}收到了 {} 笔款项（共 {}）": "{} received {} payments (totaling {})"
   "{}挂了 1 次": "{} died once"
@@ -1244,15 +1259,15 @@ messages:
   "{}击杀了 {}": "{} killed {}"
   "{}击杀了 {} 共 {} 次": "{} killed {} {} times"
   "{}完成了袭击（{}）": "{} completed a raid ({})"
-  "{}的宠物战死了（{}）": "{}'s pet died in battle ({})"
+  "{}的宠物战死了（{}）": "{} lost a pet in battle ({})"
   "{}在PVP中击杀了 {}": "{} killed {} in PVP"
   "{}在PVP中击杀了 {} 共 {} 次": "{} killed {} in PVP {} times"
-  "{}在PVP中被 {} 击杀了": "{} was killed by {} in PVP"
-  "{}在PVP中被 {} 击杀了 {} 次": "{} was killed by {} in PVP {} times"
-  "{}的{}断了": "{}'s {} broke"
+  "{}在PVP中被 {} 击杀了": "{} got killed by {} in PVP"
+  "{}在PVP中被 {} 击杀了 {} 次": "{} got killed by {} in PVP {} times"
+  "{}的{}断了": "{} had a tool break: {}"
   "{}钓到了 {}": "{} caught {}"
-  "{}被雷劈了": "{} was struck by lightning"
-  "{}被雷劈了 {} 次": "{} was struck by lightning {} times"
+  "{}被雷劈了": "{} got struck by lightning"
+  "{}被雷劈了 {} 次": "{} got struck by lightning {} times"
   "{}救了一个僵尸村民": "{} cured a zombie villager"
   "{}救了 {} 个僵尸村民": "{} cured {} zombie villagers"
   "{}挖到了远古残骸": "{} mined ancient debris"
@@ -1263,6 +1278,11 @@ messages:
   "{}召唤了凋灵": "{} summoned the Wither"
   "{}召唤了 {} 次凋灵": "{} summoned the Wither {} times"
   "{}触发了 {} 次 {}": "{} triggered {} {}"
+  "健康告警": "Health alert"
+  "告警已通知": "Alert notified"
+  "更新可用": "Update available"
+  "更新已通知": "Update notified"
+  "监听触发": "Watch triggered"
   "刚刚": "just now"
   "{} 天": "{} days"
   "{} 小时": "{} hours"
@@ -1439,6 +1459,9 @@ messages:
   "近期发布的版本（共 {} 个）：\n": "Recently released versions ({} total):\n"
   "（当前运行）": "(current)"
   "获取版本列表失败: {}": "Failed to fetch version list: {}"
+  "check_update 失败: {}": "check_update failed: {}"
+  "read_changelog 失败: {}": "read_changelog failed: {}"
+  "list_versions 失败: {}": "list_versions failed: {}"
 
   # ==================== Notification System ====================
   "{} 渠道 webhook_url 未配置，跳过": "{} channel webhook_url not configured, skipping"
@@ -1647,6 +1670,7 @@ messages:
   "查询失败日志失败: {}": "Failed to query error logs: {}"
   "均耗": "Avg "
   "执行失败: {}": "Execution failed: {}"
+  "执行失败": "Execution failed"
 
   # ==================== Admin - PlayerAnalysisSkill ====================
   "在线": "Online"
@@ -2398,3 +2422,38 @@ messages:
   "（插件未加载，信息来自 JAR）": "(plugin not loaded; info from the JAR)"
   "（无）": "(none)"
 
+  # ==================== 标点（全角标点在英文里的写法，各模块共用） ====================
+  "、": ", "
+  "，": ", "
+  "：": ": "
+  "（": " ("
+  "）": ")"
+  "【": "["
+  "】": "]"
+  "（事件: {}）\n": " (event: {})\n"
+  "（{}前下线）": " ({} ago went offline)"
+
+  # ==================== TriggerActionPresenter ====================
+  "LLM 预算熔断中，跳过触发指令构造（玩家 {}）": "LLM budget circuit-breaker active, skipping trigger action construction (player {})"
+  "触发指令构造返回空（玩家 {}），跳过展示": "Trigger action construction returned nothing (player {}), skipping display"
+  "触发指令构造失败（玩家 {}）: {}": "Trigger action construction failed (player {}): {}"
+
+  # ==================== PluginsCommand ====================
+  "回调命令执行较慢 (%dms)，接近超时阈值 (%ds)": "Callback command is slow (%dms), close to the timeout threshold (%ds)"
+  "回调命令执行超时 (%ds)，已强制中断。命令: %s": "Callback command timed out (%ds) and was forcibly interrupted. Command: %s"
+
+  # ==================== FileOpsSkill（目录列表与差异预览） ====================
+  "[目录] ": "[Dir] "
+  "[文件] ": "[File] "
+  "\n…（预览截断）": "\n… (preview truncated)"
+
+  # ==================== ShareBookService（分享成书） ====================
+  "§d与 AI 的对话": "§dConversation with AI"
+  "§b玩家：": "§bPlayer: "
+  "§7— 第 ": "§7— Page "
+  " 页 —\n": " —\n"
+  "分享内容超过 {} 页上限": "Share content exceeds the {} page limit"
+  "没有可分享的对话内容": "No conversation content to share"
+
+  # ==================== SkillsCommand ====================
+  " §7(第三方)": " §7(third-party)"

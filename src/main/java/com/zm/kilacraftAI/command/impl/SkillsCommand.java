@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.command.impl;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.mod.ModCommandSender;
 import com.zm.kilacraftAI.config.LanguageManager;
 import com.zm.kilacraftAI.skills.framework.Skill;
@@ -54,7 +55,7 @@ public final class SkillsCommand {
         for (int i = from; i < to; i++) {
             Skill skill = skills.get(i);
             String desc = skill.getDescription();
-            String thirdPartyTag = SkillManager.isThirdPartySkill(skill) ? " §7(第三方)" : "";
+            String thirdPartyTag = SkillManager.isThirdPartySkill(skill) ? I18nService.tr(" §7(第三方)") : "";
             sender.sendMessage("§b" + skill.getName() + thirdPartyTag + "§7 - §f" + (desc != null ? desc : ""));
         }
         if (totalPages > 1) {

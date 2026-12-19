@@ -257,7 +257,7 @@ public class GreetingPromptBuilder {
                     yield data.isEmpty() ? I18nService.tr("{}挂了 1 次", playerName) : I18nService.tr("{}挂了 1 次（{}）", playerName, data);
                 } else {
                     Map<String, Long> deathMsgCount = events.stream().collect(Collectors.groupingBy(e -> e.getData() != null ? e.getData() : "未知", Collectors.counting()));
-                    StringJoiner dj = new StringJoiner("、");
+                    StringJoiner dj = new StringJoiner(I18nService.tr("、"));
                     deathMsgCount.forEach((msg, cnt) -> dj.add(msg + (cnt > 1 ? " x" + cnt : "")));
                     yield I18nService.tr("{}挂了 {} 次（{}）", playerName, count, dj);
                 }
@@ -291,7 +291,7 @@ public class GreetingPromptBuilder {
                 }
             }
             case PLAYER_USE_TOTEM -> {
-                String suffix = data.isEmpty() ? "" : "（" + formatDamageCause(data) + "）";
+                String suffix = data.isEmpty() ? "" : I18nService.tr("（") + formatDamageCause(data) + I18nService.tr("）");
                 yield events.size() > 1 ? I18nService.tr("{}触发了 {} 次不死图腾", playerName, events.size()) + suffix : I18nService.tr("{}触发了不死图腾", playerName) + suffix;
             }
             case PLAYER_DEFEAT_BOSS ->
@@ -380,7 +380,7 @@ public class GreetingPromptBuilder {
      */
     private String appendDataSuffix(ServerEvent event) {
         if (event.getData() != null && !event.getData().isEmpty()) {
-            return "（" + event.getData() + "）";
+            return I18nService.tr("（") + event.getData() + I18nService.tr("）");
         }
         return "";
     }
@@ -670,11 +670,11 @@ public class GreetingPromptBuilder {
         StringBuilder sb = new StringBuilder(I18nService.tr("【好友在线状态】\n"));
 
         if (hasOnline) {
-            StringJoiner joiner = new StringJoiner("、");
+            StringJoiner joiner = new StringJoiner(I18nService.tr("、"));
             for (FriendStatus f : onlineFriends) {
                 StringBuilder desc = new StringBuilder(f.name());
                 if (f.world() != null && !f.world().isEmpty()) {
-                    desc.append("（").append(formatWorldName(f.world())).append(")");
+                    desc.append(I18nService.tr("（")).append(formatWorldName(f.world())).append(I18nService.tr("）"));
                 }
                 joiner.add(desc);
             }
@@ -701,10 +701,10 @@ public class GreetingPromptBuilder {
 
         if (hasOffline) {
             sb.append("\n").append(I18nService.tr("离线好友："));
-            StringJoiner offlineJoiner = new StringJoiner("、");
+            StringJoiner offlineJoiner = new StringJoiner(I18nService.tr("、"));
             for (FriendStatus f : offlineFriends) {
                 if (f.sessionMinutes() > 0) {
-                    offlineJoiner.add(f.name() + "（" + formatSessionDuration(f.sessionMinutes()) + I18nService.tr("前下线）"));
+                    offlineJoiner.add(f.name() + I18nService.tr("（{}前下线）", formatSessionDuration(f.sessionMinutes())));
                 }
             }
             sb.append(offlineJoiner);
@@ -752,7 +752,7 @@ public class GreetingPromptBuilder {
         }
 
         if (hasLogins) {
-            StringJoiner loginJoiner = new StringJoiner("、");
+            StringJoiner loginJoiner = new StringJoiner(I18nService.tr("、"));
             friendLoginCounts.forEach((name, count) -> loginJoiner.add(I18nService.tr("{} {} 次", name, count)));
             joiner.add(I18nService.tr("好友登录频次：{}", loginJoiner));
         }
@@ -898,7 +898,7 @@ public class GreetingPromptBuilder {
             return "";
         }
         Map<ServerEventTypeEnum, List<ServerEvent>> grouped = highlights.stream().collect(Collectors.groupingBy(ServerEvent::getEventType));
-        StringJoiner hj = new StringJoiner("，");
+        StringJoiner hj = new StringJoiner(I18nService.tr("，"));
         for (Map.Entry<ServerEventTypeEnum, List<ServerEvent>> entry : grouped.entrySet()) {
             hj.add(summarizeEvent(I18nService.tr("你"), entry.getKey(), entry.getValue()));
         }

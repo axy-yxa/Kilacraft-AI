@@ -239,10 +239,10 @@ public class MarketQuerySkill implements Skill, ProbeSource {
                         // 根据价格是否相同选择显示方式
                         if (minPrice == maxPrice) {
                             // 所有卖家单价相同
-                            priceResults.add(String.format("%s x%d: $%.2f (单价: $%.2f)", displayName, quantity, totalItemPrice, minPrice));
+                            priceResults.add(String.format(I18nService.tr("%s x%d: $%.2f (单价: $%.2f)"), displayName, quantity, totalItemPrice, minPrice));
                         } else {
                             // 不同卖家单价不同，显示价格区间
-                            priceResults.add(String.format("%s x%d: $%.2f (单价: $%.2f - $%.2f)", displayName, quantity, totalItemPrice, minPrice, maxPrice));
+                            priceResults.add(String.format(I18nService.tr("%s x%d: $%.2f (单价: $%.2f - $%.2f)"), displayName, quantity, totalItemPrice, minPrice, maxPrice));
                         }
                     } else {
                         // 单个物品，显示单价

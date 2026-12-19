@@ -153,7 +153,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
      */
     @Override
     public String getDynamicContext(Player player) {
-        return I18nService.tr("【文件可访问目录】{}（文件路径以此为基准，白名单外不可访问）", String.join("、", componentsConfig().allowedDirs()));
+        return I18nService.tr("【文件可访问目录】{}（文件路径以此为基准，白名单外不可访问）", String.join(I18nService.tr("、"), componentsConfig().allowedDirs()));
     }
 
     @Override
@@ -374,9 +374,9 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 data.put("entries", entries);
                 StringBuilder sb = new StringBuilder();
                 for (Map<String, Object> e : entries) {
-                    sb.append("dir".equals(e.get("type")) ? "[目录] " : "[文件] ").append(e.get("name"));
+                    sb.append("dir".equals(e.get("type")) ? I18nService.tr("[目录] ") : I18nService.tr("[文件] ")).append(e.get("name"));
                     if (!"dir".equals(e.get("type"))) {
-                        sb.append("（").append(humanSize((Long) e.get("size_bytes"))).append("）");
+                        sb.append(I18nService.tr("（")).append(humanSize((Long) e.get("size_bytes"))).append(I18nService.tr("）"));
                     }
                     sb.append('\n');
                 }
@@ -490,7 +490,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 StringBuilder sb = new StringBuilder();
                 for (FileRevisionEntry e : history) {
                     String firstDiffLine = e.getDiffSummary() != null ? e.getDiffSummary().lines().findFirst().orElse("") : "";
-                    sb.append(e.getId()).append("【").append(e.getChangeType()).append("】").append(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.getCreatedAt()), java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))).append(firstDiffLine.isEmpty() ? "" : "：" + firstDiffLine).append('\n');
+                    sb.append(e.getId()).append(I18nService.tr("【")).append(e.getChangeType()).append(I18nService.tr("】")).append(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.getCreatedAt()), java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))).append(firstDiffLine.isEmpty() ? "" : I18nService.tr("：") + firstDiffLine).append('\n');
                 }
                 return SkillResult.needInfo(I18nService.tr("文件 {} 的历史版本：\n{}回复要恢复的版本编号。", fileDisplay, sb));
             }
@@ -525,7 +525,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                 String safeCurrent = c.protector().mask(current);
                 String safeRestored = c.protector().mask(restored);
                 FileDiffCalculator.RenderedDiff diff = FileDiffCalculator.renderText(safeCurrent, safeRestored, 2, 100);
-                String preview = diff.truncated() ? diff.text() + "\n…（预览截断）" : diff.text();
+                String preview = diff.truncated() ? diff.text() + I18nService.tr("\n…（预览截断）") : diff.text();
                 return SkillResult.needInfo(I18nService.tr("将 {} 恢复到版本 {}（- 为当前，+ 为恢复后）。回复「确认」执行，「取消」放弃。\n{}", fileDisplay, revisionId, preview));
             }
             FilePatchExecutor.PatchResult result = c.patchExecutor().revert(fileDisplay, restored);
@@ -619,7 +619,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
                         }
                     }
                     if (hitLine == 0) {
-                        locateFeedback = I18nService.tr("候选关键词「{}」均无命中，请换一批更可能出现在目标行附近的短词", String.join("、", patterns));
+                        locateFeedback = I18nService.tr("候选关键词「{}」均无命中，请换一批更可能出现在目标行附近的短词", String.join(I18nService.tr("、"), patterns));
                         patterns = null;
                     }
                 }

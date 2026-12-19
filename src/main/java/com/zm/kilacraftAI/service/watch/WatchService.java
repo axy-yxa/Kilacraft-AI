@@ -283,7 +283,7 @@ public final class WatchService implements Listener {
             if (matched.isEmpty()) {
                 return SkillResult.success(I18nService.tr("没有找到匹配「{}」的监听。", description));
             }
-            return SkillResult.needInfo(I18nService.tr("找到多个匹配的监听，请更精确指定：{}", matched.stream().map(Watch::displayName).reduce((a, b) -> a + "、" + b).orElse("")));
+            return SkillResult.needInfo(I18nService.tr("找到多个匹配的监听，请更精确指定：{}", matched.stream().map(Watch::displayName).reduce((a, b) -> a + I18nService.tr("、") + b).orElse("")));
         }
         return SkillResult.needInfo(I18nService.tr("要取消哪个监听？可以说「取消盯铁锭的」，或先查询当前监听列表。"));
     }
@@ -324,9 +324,9 @@ public final class WatchService implements Listener {
         for (Watch w : snapshot) {
             msg.append("- ").append(w.displayName());
             if (w.mode() == WatchMode.POLLING) {
-                msg.append("（").append(w.skillName()).append(".").append(w.actionName()).append(" ").append(w.operator()).append(" ").append(w.threshold()).append("）\n");
+                msg.append(I18nService.tr("（")).append(w.skillName()).append(".").append(w.actionName()).append(" ").append(w.operator()).append(" ").append(w.threshold()).append(I18nService.tr("）")).append("\n");
             } else {
-                msg.append("（事件: ").append(w.eventType()).append("）\n");
+                msg.append(I18nService.tr("（事件: {}）\n", w.eventType()));
             }
         }
         return SkillResult.success(msg.toString(), data);
