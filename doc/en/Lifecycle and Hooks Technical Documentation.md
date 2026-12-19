@@ -382,7 +382,7 @@ public class MyPlugin extends JavaPlugin implements org.bukkit.event.Listener {
 }
 ```
 
-### 7.3 Public Event List (17 events, one-to-one with the internal hooks)
+### 7.3 Public Event List (17 events; the model's native tool activity `onToolCall` publishes no public event)
 
 | Internal hook | Public event | Key fields |
 |---------|--------|---------|

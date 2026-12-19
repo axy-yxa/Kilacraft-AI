@@ -11,12 +11,9 @@ import com.zm.kilacraftAI.skills.framework.lifecycle.event.RequestLifecycleEvent
  * <p><b>线程模型</b>：钩子在 CompletableFuture 链上触发，可能在 IO 线程或主线程。
  * 消费者中访问 Bukkit API 须自行经 {@code FoliaCompat.runTask} 切线程。</p>
  *
- * <p><b>典型消费者</b>：</p>
- * <ul>
- *   <li>{@code ModChannelHandler}（内置）：事件 → 协议包统一转发</li>
- *   <li>第三方审计/集成插件：请求计数、耗时统计、Discord webhook、Prometheus metrics</li>
- *   <li>自定义限流：{@link #onRequestBegin} 拦截</li>
- * </ul>
+ * <p><b>内置消费者</b>：{@code ModLifecycleListener}（转成 Mod 协议包）、{@code RequestTraceCollector}
+ * （执行轨迹）、{@code LifecycleEventPublisher}（转成公开 Bukkit 事件——第三方的接入面，
+ * 订阅者代码异步执行，不在这里运行）。钩子接口不进 SPI jar。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-11

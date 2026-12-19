@@ -759,8 +759,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         PluginLoggerUtil.debug("LLM请求", "深度思考门控：{}（场景 {}）", thinkingEnabled, cacheCallTypeEnum);
         disableThinkingIfNeeded(requestBody, thinkingEnabled);
 
-        // 原生联网搜索：只给玩家主动发起的普通对话声明工具，由模型自己决定要不要搜。
-        // 不发 tool_choice，也不动 max_tokens：关思考时一轮回答远低于默认上限
+        // 原生联网搜索：只给玩家主动发起的普通对话声明工具，由模型自己决定要不要搜，不发 tool_choice
         DeepSeekServerTools.State nativeSearchState = nativeSearchState();
         boolean nativeSearch = DeepSeekServerTools.shouldAttach(cacheCallTypeEnum, enableJsonOutput,
                 responseHandler != null && responseHandler.allowsServerTools(), nativeSearchState);
@@ -971,8 +970,8 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
      * <p>
      * 覆盖: MiMo 全系列、DeepSeek V4+ 与 Flash、GLM 4.5+、Kimi K2+
      * <p>
-     * DeepSeek Flash 默认开启思考：流式循环不解析 {@code reasoning_content}，推理还会挤占
-     * {@code max_tokens} 预算，所以同样需要显式关闭。排除 reasoner — 始终思考不可关闭；
+     * DeepSeek Flash 默认开启思考：思考内容只在玩家开启深度思考时展示，推理还会挤占
+     * {@code max_tokens} 预算，所以未开启时同样需要显式关闭。排除 reasoner — 始终思考不可关闭；
      * 排除 chat — V3.x 默认 OFF。
      */
     static boolean isThinkingObjectModel(String modelName) {

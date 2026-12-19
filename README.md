@@ -174,7 +174,7 @@ Player: Remind me when my iron ingots reach 64
 ## Developers
 
 - **Client mod repository**: [Kilacraft-UI](https://gitee.com/zm_mmm/kilacraft-ui) — the Fabric client mod (visual conversation panel), communicating with the server via the Plugin Channel protocol
-- **Building** requires JDK 21+ (MythicMobs 5.12+ dependency), output JAR runs on Java 17+
+- **Building** requires JDK 17+ (MythicMobs is integrated via compile-time stubs), output JAR runs on Java 17+
 - Third-party plugins can register custom Skills via **Skill SPI** → [Integration Guide](./doc/en/Skill%20SPI%20Integration%20Guide.md)
 - The repo ships [AGENTS.md](./AGENTS.md) development conventions — ready to use when developing with AI coding tools
 - Contributions welcome via [Issues](https://github.com/axy-yxa/Kilacraft-AI/issues) / Pull Requests

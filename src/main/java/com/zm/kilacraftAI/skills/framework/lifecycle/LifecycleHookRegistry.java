@@ -18,9 +18,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * fire 方法遍历调用，单个监听器抛异常被 try-catch 隔离（记录日志后继续下一个），
  * 绝不影响主链路和其他监听器。</p>
  *
- * <p><b>注册方式</b>：第三方插件在 onEnable 时调 {@code registerXxxHook(listener)}，
- * onDisable 时调 {@code unregisterXxxHook(listener)}。内置消费者（ModChannelHandler）
- * 同理注册。</p>
+ * <p><b>只在插件内部使用</b>：三层钩子接口与本注册表都不进 SPI jar，第三方的接入面是
+ * {@code publish} 包的公开 Bukkit 事件（由 {@code LifecycleEventPublisher} 把钩子事件转出去）。
+ * 内置消费者：执行轨迹收集器与事件发布器（{@code AIRequestHandler} 构造时注册）、
+ * Mod 协议的阶段推送（{@code ModChannelHandler} 注册与注销）。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-11

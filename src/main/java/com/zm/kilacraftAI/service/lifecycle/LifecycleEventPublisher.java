@@ -14,9 +14,10 @@ import com.zm.kilacraftAI.skills.framework.task.TaskPlan;
 /**
  * 生命周期事件发布器——内部三层钩子到公开 Bukkit 事件的唯一桥接。
  *
- * <p>订阅全部 17 个内部钩子，把内部事件扁平化映射为公开 DTO 事件（内部重对象如
+ * <p>订阅三层的内部钩子，把内部事件扁平化映射为公开 DTO 事件（内部重对象如
  * TaskPlan / ExecutionVerdict / SkillResult 不进公开契约），投递到 {@link LifecycleEventDispatcher}
- * 异步分发。回调内零阻塞、零副作用——只做映射与入队，第三方代码不进入 AI 链路。</p>
+ * 异步分发。回调内零阻塞、零副作用——只做映射与入队，第三方代码不进入 AI 链路。
+ * 模型原生工具活动的 {@code onToolCall} 不转公开事件。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-16
