@@ -14,6 +14,7 @@ Kilacraft-AI 是一个 **Minecraft LLM Agent 插件**：玩家在游戏内用自
 - **主类**：`com.zm.kilacraftAI.KilacraftAI`（单例，`KilacraftAI.getInstance()`）
 - **命令**：`/kilacraft`（别名 `kila` / `ai` / `zm`），文档统一用 `/kila`
 - **分支**：`master` 为主干（PR 目标）；特性分支命名如 `future-<版本>-<日期>`
+- **已发布的版本线不再修改**：打过标签的那个版本连同它的特性分支即告封存。在它的代码上发现的任何问题——不论 BUG 多严重，还是注释、文档——都只修在下一个版本的开发分支上，发过的分支上不留任何改动。只有极恶性的 BUG 才考虑补丁版，且须维护者明确决定：修复先进开发线，再从版本标签拉维护分支回移。旧分支的工作区若已有改动，先确认开发线有等价修改，再撤销。
 - **提交**：Conventional Commits，**一律英文**（文档与代码注释仍用中文）
   - `<type>(<scope>): <description>`；type 取 `feat` `fix` `docs` `style` `refactor` `perf` `test` `build` `ci` `chore` `revert`；description 用祈使句，结尾不加句号
   - 主题行讲清「做了什么」；body 只在动机从主题行看不出来时写，讲「为什么改」，不写文件清单与实现步骤
