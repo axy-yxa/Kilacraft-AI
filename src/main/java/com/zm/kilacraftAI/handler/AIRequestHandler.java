@@ -713,7 +713,11 @@ public class AIRequestHandler {
     }
 
     /**
-     * 请求上下文 - 统一玩家和控制台的差异
+     * 请求上下文：一次玩家请求的输入与输出口。
+     *
+     * <p>{@code sessionId} 是这次请求归属会话的唯一真源——执行、裁决、执行轨迹、流式输出、写历史
+     * 全链路只认这里携带的会话，与玩家当前在面板里查看哪个会话无关。上下文只由玩家流程构建；
+     * 控制台直接与 AI 对话的路径不存在，不要重建。</p>
      */
     private record RequestContext(String name, Player player, long sessionId, String message,
                                   Deque<ConversationManager.Message> history, Consumer<String> sendResponse,

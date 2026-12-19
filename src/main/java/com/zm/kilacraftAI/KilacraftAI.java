@@ -298,6 +298,19 @@ public final class KilacraftAI extends JavaPlugin {
 
     private AdminListener adminListener;
 
+    /**
+     * 初始化顺序由依赖关系决定，调整前先核对下游用到的东西是否已就绪：
+     * <ol>
+     *   <li>配置、i18n、语言、对话与数据库先行——其后的管理器都要读配置或写库。数据库初始化失败不阻止启动，
+     *       {@code databaseManager} 置 null，依赖它的功能各自降级</li>
+     *   <li>知识库与 LLM 管理器、检索器；输出管线与 LLM 输出协调器在其后（管线要用到流式输出管理器）</li>
+     *   <li>Mod 通道、聊天与命令先于技能系统注册；MythicMobs 占位符的监听器要赶在它启用之前挂上
+     *       （{@code plugin.yml} 的 {@code loadbefore}）</li>
+     *   <li>技能系统之后才是依赖它的系统：管理端健康监控（还要求数据库、开关与诊断模型可用）、
+     *       跨玩家上下线订阅、玩家自定义监听、对话推荐、官方公告</li>
+     * </ol>
+     * 各初始化方法自己的 Javadoc 里写了它依赖谁。
+     */
     @Override
     public void onEnable() {
         instance = this;
@@ -1188,6 +1201,10 @@ public final class KilacraftAI extends JavaPlugin {
         }
     }
 
+    /**
+     * 关闭顺序敏感，违反会丢消息或产生竞态：每一步的先后约束写在该步的注释里（例如定时器必须先于刷盘取消，
+     * IO 线程池必须先于数据库关闭），调整顺序前逐条核对这些注释。
+     */
     @Override
     public void onDisable() {
         // 取消全部在途 AI 请求（PLUGIN_DISABLE）：在途链路在检查点短路，不再与后续

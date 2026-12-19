@@ -45,6 +45,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p><b>线程模型</b>：轮询定时器跑在异步调度线程（非 IO 池）；skill.execute 在异步线程发起，
  * 带超时同步等待结果。事件型由 Bukkit 事件线程触发。</p>
  *
+ * <p><b>只支持内置技能</b>：可监听的取值来源限定为实现 {@code ProbeSource} 的内置技能（内部接口，不进 SPI jar）。
+ * 把第三方 Skill 自动纳入的风险不可控，有意不做。</p>
+ *
+ * <p><b>不做区块索引</b>：事件命中时对监听做一次遍历，在途监听数量小且每次只是算术比较；
+ * 而区块索引每次事件都要做多次 chunk 查询，真实场景下反而更慢。</p>
+ *
  * @author Zm_Mmm
  * @since 2026-07-22
  */
