@@ -860,10 +860,9 @@ public final class KilacraftAI extends JavaPlugin {
 
         // Skills 系统（依赖 skillConfigManager）
         // 先释放当前语言的命令文档并同步内置段（CommandSkill 构造器解析命令文档，须先于注册）
-        String cmdLang = i18nService.getLanguage();
-        String cmdDocFile = "zh".equals(cmdLang) ? "commands/commands.md" : "commands/commands_" + cmdLang + ".md";
+        String cmdDocFile = ConfigResourceUtil.resolveLocalizedResource(this, "commands/commands", ".md");
         ConfigResourceUtil.saveDefaultResource(this, cmdDocFile);
-        Path cmdDocPath = Paths.get(getDataFolder().toString(), "commands", cmdDocFile.substring("commands/".length()));
+        Path cmdDocPath = Paths.get(getDataFolder().toString(), cmdDocFile);
         CommandDocumentSync.sync(cmdDocPath, CommandDocumentSync.loadTemplate(getResource(cmdDocFile)));
         skillManager = new SkillManager();
         registerDefaultSkills();
@@ -893,8 +892,8 @@ public final class KilacraftAI extends JavaPlugin {
         logger.info("╻┏ ╻╻  ┏━┓┏━╸┏━┓┏━┓┏━╸╺┳╸   ┏━┓╻");
         logger.info("┣┻┓┃┃  ┣━┫┃  ┣┳┛┣━┫┣╸  ┃ ╺━╸┣━┫┃");
         logger.info("╹ ╹╹┗━╸╹ ╹┗━╸╹┗╸╹ ╹╹   ╹    ╹ ╹╹");
-        logger.info((I18nService.isZh() ? "版本：v" : "Version: v") + getDescription().getVersion());
-        logger.info(I18nService.isZh() ? "作者：Zm_Mmm" : "Author: Zm_Mmm");
+        logger.info(I18nService.tr("版本：v") + getDescription().getVersion());
+        logger.info(I18nService.tr("作者：Zm_Mmm"));
 
         // 初始化版本检测单例并异步检查（有新版本时控制台输出彩色提示，失败或已是最新则静默）
         updateChecker = new UpdateChecker(this);

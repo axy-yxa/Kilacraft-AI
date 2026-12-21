@@ -33,6 +33,7 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 
 - **全部测试通过才算改动合格**。不在此记录测试数量——以 `mvn test` 的输出为准。
 - **改完代码只跑到 `test`，不要主动 `package`**：维护者部署真机时会自己重新打包，代理打的包既多余，又可能与最终发布物不一致。
+- **i18n 审计已包含在全量测试里**：`MessagesEnRegistryContractTest` 与 `I18nLanguageCoverageTest` 会写报告 `target/i18n/audit-report.txt`（只在 `target/`，不污染仓库，不需联网或额外脚本）。
 - **提交的测试不得依赖外部 key 或发起真实调用**：此类私有用例放 `llmprobe/`（不入库，并被默认测试编译排除），`mvn -o clean test` 恒为离线。
 - **编译桩**：第三方插件 API 的编译桩在 `compat-stubs/`，只含签名、不进发布包，构建时自动参与编译；详见 §6 与 `compat-stubs/README.md`。
 - **版本号**：改 `pom.xml` 的 `<version>`；`plugin.yml` 用 `${project.version}` 占位符自动跟随——两处不要写死不一致。
@@ -106,6 +107,8 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 
 `I18nService` 以**中文原文为 key**：zh 模式原样返回；非 zh 模式查表，**key 不在表里 → 静默回退中文**（这就是漏翻的来源）。
 
+`i18n/messages_<lang>.yml` 是 **JAR 内部纯翻译表**：不生成到数据目录、不读数据目录同名文件、不给服主修改、无 override；升级后新增/修改的译文自动生效，更新日志不再要求删除 `messages_en.yml`。`language_<lang>.yml`、`intent_prompts_<lang>.yml`、`personalities_<lang>.yml`、`skills/**/*_<lang>.yml`、`commands/commands_<lang>.md` 才是可定制语言配置文件（JAR 基线 + 数据目录外部覆盖，新增 key 自动补齐）。
+
 **所有日志必须经 `PluginLoggerUtil`**，禁止直接 `plugin.getLogger()`。它自动翻译消息与模块名，但须按内容形态选对重载：
 
 | 形态 | 正确 | 错误 |
@@ -116,6 +119,8 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 **键写法**：key = 中文原文，**逐字符一致**（标点、全/半角、空格都要和代码里完全相同）。动态内容用 `{}` 占位符，英文翻译里 `{}` 顺序要与中文参数对应。新增日志**模块名**（第一参）也要登记到 `messages_en.yml` 顶部 `modules:` 段。
 
 **流程铁律**：任何代码变更只要出现新的或被修改的中文文案，就必须检查 i18n 并同步新增 key。**方案设计 / plan 模式同样生效**：方案里一出现中文文案就标注「需同步 i18n」。
+
+**翻译自动审计**：改完中文文案先跑 `mvn -o test -Dtest=MessagesEnRegistryContractTest,I18nLanguageCoverageTest`，按 `target/i18n/audit-report.txt` 的 `文件:行` 定位与标签补齐译文（只报告、不失败的 `STALE_KEY` 与 `DYNAMIC_*` 供人工复核）；AI 可按《国际化翻译规范与术语表》起草，但必须经占位符/格式校验与人工审阅 `git diff` 后才能提交；最终跑 `mvn -o clean test`。新增语言按该文档 §5 的清单逐项落地，不要硬编码 `"zh"`/`"en"` 分支。
 
 **清单**（§4.5 自审流程的第一步）：
 

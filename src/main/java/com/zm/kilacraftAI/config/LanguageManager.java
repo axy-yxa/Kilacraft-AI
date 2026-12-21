@@ -10,7 +10,6 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -571,19 +570,17 @@ public class LanguageManager {
      * 加载语言配置文件
      */
     public void loadConfig() {
-        // 根据当前语言选择配置文件（zh=language.yml, en=language_en.yml）
-        String lang = ((KilacraftAI) plugin).getI18nService().getLanguage();
-        String fileName = "zh".equals(lang) ? "language.yml" : "language_" + lang + ".yml";
+        // 当前语言对应的可定制语言配置（JAR 缺失时回退英文）
+        String fileName = ConfigResourceUtil.resolveLocalizedResource((KilacraftAI) plugin, "language", ".yml");
 
-        // 复制默认配置
-        ConfigResourceUtil.saveDefaultResource((KilacraftAI) plugin, fileName);
-
-        // 加载对应语言配置文件到内存
+        // JAR 基线 + 数据目录外部覆盖（缺失的新 key 自动从基线补齐）
         try {
-            File languageFile = new File(plugin.getDataFolder(), fileName);
-            this.config = YamlConfiguration.loadConfiguration(languageFile);
+            this.config = ConfigResourceUtil.loadMergedYaml((KilacraftAI) plugin, fileName);
         } catch (Exception e) {
             PluginLoggerUtil.error("语言配置", I18nService.tr("加载 {} 失败", fileName), e);
+            if (this.config == null) {
+                this.config = new YamlConfiguration();
+            }
         }
 
         // 加载语言配置

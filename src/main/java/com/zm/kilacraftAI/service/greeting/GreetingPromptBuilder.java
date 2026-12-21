@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.service.greeting;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ServerEventTypeEnum;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import com.zm.kilacraftAI.model.greeting.FriendStatus;
 import com.zm.kilacraftAI.model.greeting.GreetingContext;
@@ -116,11 +117,11 @@ public class GreetingPromptBuilder {
             """;
 
     public static String getDefaultFirstLoginPrompt() {
-        return !I18nService.isZh() ? DEFAULT_FIRST_LOGIN_PROMPT_EN : DEFAULT_FIRST_LOGIN_PROMPT;
+        return LanguageRegistry.current().sourceLanguage() ? DEFAULT_FIRST_LOGIN_PROMPT : DEFAULT_FIRST_LOGIN_PROMPT_EN;
     }
 
     public static String getDefaultReturningPrompt() {
-        return !I18nService.isZh() ? DEFAULT_RETURNING_PROMPT_EN : DEFAULT_RETURNING_PROMPT;
+        return LanguageRegistry.current().sourceLanguage() ? DEFAULT_RETURNING_PROMPT : DEFAULT_RETURNING_PROMPT_EN;
     }
 
     /**

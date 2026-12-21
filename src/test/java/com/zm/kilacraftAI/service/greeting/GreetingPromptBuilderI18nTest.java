@@ -2,14 +2,15 @@ package com.zm.kilacraftAI.service.greeting;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.ServerEventTypeEnum;
-import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.model.event.ServerEvent;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
+import java.io.ByteArrayInputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,9 +21,7 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 /**
  * 英文环境下问候提示词里的事件摘要不夹中文：用出厂翻译表把插件切到英文，逐个事件类型生成摘要。
@@ -42,18 +41,19 @@ class GreetingPromptBuilderI18nTest {
 
     private MockedStatic<KilacraftAI> pluginStatic;
 
-    private void useEnglishWithShippedTable(Path dataFolder) throws Exception {
+    @AfterEach
+    void resetLanguage() {
+        LanguageRegistry.configure("zh");
+    }
+
+    private void useEnglishWithShippedTable() throws Exception {
+        LanguageRegistry.configure("en");
         KilacraftAI plugin = mock(KilacraftAI.class);
         Logger quiet = Logger.getLogger("greeting-i18n-test");
         quiet.setLevel(Level.OFF);
         when(plugin.getLogger()).thenReturn(quiet);
-        ConfigManager config = mock(ConfigManager.class);
-        when(config.getLanguage()).thenReturn("en");
-        when(plugin.getConfigManager()).thenReturn(config);
-        Path i18nDir = dataFolder.resolve("i18n");
-        Files.createDirectories(i18nDir);
-        Files.copy(Path.of("src/main/resources/i18n/messages_en.yml"), i18nDir.resolve("messages_en.yml"));
-        when(plugin.getDataFolder()).thenReturn(dataFolder.toFile());
+        byte[] table = Files.readAllBytes(Path.of("src/main/resources/i18n/messages_en.yml"));
+        when(plugin.getResource("i18n/messages_en.yml")).thenAnswer(inv -> new ByteArrayInputStream(table));
 
         pluginStatic = mockStatic(KilacraftAI.class);
         pluginStatic.when(KilacraftAI::getInstance).thenReturn(plugin);
@@ -74,8 +74,8 @@ class GreetingPromptBuilderI18nTest {
 
     @Test
     @DisplayName("英文环境：每种事件类型的摘要都没有中文")
-    void everyEventTypeSummarizesWithoutChinese(@TempDir Path dataFolder) throws Exception {
-        useEnglishWithShippedTable(dataFolder);
+    void everyEventTypeSummarizesWithoutChinese() throws Exception {
+        useEnglishWithShippedTable();
         try {
             GreetingPromptBuilder builder = new GreetingPromptBuilder();
             List<String> leaks = new ArrayList<>();
@@ -98,8 +98,8 @@ class GreetingPromptBuilderI18nTest {
 
     @Test
     @DisplayName("英文环境：自己的事件以 You 为主语，所有格与被动语态读得通，标点是半角的")
-    void ownEventsAddressThePlayerAsYou(@TempDir Path dataFolder) throws Exception {
-        useEnglishWithShippedTable(dataFolder);
+    void ownEventsAddressThePlayerAsYou() throws Exception {
+        useEnglishWithShippedTable();
         try {
             GreetingPromptBuilder builder = new GreetingPromptBuilder();
             String highlights = builder.buildHighlightsSection(List.of(
@@ -124,6 +124,7 @@ class GreetingPromptBuilderI18nTest {
     @Test
     @DisplayName("中文环境：全角标点与拼接方式都不变")
     void chineseModeKeepsFullWidthPunctuation() {
+        LanguageRegistry.configure("zh");
         GreetingPromptBuilder builder = new GreetingPromptBuilder();
         String highlights = builder.buildHighlightsSection(List.of(
                 event(ServerEventTypeEnum.PLAYER_DEATH, "fall"),

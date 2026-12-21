@@ -1,8 +1,9 @@
 package com.zm.kilacraftAI.service.translate;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -139,18 +140,18 @@ public class ItemTranslator {
     /**
      * 将英文物品名称翻译成中文
      *
-     * <p>在英文模式下直接返回英文原名（英文不需要翻译为英文）</p>
+     * <p>在非源语言（如英文）模式下直接返回原名（不需要翻译为中文）</p>
      *
      * @param englishName 英文名称
-     * @return 中文名称，如果找不到或英文模式则返回原值
+     * @return 中文名称，如果找不到或非源语言模式则返回原值
      */
     public String translateToChinese(String englishName) {
         if (englishName == null || englishName.isEmpty()) {
             return englishName;
         }
 
-        // 英文模式下不需要翻译为中文，直接返回英文原名
-        if (!I18nService.isZh()) {
+        // 非源语言模式下不需要翻译为中文，直接返回原名
+        if (!LanguageRegistry.current().sourceLanguage()) {
             return englishName;
         }
 
@@ -170,10 +171,10 @@ public class ItemTranslator {
      * <p>编译基线（1.16.5）之外的姿势常量写不进代码里的 switch，运行期经此表翻译。</p>
      *
      * @param poseName Pose 枚举常量名
-     * @return 中文名称；英文模式或对照表中没有时返回 {@code null}，由调用方决定回退显示
+     * @return 中文名称；非源语言模式或对照表中没有时返回 {@code null}，由调用方决定回退显示
      */
     public String translatePoseToChinese(String poseName) {
-        if (poseName == null || poseName.isEmpty() || !I18nService.isZh()) {
+        if (poseName == null || poseName.isEmpty() || !LanguageRegistry.current().sourceLanguage()) {
             return null;
         }
         return poseEnglishToChinese.get(poseName);

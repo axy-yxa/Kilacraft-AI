@@ -5,7 +5,6 @@ import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -75,18 +74,14 @@ public class IntentPromptConfigManager {
      */
     public void loadConfig() {
         try {
-            String lang = ((KilacraftAI) plugin).getI18nService().getLanguage();
-            String fileName = "zh".equals(lang) ? "intent_prompts.yml" : "intent_prompts_" + lang + ".yml";
+            String fileName = ConfigResourceUtil.resolveLocalizedResource((KilacraftAI) plugin, "intent_prompts", ".yml");
             configFile = new File(plugin.getDataFolder(), fileName);
 
-            ConfigResourceUtil.saveDefaultResource((KilacraftAI) plugin, fileName);
-
-            config = YamlConfiguration.loadConfiguration(configFile);
+            config = ConfigResourceUtil.loadMergedYaml((KilacraftAI) plugin, fileName);
 
             this.phase2SystemPrompt = config.getString("phase2.system_prompt", DEFAULT_PHASE2_SYSTEM_PROMPT);
             this.phase1RoleDefinition = config.getString("phase1.role_definition", DEFAULT_PHASE1_ROLE_DEFINITION);
-            this.phase1OutputFormat = config.getString("phase1.output_format",
-                    "需要技能：{\"skill_names\": [\"技能名称1\", \"技能名称2\"]}\n无需技能：{\"skill_names\": null}");
+            this.phase1OutputFormat = config.getString("phase1.output_format", "需要技能：{\"skill_names\": [\"技能名称1\", \"技能名称2\"]}\n无需技能：{\"skill_names\": null}");
             this.pendingClassifyPrompt = config.getString("pending_resume.classify_prompt", DEFAULT_PENDING_CLASSIFY_PROMPT);
         } catch (Exception e) {
             PluginLoggerUtil.error("意图提示词", "加载意图识别提示词配置失败", e);
@@ -127,9 +122,7 @@ public class IntentPromptConfigManager {
      * @return 完整的系统提示词
      */
     public String buildSystemPrompt(String skillsDescription, Set<String> selectedSkills) {
-        return phase2SystemPrompt + "\n\n"
-                + I18nService.tr("【可用技能列表】") + "\n"
-                + skillsDescription + "\n";
+        return phase2SystemPrompt + "\n\n" + I18nService.tr("【可用技能列表】") + "\n" + skillsDescription + "\n";
     }
 
     private static final String DEFAULT_PENDING_CLASSIFY_PROMPT = """

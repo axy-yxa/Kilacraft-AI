@@ -32,13 +32,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
     private static final String SKILL_NAME = "player_info";
     private static final String LOG_PREFIX = "Bukkit信息查询";
 
-    private static final Set<String> PROBEABLE_ACTIONS = Set.of(
-            "get_player_location", "get_player_eye_location", "get_player_velocity",
-            "get_player_gamemode", "get_player_fly_status", "get_player_fly_speed",
-            "get_player_walk_speed", "get_player_main_hand", "get_player_ping",
-            "get_player_vehicle", "get_player_target_block", "get_player_compass_target",
-            "get_player_last_death", "get_player_pose", "get_player_feet_block",
-            "get_player_locale", "get_player_display_name", "get_player_bed_spawn");
+    private static final Set<String> PROBEABLE_ACTIONS = Set.of("get_player_location", "get_player_eye_location", "get_player_velocity", "get_player_gamemode", "get_player_fly_status", "get_player_fly_speed", "get_player_walk_speed", "get_player_main_hand", "get_player_ping", "get_player_vehicle", "get_player_target_block", "get_player_compass_target", "get_player_last_death", "get_player_pose", "get_player_feet_block", "get_player_locale", "get_player_display_name", "get_player_bed_spawn");
 
     @Override
     public String getName() {
@@ -243,7 +237,7 @@ public class BukkitPlayerInfoSkill extends AbstractBukkitQuerySkill {
         dataMap.put("raw_result", ping);
         dataMap.put("api_id", "get_player_ping");
         dataMap.put("ping", ping);
-        String quality = ping < 100 ? (I18nService.isZh() ? "极好" : "Excellent") : (ping < 200 ? (I18nService.isZh() ? "良好" : "Good") : (ping < 300 ? (I18nService.isZh() ? "一般" : "Fair") : (I18nService.isZh() ? "较差" : "Poor")));
+        String quality = ping < 100 ? (I18nService.tr("极好")) : (ping < 200 ? (I18nService.tr("良好")) : (ping < 300 ? (I18nService.tr("一般")) : (I18nService.tr("较差"))));
         String message = I18nService.tr("延迟：{}ms ({})", ping, quality);
         return SkillResult.success(message, dataMap);
     }

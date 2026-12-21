@@ -9,6 +9,8 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.common.util.TextWidthUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 
@@ -218,7 +220,7 @@ public class AnnouncementService {
      * @return 解析后的生效公告；两端都失败或解析失败返回 null（保留 last-good）
      */
     List<AnnouncementMessage> fetchFromSources() {
-        Source primary = I18nService.isZh() ? Source.GITEE : Source.GITHUB;
+        Source primary = LanguageRegistry.current().preferredUpdateSource() == LanguageProfile.UpdateSource.GITEE ? Source.GITEE : Source.GITHUB;
         Source secondary = primary == Source.GITEE ? Source.GITHUB : Source.GITEE;
         String body = fetchBody(primary);
         if (body == null) {

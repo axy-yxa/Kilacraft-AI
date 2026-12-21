@@ -1,17 +1,17 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,10 +74,6 @@ public class ConfigManager {
     private String thinkingMessage;
     @Getter
     private String searchingMessage;
-
-    // 语言配置
-    @Getter
-    private String language;
 
     // 安全配置
     @Getter
@@ -158,7 +154,8 @@ public class ConfigManager {
     }
 
     public String getSystemPrompt() {
-        return llmConfigManager.getSystemPromptByLanguage(isChinese(), getDefaultSystemPrompt());
+        String prompt = llmConfigManager.getSystemPrompt();
+        return prompt != null && !prompt.isBlank() ? prompt : getDefaultSystemPrompt();
     }
 
     public String getLlmApiKey() {
@@ -206,11 +203,11 @@ public class ConfigManager {
     }
 
     public String getAgentSystemPrompt() {
-        return llmConfigManager.getAgentSystemPromptByLanguage(isChinese(), "");
+        return llmConfigManager.getAgentSystemPrompt();
     }
 
     public String getVerdictPrompt() {
-        return llmConfigManager.getVerdictPromptByLanguage(isChinese(), "");
+        return llmConfigManager.getVerdictPrompt();
     }
 
     public int getReactBatchMaxRounds() {
@@ -366,7 +363,7 @@ public class ConfigManager {
 
         // 插件设置（主配置保留部分）
         this.debugMode = config.getBoolean("settings.debug_mode", false);
-        this.language = config.getString("settings.language", "zh");
+        LanguageRegistry.configure(config.getString("settings.language", LanguageRegistry.defaultCode()));
         this.enableChatCommand = config.getBoolean("settings.enable_chat_command", true);
         this.enableTrigger = config.getBoolean("settings.enable_trigger", true);
         String keywordsStr = config.getString("settings.trigger_keywords", "@kila,@ai,@zm");
@@ -389,8 +386,8 @@ public class ConfigManager {
         // 消息格式配置
         this.aiName = config.getString("messages.ai_name", "Kilacraft-AI");
         this.aiPrefix = config.getString("messages.ai_prefix", "§7[Kilacraft-AI] §f");
-        this.thinkingMessage = getLocalizedString(config, "messages.thinking_message", "正在思考中...");
-        this.searchingMessage = getLocalizedString(config, "messages.searching_message", "正在联网搜索...");
+        this.thinkingMessage = LocalizedConfigUtil.getString(config, "messages.thinking_message", "正在思考中...");
+        this.searchingMessage = LocalizedConfigUtil.getString(config, "messages.searching_message", "正在联网搜索...");
 
         // 安全配置
         this.securityPlayerIsolationEnabled = config.getBoolean("security.player_isolation.enabled", true);
@@ -431,17 +428,18 @@ public class ConfigManager {
         this.serverOpsBackupRetentionPerFile = Math.max(1, Math.min(100, config.getInt("server_ops.backup.retention_per_file", 10)));
         this.serverOpsBackupRetentionDays = Math.max(1, Math.min(365, config.getInt("server_ops.backup.retention_days", 30)));
 
-        // 加载子 Manager 配置（语言已从主配置读取，传递给需要语言感知的子 Manager）
+        // 加载子 Manager 配置（当前语言已注册到 LanguageRegistry，子 Manager 通过 profile 读取）
         llmConfigManager.loadConfig();
-        knowledgeConfigManager.loadConfig(this.language);
-        greetingConfigManager.loadConfig(this.language);
+        knowledgeConfigManager.loadConfig();
+        greetingConfigManager.loadConfig();
         outputConfigManager.loadConfig();
         webConfigManager.loadConfig();
 
         // 加载内置词汇表（语言变化时重新加载）
-        if (vocabularyLoadedLanguage == null || !vocabularyLoadedLanguage.equals(this.language)) {
+        String languageCode = LanguageRegistry.current().code();
+        if (vocabularyLoadedLanguage == null || !vocabularyLoadedLanguage.equals(languageCode)) {
             this.internalDictionaryWords = loadInternalVocabulary();
-            vocabularyLoadedLanguage = this.language;
+            vocabularyLoadedLanguage = languageCode;
         }
 
         if (this.internalDictionaryWords == null) {
@@ -477,42 +475,10 @@ public class ConfigManager {
     }
 
     /**
-     * 检查当前语言是否为中文
-     */
-    public boolean isChinese() {
-        return "zh".equals(language);
-    }
-
-    /**
-     * 语言与思考要求指令（中文模式）——所有 LLM 调用的 system 尾部追加（纯静态，不破坏缓存前缀）
-     */
-    public static final String LANGUAGE_DIRECTIVE_ZH = "[语言与思考要求] 你的思考过程与最终输出必须始终使用中文。思考过程用自己的话简述判断依据，禁止大段逐字复述系统提示、技能描述或 JSON 结构原文（必要时可简短引用关键规则、参数名等精确词汇）；最终回复（含 JSON 输出）只出现在最终输出中，思考过程中不得出现最终输出内容。";
-
-    /**
-     * 语言与思考要求指令（英文模式，同 {@link #LANGUAGE_DIRECTIVE_ZH} 语义）
-     */
-    public static final String LANGUAGE_DIRECTIVE_EN = "[Language & Thinking Requirements] Your reasoning and final output must always be in English. State the basis of your judgments in your own words when thinking; do not reproduce long verbatim excerpts of system prompts, skill descriptions, or JSON structures (brief quotes of key rules, parameter names, or other precise terms are allowed when necessary). The final reply (including any JSON output) must appear only in the final output, never inside your reasoning.";
-
-    /**
-     * 获取 AI 语言与思考要求指令（所有 LLM 调用通用，经 GenericLLMProvider.buildRequestBody 追加到 system 尾部）。
-     *
-     * <p>约束两层：①思考过程与最终输出的语言必须跟随服务器配置语言（思考流不受输出层约束，
-     * 不显式约束时推理模型常以英语思考——trace 实证）；②思考表达规范：不复述提示词/技能描述/JSON
-     * 结构原文、最终输出不入思考（防 answer-in-reasoning 双倍 token 与提示词暴露）。
-     * 指令按服务器语言模式静态选择（不随玩家/请求变化），不破坏 system 前缀缓存。</p>
-     *
-     * @return 语言与思考要求指令（zh/en）
-     */
-    public String getLanguageDirective() {
-        // TODO 未来支持更多语言时，在此扩展
-        return "zh".equals(language) ? LANGUAGE_DIRECTIVE_ZH : LANGUAGE_DIRECTIVE_EN;
-    }
-
-    /**
      * 获取默认系统提示词（当 llm.yml 未配置时的回退值）
      */
     private String getDefaultSystemPrompt() {
-        if (!isChinese()) {
+        if (!LanguageRegistry.current().sourceLanguage()) {
             return """
                     You are the AI assistant of this Minecraft server, currently chatting with a player. Please respond in a concise and plain manner, no more than 150 words. You may mention Minecraft-related content. Do not address the player by name in your responses. Do not use exclamation marks or exaggerated tone.
                     [Operation Declaration Rules] You must NOT claim that you have executed any in-game operations unless you receive explicit success information from the skill system. Strictly avoid using phrases like "I'll help you", "already done", "success" or any other wording that implies an operation has been completed when there is no execution result.
@@ -553,29 +519,14 @@ public class ConfigManager {
                 return;
             }
 
-            String prefix = "en".equals(this.language) ? "internal/vocabulary/en/" : "internal/vocabulary/";
-
+            LanguageProfile profile = LanguageRegistry.current();
+            String prefix = profile.vocabularyPrefix();
             try (JarFile jar = new JarFile(jarFile)) {
-                Enumeration<JarEntry> entries = jar.entries();
-
-                while (entries.hasMoreElements()) {
-                    JarEntry entry = entries.nextElement();
-                    String name = entry.getName();
-
-                    if (name.startsWith(prefix) && name.endsWith(".txt") && !entry.isDirectory()) {
-                        String relativePath = name.substring(prefix.length());
-                        if (relativePath.contains("/")) continue;
-
-                        try (InputStream is = plugin.getResource(name); BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                String trimmedLine = line.trim();
-                                if (!trimmedLine.isEmpty()) {
-                                    words.add(trimmedLine);
-                                }
-                            }
-                        }
-                    }
+                int loadedFiles = readVocabularyEntries(jar, prefix, words);
+                String fallbackPrefix = profile.fallbackVocabularyPrefix();
+                if (loadedFiles == 0 && !prefix.equals(fallbackPrefix)) {
+                    PluginLoggerUtil.warn("配置管理", I18nService.tr("内置词汇表目录 {} 不存在，回退为 {}", prefix, fallbackPrefix));
+                    readVocabularyEntries(jar, fallbackPrefix, words);
                 }
             }
         } catch (java.net.URISyntaxException e) {
@@ -585,19 +536,34 @@ public class ConfigManager {
         }
     }
 
-    /**
-     * 按语言读取配置中的本地化字符串
-     * <p>用于主配置文件中仍需本地化的字段（如 messages.thinking_message、messages.searching_message）。</p>
-     */
-    private String getLocalizedString(FileConfiguration config, String key, String fallbackDefault) {
-        String lang = this.language;
-        if ("en".equals(lang)) {
-            String enKey = key + "_en";
-            String enValue = config.getString(enKey, "");
-            if (!enValue.isEmpty()) {
-                return enValue;
+    private int readVocabularyEntries(JarFile jar, String prefix, List<String> words) throws IOException {
+        int loadedFiles = 0;
+        Enumeration<JarEntry> entries = jar.entries();
+        while (entries.hasMoreElements()) {
+            JarEntry entry = entries.nextElement();
+            String name = entry.getName();
+            if (!name.startsWith(prefix) || !name.endsWith(".txt") || entry.isDirectory()) {
+                continue;
             }
+            String relativePath = name.substring(prefix.length());
+            if (relativePath.contains("/")) {
+                continue;
+            }
+            InputStream resource = plugin.getResource(name);
+            if (resource == null) {
+                continue;
+            }
+            try (InputStream is = resource; BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String trimmedLine = line.trim();
+                    if (!trimmedLine.isEmpty()) {
+                        words.add(trimmedLine);
+                    }
+                }
+            }
+            loadedFiles++;
         }
-        return config.getString(key, fallbackDefault);
+        return loadedFiles;
     }
 }

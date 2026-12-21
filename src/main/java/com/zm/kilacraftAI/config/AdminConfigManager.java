@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.LLMCompatibilityResolver;
@@ -112,15 +113,9 @@ public class AdminConfigManager {
     @Getter
     private volatile String diagnosticSystemPrompt;
     @Getter
-    private volatile String diagnosticSystemPromptEn;
-    @Getter
     private volatile String autoModeInstruction;
     @Getter
     private volatile String manualModeInstruction;
-    @Getter
-    private volatile String autoModeInstructionEn;
-    @Getter
-    private volatile String manualModeInstructionEn;
 
     // 推理模型专用 HTTP 客户端
     // 通过 GenericLLMProvider.httpClient.newBuilder() 派生：共用调度器与连接池，只是超时更长
@@ -198,12 +193,9 @@ public class AdminConfigManager {
         loadNotificationConfig();
 
         // 加载 AI 诊断提示词配置（留空使用代码默认值）
-        diagnosticSystemPrompt = config.getString("prompts.system_prompt", "");
-        diagnosticSystemPromptEn = config.getString("prompts.system_prompt_en", "");
-        autoModeInstruction = config.getString("prompts.auto_mode_instruction", "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议");
-        manualModeInstruction = config.getString("prompts.manual_mode_instruction", "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
-        autoModeInstructionEn = config.getString("prompts.auto_mode_instruction_en", "");
-        manualModeInstructionEn = config.getString("prompts.manual_mode_instruction_en", "");
+        diagnosticSystemPrompt = LocalizedConfigUtil.getString(config, "prompts.system_prompt", "");
+        autoModeInstruction = LocalizedConfigUtil.getString(config, "prompts.auto_mode_instruction", "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议");
+        manualModeInstruction = LocalizedConfigUtil.getString(config, "prompts.manual_mode_instruction", "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
 
         // 计算诊断模型来源（优先级：admin 显式 > llm 回退 > 无）
         if (isApiKeyValid(thinkingApiKey)) {
@@ -314,59 +306,9 @@ public class AdminConfigManager {
     }
 
     /**
-     * 按语言获取诊断 System Prompt
-     *
-     * @param isChinese       是否中文模式
-     * @param fallbackDefault 回退默认值
-     * @return 诊断 System Prompt
+     * 获取诊断 System Prompt，配置为空时回退给定默认值
      */
-    public String getDiagnosticSystemPromptByLanguage(boolean isChinese, String fallbackDefault) {
-        if (!isChinese) {
-            if (diagnosticSystemPromptEn != null && !diagnosticSystemPromptEn.isBlank()) {
-                return diagnosticSystemPromptEn;
-            }
-        }
-        if (diagnosticSystemPrompt != null && !diagnosticSystemPrompt.isBlank()) {
-            return diagnosticSystemPrompt;
-        }
-        return fallbackDefault;
-    }
-
-    /**
-     * 按语言获取 auto 模式职责描述
-     *
-     * @param isChinese       是否中文模式
-     * @param fallbackDefault 回退默认值
-     * @return auto 模式职责描述
-     */
-    public String getAutoModeInstructionByLanguage(boolean isChinese, String fallbackDefault) {
-        if (!isChinese) {
-            if (autoModeInstructionEn != null && !autoModeInstructionEn.isBlank()) {
-                return autoModeInstructionEn;
-            }
-        }
-        if (autoModeInstruction != null && !autoModeInstruction.isBlank()) {
-            return autoModeInstruction;
-        }
-        return fallbackDefault;
-    }
-
-    /**
-     * 按语言获取 manual 模式职责描述
-     *
-     * @param isChinese       是否中文模式
-     * @param fallbackDefault 回退默认值
-     * @return manual 模式职责描述
-     */
-    public String getManualModeInstructionByLanguage(boolean isChinese, String fallbackDefault) {
-        if (!isChinese) {
-            if (manualModeInstructionEn != null && !manualModeInstructionEn.isBlank()) {
-                return manualModeInstructionEn;
-            }
-        }
-        if (manualModeInstruction != null && !manualModeInstruction.isBlank()) {
-            return manualModeInstruction;
-        }
-        return fallbackDefault;
+    public String getDiagnosticSystemPromptOrDefault(String fallbackDefault) {
+        return diagnosticSystemPrompt != null && !diagnosticSystemPrompt.isBlank() ? diagnosticSystemPrompt : fallbackDefault;
     }
 }

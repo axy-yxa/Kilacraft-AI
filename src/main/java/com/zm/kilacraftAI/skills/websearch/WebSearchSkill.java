@@ -6,6 +6,7 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.config.WebConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.service.websearch.SearchProvider;
 import com.zm.kilacraftAI.service.websearch.SearchResult;
 import com.zm.kilacraftAI.service.websearch.provider.*;
@@ -171,12 +172,12 @@ public class WebSearchSkill implements Skill {
      */
     private SearchProvider selectProvider(WebConfigManager cm) {
         String config = cm.getSearchProvider();
-        boolean isChinese = I18nService.isZh();
+        boolean preferDomestic = LanguageRegistry.current().preferDomesticProviders();
 
         if ("auto".equalsIgnoreCase(config)) {
-            // auto 模式：按语言遍历对应列表，返回首个已配置的
+            // auto 模式：按语言偏好遍历对应列表，返回首个已配置的
             for (SearchProvider p : providers) {
-                if (isDomestic(p.getProviderName()) == isChinese && p.isConfigured()) {
+                if (isDomestic(p.getProviderName()) == preferDomestic && p.isConfigured()) {
                     return p;
                 }
             }

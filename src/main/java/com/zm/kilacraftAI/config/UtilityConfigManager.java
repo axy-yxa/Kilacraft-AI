@@ -2,7 +2,7 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -23,13 +23,9 @@ public class UtilityConfigManager {
     private final KilacraftAI plugin;
 
     private volatile String notifySystemPrompt = "";
-    private volatile String notifySystemPromptEn = "";
     private volatile String notifyUserPrompt = "";
-    private volatile String notifyUserPromptEn = "";
     private volatile String broadcastSystemPrompt = "";
-    private volatile String broadcastSystemPromptEn = "";
     private volatile String broadcastUserPrompt = "";
-    private volatile String broadcastUserPromptEn = "";
 
     public UtilityConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
@@ -43,14 +39,10 @@ public class UtilityConfigManager {
         }
         FileConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
 
-        this.notifySystemPrompt = yaml.getString("utility.prompts.notify_system_prompt", "");
-        this.notifySystemPromptEn = yaml.getString("utility.prompts.notify_system_prompt_en", "");
-        this.notifyUserPrompt = yaml.getString("utility.prompts.notify_user_prompt", "");
-        this.notifyUserPromptEn = yaml.getString("utility.prompts.notify_user_prompt_en", "");
-        this.broadcastSystemPrompt = yaml.getString("utility.prompts.broadcast_system_prompt", "");
-        this.broadcastSystemPromptEn = yaml.getString("utility.prompts.broadcast_system_prompt_en", "");
-        this.broadcastUserPrompt = yaml.getString("utility.prompts.broadcast_user_prompt", "");
-        this.broadcastUserPromptEn = yaml.getString("utility.prompts.broadcast_user_prompt_en", "");
+        this.notifySystemPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.notify_system_prompt", "");
+        this.notifyUserPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.notify_user_prompt", "");
+        this.broadcastSystemPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.broadcast_system_prompt", "");
+        this.broadcastUserPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.broadcast_user_prompt", "");
     }
 
     public void reload() {
@@ -59,18 +51,18 @@ public class UtilityConfigManager {
     }
 
     public String getNotifySystemPrompt() {
-        return I18nService.isZh() ? notifySystemPrompt : notifySystemPromptEn;
+        return notifySystemPrompt;
     }
 
     public String getNotifyUserPrompt() {
-        return I18nService.isZh() ? notifyUserPrompt : notifyUserPromptEn;
+        return notifyUserPrompt;
     }
 
     public String getBroadcastSystemPrompt() {
-        return I18nService.isZh() ? broadcastSystemPrompt : broadcastSystemPromptEn;
+        return broadcastSystemPrompt;
     }
 
     public String getBroadcastUserPrompt() {
-        return I18nService.isZh() ? broadcastUserPrompt : broadcastUserPromptEn;
+        return broadcastUserPrompt;
     }
 }

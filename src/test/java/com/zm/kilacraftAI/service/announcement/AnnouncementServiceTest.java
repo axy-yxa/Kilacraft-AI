@@ -2,7 +2,8 @@ package com.zm.kilacraftAI.service.announcement;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.config.ConfigManager;
-import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,10 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -73,7 +71,7 @@ class AnnouncementServiceTest {
 
         @Override
         String fetchBody(Source source) {
-            boolean isPrimary = (I18nService.isZh() ? Source.GITEE : Source.GITHUB) == source;
+            boolean isPrimary = (LanguageRegistry.current().preferredUpdateSource() == LanguageProfile.UpdateSource.GITEE ? Source.GITEE : Source.GITHUB) == source;
             fetchCalls.incrementAndGet();
             if (fetchDelayMs > 0) {
                 try {

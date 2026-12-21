@@ -7,7 +7,8 @@ import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.common.util.TextWidthUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.db.dao.ServerEventDao;
-import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.model.event.ServerEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -130,7 +131,7 @@ public class UpdateChecker {
      * @return 最新版本信息，请求失败时返回 null
      */
     public ReleaseInfo fetchLatestRelease() {
-        ReleaseSource source = I18nService.isZh() ? ReleaseSource.GITEE : ReleaseSource.GITHUB;
+        ReleaseSource source = preferredSource();
         return fetchRelease(source.latestUrl, source);
     }
 
@@ -144,7 +145,7 @@ public class UpdateChecker {
      */
     public ReleaseInfo fetchReleaseByTag(String tag) {
         if (tag == null || tag.isBlank()) return null;
-        ReleaseSource source = I18nService.isZh() ? ReleaseSource.GITEE : ReleaseSource.GITHUB;
+        ReleaseSource source = preferredSource();
         String url = String.format(source.tagUrlTemplate, tag);
         return fetchRelease(url, source);
     }
@@ -158,7 +159,7 @@ public class UpdateChecker {
      * @return 版本列表，请求失败时返回空列表
      */
     public List<ReleaseInfo> fetchReleases(int limit) {
-        ReleaseSource source = I18nService.isZh() ? ReleaseSource.GITEE : ReleaseSource.GITHUB;
+        ReleaseSource source = preferredSource();
         String url = String.format(source.listUrlTemplate, Math.max(1, Math.min(limit, 30)));
         HttpURLConnection conn = null;
         try {
@@ -454,6 +455,10 @@ public class UpdateChecker {
      * 版本信息（来源无关）
      */
     public record ReleaseInfo(String tagName, String name, String htmlUrl, String publishedAt, String body) {
+    }
+
+    private static ReleaseSource preferredSource() {
+        return LanguageRegistry.current().preferredUpdateSource() == LanguageProfile.UpdateSource.GITEE ? ReleaseSource.GITEE : ReleaseSource.GITHUB;
     }
 
     /**

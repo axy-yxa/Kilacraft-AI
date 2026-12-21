@@ -2,6 +2,8 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
+import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -82,9 +84,9 @@ public class WatchConfigManager {
         this.maxEventWatches = Math.max(1, yaml.getInt("watch.max_event_watches", 5));
         this.maxWatchesGlobal = Math.max(1, yaml.getInt("watch.max_watches_global", 200));
         this.triggerCooldownSeconds = Math.max(0, yaml.getInt("watch.trigger_cooldown_seconds", 30));
-        // 按语言取键（对齐 GreetingConfigManager 的中英分键模式），回退默认按语言选中/英
-        boolean isZh = plugin.getConfigManager() != null && "zh".equals(plugin.getConfigManager().getLanguage());
-        this.triggerActionPrompt = yaml.getString(isZh ? "watch.trigger_action_prompt" : "watch.trigger_action_prompt_en", isZh ? DEFAULT_TRIGGER_ACTION_PROMPT : DEFAULT_TRIGGER_ACTION_PROMPT_EN);
+        // 按当前语言取键，回退默认按语言选择中/英
+        boolean sourceLanguage = LanguageRegistry.current().sourceLanguage();
+        this.triggerActionPrompt = LocalizedConfigUtil.getString(yaml, "watch.trigger_action_prompt", sourceLanguage ? DEFAULT_TRIGGER_ACTION_PROMPT : DEFAULT_TRIGGER_ACTION_PROMPT_EN);
     }
 
     public void reload() {

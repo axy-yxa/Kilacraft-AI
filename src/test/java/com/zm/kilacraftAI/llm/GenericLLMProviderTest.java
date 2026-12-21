@@ -1,11 +1,11 @@
 package com.zm.kilacraftAI.llm;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
 import com.zm.kilacraftAI.common.exception.EmptyResponseException;
 import com.zm.kilacraftAI.common.exception.LLMException;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import org.junit.jupiter.api.AfterAll;
@@ -17,7 +17,6 @@ import org.mockito.MockedStatic;
 import java.io.StringReader;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.Deque;
 import java.util.UUID;
 import java.util.logging.Logger;
 
@@ -41,8 +40,8 @@ class GenericLLMProviderTest {
 
     @BeforeAll
     static void setUp() {
+        LanguageRegistry.configure("zh");
         ConfigManager cm = mock(ConfigManager.class);
-        when(cm.getLanguageDirective()).thenReturn(ConfigManager.LANGUAGE_DIRECTIVE_ZH);
         KilacraftAI plugin = mock(KilacraftAI.class);
         when(plugin.getConfigManager()).thenReturn(cm);
         when(plugin.getLogger()).thenReturn(Logger.getGlobal());
@@ -54,6 +53,7 @@ class GenericLLMProviderTest {
     @AfterAll
     static void tearDown() {
         staticMock.close();
+        LanguageRegistry.configure("zh");
         if (provider != null) provider.shutdown();
     }
 
@@ -68,8 +68,7 @@ class GenericLLMProviderTest {
     }
 
     private String parseSSE(Response response, AIResponseHandler handler) throws Throwable {
-        Method m = GenericLLMProvider.class.getDeclaredMethod("parseSSEStream", Response.class, AIResponseHandler.class, java.util.UUID.class,
-            com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, boolean.class, boolean.class);
+        Method m = GenericLLMProvider.class.getDeclaredMethod("parseSSEStream", Response.class, AIResponseHandler.class, java.util.UUID.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, boolean.class, boolean.class);
         m.setAccessible(true);
         try {
             // 不带服务端工具、不允许空结果：与普通对话以外的调用一致
@@ -91,12 +90,32 @@ class GenericLLMProviderTest {
 
     private AIResponseHandler noopHandler() {
         return new AIResponseHandler() {
-            @Override public UUID getPlayerId() { return null; }
-            @Override public String getPlayerName() { return "test"; }
-            @Override public void showResponse(String response) { }
-            @Override public void showStreamChunk(String chunk, String currentMessage) { }
-            @Override public void handleError(String errorMessage) { }
-            @Override public boolean isStreamOutputEnabled() { return false; }
+            @Override
+            public UUID getPlayerId() {
+                return null;
+            }
+
+            @Override
+            public String getPlayerName() {
+                return "test";
+            }
+
+            @Override
+            public void showResponse(String response) {
+            }
+
+            @Override
+            public void showStreamChunk(String chunk, String currentMessage) {
+            }
+
+            @Override
+            public void handleError(String errorMessage) {
+            }
+
+            @Override
+            public boolean isStreamOutputEnabled() {
+                return false;
+            }
         };
     }
 
@@ -181,8 +200,7 @@ class GenericLLMProviderTest {
     @Test
     @DisplayName("正常 SSE 流 → 返回非空 content")
     void normalStreamReturnsContent() throws Throwable {
-        String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n"
-                   + "data: [DONE]\n\n";
+        String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n" + "data: [DONE]\n\n";
         Response response = mockResponse(sse);
         String result = parseSSE(response, noopHandler());
         assertFalse(result.isEmpty(), "正常响应应返回非空内容");
@@ -210,8 +228,7 @@ class GenericLLMProviderTest {
         org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
         when(player.getUniqueId()).thenReturn(java.util.UUID.randomUUID());
 
-        Method m = GenericLLMProvider.class.getDeclaredMethod("isThinkingEnabled",
-                org.bukkit.entity.Player.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
+        Method m = GenericLLMProvider.class.getDeclaredMethod("isThinkingEnabled", org.bukkit.entity.Player.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class);
         m.setAccessible(true);
         // 即使总开关+per-player 全开，SUGGESTION 也强制关闭
         assertFalse((Boolean) m.invoke(provider, player, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.SUGGESTION));
@@ -228,28 +245,32 @@ class GenericLLMProviderTest {
         m.invoke(provider, body, false);
     }
 
-    @Test @DisplayName("disableThinking: Group1 — MiMo/DeepSeekV4/GLM4.5/Kimi → object enabled")
+    @Test
+    @DisplayName("disableThinking: Group1 — MiMo/DeepSeekV4/GLM4.5/Kimi → object enabled")
     void disableThinkingGroup1() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinking("mimo-123", body);
         assertEquals("disabled", body.getAsJsonObject("thinking").get("type").getAsString());
     }
 
-    @Test @DisplayName("disableThinking: Group2 — Qwen3 → enable_thinking=false")
+    @Test
+    @DisplayName("disableThinking: Group2 — Qwen3 → enable_thinking=false")
     void disableThinkingGroup2() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinking("qwen3-turbo", body);
         assertFalse(body.get("enable_thinking").getAsBoolean());
     }
 
-    @Test @DisplayName("disableThinking: Group3 — Grok-4 → reasoning_effort=none")
+    @Test
+    @DisplayName("disableThinking: Group3 — Grok-4 → reasoning_effort=none")
     void disableThinkingGroup3() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinking("grok-4-mini", body);
         assertEquals("none", body.get("reasoning_effort").getAsString());
     }
 
-    @Test @DisplayName("disableThinking: Group4 — Doubao → thinking=disabled")
+    @Test
+    @DisplayName("disableThinking: Group4 — Doubao → thinking=disabled")
     void disableThinkingGroup4() {
         assertDoesNotThrow(() -> {
             com.google.gson.JsonObject body = new com.google.gson.JsonObject();
@@ -258,7 +279,8 @@ class GenericLLMProviderTest {
         });
     }
 
-    @Test @DisplayName("disableThinking: 默认关闭的模型（deepseek-chat/gpt-4o）→ 不注入参数")
+    @Test
+    @DisplayName("disableThinking: 默认关闭的模型（deepseek-chat/gpt-4o）→ 不注入参数")
     void disableThinkingNoOp() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinking("deepseek-chat", body);
@@ -276,29 +298,32 @@ class GenericLLMProviderTest {
         m.invoke(provider, body, true);
     }
 
-    @Test @DisplayName("深度思考开启: Group1（DeepSeek V4）→ 不注入关闭参数（模型默认思考）")
+    @Test
+    @DisplayName("深度思考开启: Group1（DeepSeek V4）→ 不注入关闭参数（模型默认思考）")
     void thinkingEnabledGroup1() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinkingEnabled("deepseek-v4", body);
         assertFalse(body.has("thinking"), "深度思考开启时不应注入 thinking disabled");
     }
 
-    @Test @DisplayName("深度思考开启: Group2（Qwen3）→ 不注入 enable_thinking=false")
+    @Test
+    @DisplayName("深度思考开启: Group2（Qwen3）→ 不注入 enable_thinking=false")
     void thinkingEnabledGroup2() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinkingEnabled("qwen3-turbo", body);
         assertFalse(body.has("enable_thinking"), "深度思考开启时不应注入 enable_thinking=false");
     }
 
-    @Test @DisplayName("深度思考开启: Group3（Grok-4）→ 注入 reasoning_effort=medium（中等强度）")
+    @Test
+    @DisplayName("深度思考开启: Group3（Grok-4）→ 注入 reasoning_effort=medium（中等强度）")
     void thinkingEnabledGroup3() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinkingEnabled("grok-4-mini", body);
-        assertEquals("medium", body.get("reasoning_effort").getAsString(),
-                "深度思考开启时 Grok 应注入 reasoning_effort=medium（§5.7 thinkingLevel=1 语义）");
+        assertEquals("medium", body.get("reasoning_effort").getAsString(), "深度思考开启时 Grok 应注入 reasoning_effort=medium（§5.7 thinkingLevel=1 语义）");
     }
 
-    @Test @DisplayName("深度思考开启: 非分组模型（deepseek-chat）→ 不注入任何参数（静默 no-op）")
+    @Test
+    @DisplayName("深度思考开启: 非分组模型（deepseek-chat）→ 不注入任何参数（静默 no-op）")
     void thinkingEnabledNoOp() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeDisableThinkingEnabled("deepseek-chat", body);
@@ -313,28 +338,32 @@ class GenericLLMProviderTest {
         m.invoke(provider, model, body);
     }
 
-    @Test @DisplayName("enableThinking: DeepSeek → object enabled")
+    @Test
+    @DisplayName("enableThinking: DeepSeek → object enabled")
     void enableThinkingDeepSeek() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeEnableThinking("deepseek-v4", body);
         assertEquals("enabled", body.getAsJsonObject("thinking").get("type").getAsString());
     }
 
-    @Test @DisplayName("enableThinking: Qwen3 → enable_thinking=true")
+    @Test
+    @DisplayName("enableThinking: Qwen3 → enable_thinking=true")
     void enableThinkingQwen3() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeEnableThinking("qwen3-max", body);
         assertTrue(body.get("enable_thinking").getAsBoolean());
     }
 
-    @Test @DisplayName("enableThinking: Grok-4 → reasoning_effort=high")
+    @Test
+    @DisplayName("enableThinking: Grok-4 → reasoning_effort=high")
     void enableThinkingGrok4() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeEnableThinking("grok-4", body);
         assertEquals("high", body.get("reasoning_effort").getAsString());
     }
 
-    @Test @DisplayName("enableThinking: Doubao → thinking=enabled")
+    @Test
+    @DisplayName("enableThinking: Doubao → thinking=enabled")
     void enableThinkingDoubao() {
         assertDoesNotThrow(() -> {
             com.google.gson.JsonObject body = new com.google.gson.JsonObject();
@@ -343,14 +372,16 @@ class GenericLLMProviderTest {
         });
     }
 
-    @Test @DisplayName("enableThinking: 始终思考模型（deepseek-reasoner/o-series）→ 不注入")
+    @Test
+    @DisplayName("enableThinking: 始终思考模型（deepseek-reasoner/o-series）→ 不注入")
     void enableThinkingNoOp() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         invokeEnableThinking("o1", body);
         assertEquals(0, body.size());
     }
 
-    @Test @DisplayName("兼容旧版思考模型后启用 DeepSeek V4 思考模式")
+    @Test
+    @DisplayName("兼容旧版思考模型后启用 DeepSeek V4 思考模式")
     void resolveLegacyThinkingModel() throws Throwable {
         com.google.gson.JsonObject body = new com.google.gson.JsonObject();
         String model = LLMCompatibilityResolver.resolveModel("deepseek-reasoner");
@@ -366,16 +397,14 @@ class GenericLLMProviderTest {
         var f = GenericLLMProvider.class.getDeclaredField("cachedModel");
         f.setAccessible(true);
         f.set(provider, "deepseek-chat");
-        Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody",
-            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
-            AIResponseHandler.class);
+        Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, AIResponseHandler.class);
         m.setAccessible(true);
         // player 传 null：跳过动态上下文采集，仅测顶层 body 字段
-        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, userMsg, null, new java.util.ArrayDeque<>(),
-            "system-prompt", null, jsonMode, null, null)).body();
+        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, userMsg, null, new java.util.ArrayDeque<>(), "system-prompt", null, jsonMode, null, null)).body();
     }
 
-    @Test @DisplayName("buildRequestBody: JSON 模式 → response_format + 不设 max_tokens")
+    @Test
+    @DisplayName("buildRequestBody: JSON 模式 → response_format + 不设 max_tokens")
     void buildBodyJsonMode() throws Throwable {
         com.google.gson.JsonObject body = invokeBuild("query", true);
         assertEquals("deepseek-chat", body.get("model").getAsString());
@@ -384,7 +413,8 @@ class GenericLLMProviderTest {
         assertTrue(body.get("stream").getAsBoolean());
     }
 
-    @Test @DisplayName("buildRequestBody: 非 JSON 模式 → 无 response_format + 有 max_tokens")
+    @Test
+    @DisplayName("buildRequestBody: 非 JSON 模式 → 无 response_format + 有 max_tokens")
     void buildBodyNormalMode() throws Throwable {
         com.google.gson.JsonObject body = invokeBuild("hello", false);
         assertFalse(body.has("response_format"));
@@ -398,37 +428,33 @@ class GenericLLMProviderTest {
     /**
      * 构造 messages 数组：player=null、可指定 systemPrompt / knowledgeContext / history。
      */
-    private com.google.gson.JsonArray buildMessages(String systemPrompt, String knowledgeContext,
-                                                    java.util.Deque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message> history) throws Exception {
+    private com.google.gson.JsonArray buildMessages(String systemPrompt, String knowledgeContext, java.util.Deque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message> history) throws Exception {
         setCached("cachedModel", "m");
         setCached("cachedTemperature", 0.5);
         setCached("cachedMaxTokens", 600);
-        Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody",
-            String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
-            AIResponseHandler.class);
+        Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, AIResponseHandler.class);
         m.setAccessible(true);
-        com.google.gson.JsonObject body = ((GenericLLMProvider.BuiltRequest) m.invoke(provider,
-            "用户的问题", null, history, systemPrompt, knowledgeContext, false, null, null)).body();
+        com.google.gson.JsonObject body = ((GenericLLMProvider.BuiltRequest) m.invoke(provider, "用户的问题", null, history, systemPrompt, knowledgeContext, false, null, null)).body();
         return body.getAsJsonArray("messages");
     }
 
-    @Test @DisplayName("messages 结构: system 纯静态原样透传（不替换任何占位符）+ 语言指令前置；user 含查询；player=null 不注入动态上下文")
+    @Test
+    @DisplayName("messages 结构: system 纯静态原样透传（不替换任何占位符）+ 语言指令前置；user 含查询；player=null 不注入动态上下文")
     void messagesStructurePlayerNull() throws Exception {
         com.google.gson.JsonArray messages = buildMessages("人格设定", null, null);
         assertEquals(2, messages.size(), "无历史时 system+user 两条");
 
         com.google.gson.JsonObject system = messages.get(0).getAsJsonObject();
         assertEquals("system", system.get("role").getAsString());
-        assertEquals(ConfigManager.LANGUAGE_DIRECTIVE_ZH + "\n人格设定", system.get("content").getAsString(),
-            "system 消息原样透传，不替换任何占位符（玩家信息由 user 消息注入），语言与思考要求指令前置注入（缓存前缀起点）");
+        assertEquals(LanguageRegistry.LANGUAGE_DIRECTIVE_ZH + "\n人格设定", system.get("content").getAsString(), "system 消息原样透传，不替换任何占位符（玩家信息由 user 消息注入），语言与思考要求指令前置注入（缓存前缀起点）");
 
         com.google.gson.JsonObject user = messages.get(1).getAsJsonObject();
         assertEquals("user", user.get("role").getAsString());
-        assertEquals("用户的问题", user.get("content").getAsString(),
-            "player=null 不注入动态上下文，user 仅含实际查询");
+        assertEquals("用户的问题", user.get("content").getAsString(), "player=null 不注入动态上下文，user 仅含实际查询");
     }
 
-    @Test @DisplayName("messages 结构: KB 命中时拼到 user 消息、紧贴查询之前")
+    @Test
+    @DisplayName("messages 结构: KB 命中时拼到 user 消息、紧贴查询之前")
     void messagesStructureKnowledgeContext() throws Exception {
         com.google.gson.JsonArray messages = buildMessages("sys", "KB片段", null);
         com.google.gson.JsonObject user = messages.get(1).getAsJsonObject();
@@ -437,7 +463,8 @@ class GenericLLMProviderTest {
         assertTrue(content.contains("用户的问题"), "实际查询在 KB 之后");
     }
 
-    @Test @DisplayName("messages 结构: history 作为 messages[1..N] 夹在 system 与 user 之间，顺序保留")
+    @Test
+    @DisplayName("messages 结构: history 作为 messages[1..N] 夹在 system 与 user 之间，顺序保留")
     void messagesStructureHistoryOrder() throws Exception {
         java.util.Deque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message> history = new java.util.ArrayDeque<>();
         history.addLast(new com.zm.kilacraftAI.service.conversation.ConversationManager.Message("user", "第一轮问"));
@@ -457,9 +484,7 @@ class GenericLLMProviderTest {
     @Test
     @DisplayName("畸形 SSE 行被跳过，正常行仍解析")
     void malformedLineSkipped() throws Throwable {
-        String sse = "data: not-a-json\n\n"
-                   + "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"
-                   + "data: [DONE]\n\n";
+        String sse = "data: not-a-json\n\n" + "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n" + "data: [DONE]\n\n";
         Response response = mockResponse(sse);
         String result = parseSSE(response, noopHandler());
         assertEquals("ok", result);
@@ -491,14 +516,10 @@ class GenericLLMProviderTest {
         setCached("cachedModel", "m");
         setCached("cachedTemperature", 0.5);
         setCached("cachedMaxTokens", 600);
-        java.lang.reflect.Method m = GenericLLMProvider.class.getDeclaredMethod(
-            "buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class,
-            AIResponseHandler.class);
+        java.lang.reflect.Method m = GenericLLMProvider.class.getDeclaredMethod("buildRequestBody", String.class, org.bukkit.entity.Player.class, java.util.Deque.class, String.class, String.class, boolean.class, com.zm.kilacraftAI.common.enums.CacheCallTypeEnum.class, AIResponseHandler.class);
         m.setAccessible(true);
         // player 传 null：跳过动态上下文采集，仅测顶层 body 字段
-        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, "hello", null,
-            new java.util.ArrayDeque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message>(),
-            "sys", null, enableJson, null, null)).body();
+        return ((GenericLLMProvider.BuiltRequest) m.invoke(provider, "hello", null, new java.util.ArrayDeque<com.zm.kilacraftAI.service.conversation.ConversationManager.Message>(), "sys", null, enableJson, null, null)).body();
     }
 
     // ========== disableThinkingIfNeeded（4 组参数格式 + 默认不处理）==========
@@ -509,8 +530,7 @@ class GenericLLMProviderTest {
         for (String model : new String[]{"deepseek-v4", "mimo-7b", "glm-4.5", "kimi-k2"}) {
             com.google.gson.JsonObject body = new com.google.gson.JsonObject();
             invokeDisableThinking(body, model);
-            assertEquals("disabled", body.getAsJsonObject("thinking").get("type").getAsString(),
-                "模型 " + model + " 应注入 thinking:{type:disabled}");
+            assertEquals("disabled", body.getAsJsonObject("thinking").get("type").getAsString(), "模型 " + model + " 应注入 thinking:{type:disabled}");
         }
     }
 
@@ -588,6 +608,7 @@ class GenericLLMProviderTest {
             public int read(char[] cbuf, int off, int len) throws java.io.IOException {
                 throw new java.io.IOException("net error");
             }
+
             @Override
             public void close() {
             }
@@ -601,9 +622,7 @@ class GenericLLMProviderTest {
     @Test
     @DisplayName("parseSSE: usage-only 结束块不影响已解析内容")
     void parseSSEUsageOnlyChunkPreservesContent() throws Throwable {
-        String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n"
-                   + "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"prompt_tokens_details\":{\"cached_tokens\":80}}}\n\n"
-                   + "data: [DONE]\n\n";
+        String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n" + "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"prompt_tokens_details\":{\"cached_tokens\":80}}}\n\n" + "data: [DONE]\n\n";
 
         assertEquals("ok", parseSSE(mockResponse(sse), noopHandler()));
     }
@@ -613,12 +632,33 @@ class GenericLLMProviderTest {
     void parseSSEStreamCallbackInvoked() throws Throwable {
         StringBuilder seen = new StringBuilder();
         AIResponseHandler handler = new AIResponseHandler() {
-            @Override public UUID getPlayerId() { return null; }
-            @Override public String getPlayerName() { return "t"; }
-            @Override public void showResponse(String response) { }
-            @Override public void showStreamChunk(String chunk, String currentMessage) { seen.append(chunk); }
-            @Override public void handleError(String errorMessage) { }
-            @Override public boolean isStreamOutputEnabled() { return true; }
+            @Override
+            public UUID getPlayerId() {
+                return null;
+            }
+
+            @Override
+            public String getPlayerName() {
+                return "t";
+            }
+
+            @Override
+            public void showResponse(String response) {
+            }
+
+            @Override
+            public void showStreamChunk(String chunk, String currentMessage) {
+                seen.append(chunk);
+            }
+
+            @Override
+            public void handleError(String errorMessage) {
+            }
+
+            @Override
+            public boolean isStreamOutputEnabled() {
+                return true;
+            }
         };
         String sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n";
         String result = parseSSE(mockResponse(sse), handler);
@@ -629,12 +669,7 @@ class GenericLLMProviderTest {
     @Test
     @DisplayName("extractCleanContent: 标准 AnalysisSummary 产出（不含规则文本）提取业务内容、排除统计噪音")
     void extractCleanContentStandardInputExcludesStatsNoise() throws Throwable {
-        String prompt = "[用户输入]\n"
-                + "查看一下我有几个家\n\n"
-                + "[执行结果]\n"
-                + "- [SUCCESS] 玩家有 2 个家: jia (world=local_hub), Home (world=local_hub)\n"
-                + "\n"
-                + "[统计] 成功: 1, 失败: 0, 跳过: 0";
+        String prompt = "[用户输入]\n" + "查看一下我有几个家\n\n" + "[执行结果]\n" + "- [SUCCESS] 玩家有 2 个家: jia (world=local_hub), Home (world=local_hub)\n" + "\n" + "[统计] 成功: 1, 失败: 0, 跳过: 0";
 
         String result = extractCleanContent(prompt);
 
@@ -651,12 +686,7 @@ class GenericLLMProviderTest {
     @Test
     @DisplayName("extractCleanContent: 末尾追加规则文本（模拟 suffix 曾在 user 的旧场景）不影响提取结果")
     void extractCleanContentSuffixAppendedDoesNotChangeResult() throws Throwable {
-        String base = "[用户输入]\n"
-                + "查看一下我有几个家\n\n"
-                + "[执行结果]\n"
-                + "- [SUCCESS] 玩家有 2 个家: jia (world=local_hub), Home (world=local_hub)\n"
-                + "\n"
-                + "[统计] 成功: 1, 失败: 0, 跳过: 0";
+        String base = "[用户输入]\n" + "查看一下我有几个家\n\n" + "[执行结果]\n" + "- [SUCCESS] 玩家有 2 个家: jia (world=local_hub), Home (world=local_hub)\n" + "\n" + "[统计] 成功: 1, 失败: 0, 跳过: 0";
         // 模拟 suffix 仍拼在 user 末尾的旧结构（[统计] 之后的规则文本）
         String withSuffix = base + "\n【最强禁令 - 绝对不可违反】\n禁止向玩家透露执行统计信息\n【回复要求】输出不超过400字";
 

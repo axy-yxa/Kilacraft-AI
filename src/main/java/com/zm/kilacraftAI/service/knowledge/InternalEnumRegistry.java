@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.service.knowledge;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -81,8 +82,8 @@ public class InternalEnumRegistry {
                     allKeywords = new ArrayList<>();
                 }
 
-                // 非中文模式下，自动从枚举名提取英文 token 作为补充关键词（支持英文用户模糊匹配）
-                if (!I18nService.isZh()) {
+                // 按当前语言档案决定是否从枚举名提取英文 token 作为补充关键词
+                if (LanguageRegistry.current().appendEnumTokens()) {
                     appendEnumNameTokens(key, allKeywords);
                 }
 

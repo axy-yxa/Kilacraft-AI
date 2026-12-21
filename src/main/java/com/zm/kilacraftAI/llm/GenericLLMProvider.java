@@ -9,17 +9,18 @@ import com.zm.kilacraftAI.common.exception.LLMException;
 import com.zm.kilacraftAI.common.util.LLMResponseUtil;
 import com.zm.kilacraftAI.common.util.LogSnippetUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
-import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.i18n.TextProcessorFactory;
 import com.zm.kilacraftAI.llm.cache.CacheMetricsCollector;
 import com.zm.kilacraftAI.llm.cache.CacheMetricsParser;
 import com.zm.kilacraftAI.llm.cache.CacheMetricsResult;
 import com.zm.kilacraftAI.llm.cache.SSEParseResult;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
+import com.zm.kilacraftAI.service.conversation.SessionKey;
 import com.zm.kilacraftAI.service.player.PlayerMetaCollector;
 import com.zm.kilacraftAI.service.profile.ProfileManager;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
@@ -761,8 +762,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
 
         // 原生联网搜索：只给玩家主动发起的普通对话声明工具，由模型自己决定要不要搜，不发 tool_choice
         DeepSeekServerTools.State nativeSearchState = nativeSearchState();
-        boolean nativeSearch = DeepSeekServerTools.shouldAttach(cacheCallTypeEnum, enableJsonOutput,
-                responseHandler != null && responseHandler.allowsServerTools(), nativeSearchState);
+        boolean nativeSearch = DeepSeekServerTools.shouldAttach(cacheCallTypeEnum, enableJsonOutput, responseHandler != null && responseHandler.allowsServerTools(), nativeSearchState);
         if (nativeSearch) {
             requestBody.add("tools", DeepSeekServerTools.toolsPayload());
         }
@@ -783,7 +783,7 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
         // 对话推荐的技能摘要是半静态内容（跨玩家可变）且位于静态模板之后——指令若追加在末尾会落在
         // 半静态内容之后，权限不同的玩家前缀在技能列表处断裂，指令随尾段一起不进缓存；
         // 前置注入使指令成为所有玩家共享的缓存前缀起点（指令按服务器语言静态选择，全调用通用）
-        String systemPrompt = plugin.getConfigManager().getLanguageDirective() + "\n" + staticSystemPrompt;
+        String systemPrompt = LanguageRegistry.current().languageDirective() + "\n" + staticSystemPrompt;
         JsonObject systemMessage = new JsonObject();
         systemMessage.addProperty("role", MessageRoleEnum.SYSTEM.value());
         systemMessage.addProperty("content", systemPrompt);
@@ -1047,13 +1047,13 @@ public class GenericLLMProvider implements LLMProvider, ThinkingModelCapable {
     /**
      * 解析 SSE 流式响应
      *
-     * @param response        HTTP 响应
-     * @param responseHandler 响应处理器（流式回调）
-     * @param playerId        发起请求的玩家 UUID（用于 STOP_GENERATION 静默取消检测；可为 null）
+     * @param response          HTTP 响应
+     * @param responseHandler   响应处理器（流式回调）
+     * @param playerId          发起请求的玩家 UUID（用于 STOP_GENERATION 静默取消检测；可为 null）
      * @param cacheCallTypeEnum 调用类型（生命周期钩子的事件字段）
-     * @param nativeSearch    本次请求是否声明了服务端工具；声明了才解析工具活动、清理引用标记
-     * @param allowEmpty      空结果是否合法。有些调用的提示词本身就允许模型「没有内容就输出空」（如对话推荐），
-     *                        模型照做时不能当成错误：返回空串、不走错误处理，也不打空响应告警
+     * @param nativeSearch      本次请求是否声明了服务端工具；声明了才解析工具活动、清理引用标记
+     * @param allowEmpty        空结果是否合法。有些调用的提示词本身就允许模型「没有内容就输出空」（如对话推荐），
+     *                          模型照做时不能当成错误：返回空串、不走错误处理，也不打空响应告警
      * @return 解析结果（含完整文本、最后一个 chunk 的 usage 对象、引用与思考内容）
      */
     SSEParseResult parseSSEStream(Response response, AIResponseHandler responseHandler, UUID playerId, CacheCallTypeEnum cacheCallTypeEnum, boolean nativeSearch, boolean allowEmpty) {

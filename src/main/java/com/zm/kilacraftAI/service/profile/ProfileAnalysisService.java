@@ -5,15 +5,14 @@ import com.google.gson.JsonSyntaxException;
 import com.google.gson.reflect.TypeToken;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.CacheCallTypeEnum;
-import com.zm.kilacraftAI.common.util.JsonSafeGetUtil;
-import com.zm.kilacraftAI.common.util.LLMResponseUtil;
-import com.zm.kilacraftAI.common.util.LogSnippetUtil;
-import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
+import com.zm.kilacraftAI.common.util.*;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.db.DatabaseManager;
 import com.zm.kilacraftAI.db.dao.ConversationDao;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.model.profile.PlayerProfile;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
@@ -438,26 +437,10 @@ public class ProfileAnalysisService {
      * 用户可在 database.yml 中自定义提示词，留空则使用内置默认值。</p>
      */
     private String getAnalysisSystemPrompt(PlayerProfile profile) {
-        boolean isChinese = I18nService.isZh();
+        LanguageProfile language = LanguageRegistry.current();
         boolean hasExistingProfile = profile.getExtendedData() != null && !profile.getExtendedData().isEmpty();
-
-        if (hasExistingProfile) {
-            if (isChinese) {
-                String custom = databaseManager.getConfig().getProfileIncrementalSystemPrompt();
-                return (custom != null && !custom.isEmpty()) ? custom : DEFAULT_INCREMENTAL_SYSTEM_PROMPT;
-            } else {
-                String customEn = databaseManager.getConfig().getProfileIncrementalSystemPromptEn();
-                return (customEn != null && !customEn.isEmpty()) ? customEn : DEFAULT_INCREMENTAL_SYSTEM_PROMPT_EN;
-            }
-        } else {
-            if (isChinese) {
-                String custom = databaseManager.getConfig().getProfileAnalysisSystemPrompt();
-                return (custom != null && !custom.isEmpty()) ? custom : DEFAULT_SYSTEM_PROMPT;
-            } else {
-                String customEn = databaseManager.getConfig().getProfileAnalysisSystemPromptEn();
-                return (customEn != null && !customEn.isEmpty()) ? customEn : DEFAULT_SYSTEM_PROMPT_EN;
-            }
-        }
+        String fallback = language.sourceLanguage() ? (hasExistingProfile ? DEFAULT_INCREMENTAL_SYSTEM_PROMPT : DEFAULT_SYSTEM_PROMPT) : (hasExistingProfile ? DEFAULT_INCREMENTAL_SYSTEM_PROMPT_EN : DEFAULT_SYSTEM_PROMPT_EN);
+        return LocalizedConfigUtil.getFromSuffixMap(hasExistingProfile ? databaseManager.getConfig().getProfileIncrementalSystemPrompts() : databaseManager.getConfig().getProfileAnalysisSystemPrompts(), fallback);
     }
 
     /**

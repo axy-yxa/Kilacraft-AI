@@ -4,7 +4,6 @@ import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.MessageUtil;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.OutputConfigManager;
-import com.zm.kilacraftAI.i18n.I18nService;
 import lombok.Getter;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -127,7 +126,7 @@ public class ScoreboardManager {
         List<String> lines = new ArrayList<>();
         String[] rawLines = message.split("\n");
 
-        int maxCharsPerLine = config.getSidebarMaxCharsPerLine(I18nService.isZh());
+        int maxCharsPerLine = config.getSidebarMaxCharsPerLine();
 
         for (String rawLine : rawLines) {
             // 移除颜色代码后再计算可见字符长度

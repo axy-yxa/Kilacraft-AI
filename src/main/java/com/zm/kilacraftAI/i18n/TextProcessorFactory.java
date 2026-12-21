@@ -45,10 +45,7 @@ public final class TextProcessorFactory {
      * 根据当前语言配置创建 TextProcessor
      */
     private static TextProcessor create() {
-        if (I18nService.isZh()) {
-            return new ChineseTextProcessor();
-        }
-        return new EnglishTextProcessor();
+        return LanguageRegistry.current().textProcessorFactory().get();
     }
 
     /**

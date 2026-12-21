@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
+import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -90,18 +91,9 @@ public class KnowledgeConfigManager {
     public KnowledgeConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
         ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
-        // 不在此加载配置：ConfigManager.loadConfig() 会在获知语言后调用 loadConfig(language)
     }
 
     public void loadConfig() {
-        String language = plugin.getConfigManager() != null ? plugin.getConfigManager().getLanguage() : "zh";
-        loadConfig(language);
-    }
-
-    /**
-     * 带语言参数加载配置（由 ConfigManager 在知道语言后调用）
-     */
-    public void loadConfig(String language) {
         this.configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
             return;
@@ -141,14 +133,9 @@ public class KnowledgeConfigManager {
         this.embeddingTimeoutSeconds = yaml.getInt("knowledge.embedding.timeout_seconds", 10);
         this.embeddingCacheEnabled = yaml.getBoolean("knowledge.embedding.cache_enabled", true);
 
-        // 自定义词典配置（按语言选择词汇列表）
+        // 自定义词典配置（按当前语言回退链选择词汇列表）
         this.customDictionaryEnabled = yaml.getBoolean("knowledge.custom_dictionary.enabled", true);
-        if ("en".equals(language)) {
-            List<String> enWords = yaml.getStringList("knowledge.custom_dictionary.words_en");
-            this.customDictionaryWords = !enWords.isEmpty() ? enWords : yaml.getStringList("knowledge.custom_dictionary.words");
-        } else {
-            this.customDictionaryWords = yaml.getStringList("knowledge.custom_dictionary.words");
-        }
+        this.customDictionaryWords = LocalizedConfigUtil.getStringList(yaml, "knowledge.custom_dictionary.words");
     }
 
     /**

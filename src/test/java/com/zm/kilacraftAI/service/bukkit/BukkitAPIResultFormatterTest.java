@@ -2,6 +2,7 @@ package com.zm.kilacraftAI.service.bukkit;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.service.translate.ItemTranslator;
 import org.bukkit.entity.Pose;
 import org.junit.jupiter.api.AfterEach;
@@ -12,16 +13,12 @@ import org.mockito.MockedStatic;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.logging.Logger;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * 姿势显示的国际化回退链：编译基线（1.16.5）之外的姿势常量按界面语言显示，
@@ -39,37 +36,35 @@ class BukkitAPIResultFormatterTest {
     void setUp() {
         plugin = mock(KilacraftAI.class);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
+        LanguageRegistry.configure("zh");
         pluginStatic = mockStatic(KilacraftAI.class);
         pluginStatic.when(KilacraftAI::getInstance).thenReturn(plugin);
-        // 不打桩 getI18nService → 返回 null → I18nService.isZh() 默认为 true，即「中文环境」
     }
 
     @AfterEach
     void tearDown() {
         pluginStatic.close();
+        LanguageRegistry.configure("zh");
     }
 
-    /** 切到英文环境：isZh() 与 tr() 都经 plugin.getI18nService() 取值；tr 不翻译、只把参数填进 {} */
-    private void useEnglish() {
-        I18nService english = mock(I18nService.class);
-        when(english.isChinese()).thenReturn(false);
-        // 可变参数在 Mockito 里是展开的：第 0 个是模板，其余依次是参数
-        when(english.t(anyString(), any(Object[].class))).thenAnswer(inv -> {
-            String out = inv.getArgument(0);
-            for (int i = 1; i < inv.getArguments().length; i++) {
-                out = out.replaceFirst("\\{\\}", java.util.regex.Matcher.quoteReplacement(String.valueOf(inv.getArguments()[i])));
-            }
-            return out;
-        });
+    /**
+     * 切到英文环境：使用出厂翻译表驱动真实的 I18nService
+     */
+    private void useEnglish() throws Exception {
+        LanguageRegistry.configure("en");
+        byte[] table = Files.readAllBytes(Path.of("src/main/resources/i18n/messages_en.yml"));
+        when(plugin.getResource("i18n/messages_en.yml")).thenAnswer(inv -> new ByteArrayInputStream(table));
+        I18nService english = new I18nService(plugin);
+        english.load();
         when(plugin.getI18nService()).thenReturn(english);
     }
 
-    /** 加载一份只含给定条目的姿势对照表；物品表显式给空，避免打 ERROR 日志 */
+    /**
+     * 加载一份只含给定条目的姿势对照表；物品表显式给空，避免打 ERROR 日志
+     */
     private void loadPoseTable(String yaml) {
-        when(plugin.getResource("internal/translate/items_CN.yml")).thenReturn(
-                new ByteArrayInputStream("".getBytes(StandardCharsets.UTF_8)));
-        when(plugin.getResource("internal/translate/poses_CN.yml")).thenReturn(
-                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+        when(plugin.getResource("internal/translate/items_CN.yml")).thenReturn(new ByteArrayInputStream("".getBytes(StandardCharsets.UTF_8)));
+        when(plugin.getResource("internal/translate/poses_CN.yml")).thenReturn(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
         new ItemTranslator().loadTranslationTable();
     }
 
@@ -108,7 +103,7 @@ class BukkitAPIResultFormatterTest {
 
     @Test
     @DisplayName("英文环境：对照表里有也不出中文，显示英文")
-    void englishServerNeverShowsChineseEvenIfTableHasIt() {
+    void englishServerNeverShowsChineseEvenIfTableHasIt() throws Exception {
         useEnglish();
         loadPoseTable("CROAKING: 鸣叫\nSNIFFING: 嗅探\n");
 
@@ -118,7 +113,7 @@ class BukkitAPIResultFormatterTest {
 
     @Test
     @DisplayName("英文环境：编译期已知的姿势显示原有英文译名（模板本身的翻译由 i18n 体系负责）")
-    void englishServerKeepsCuratedEnglishNames() {
+    void englishServerKeepsCuratedEnglishNames() throws Exception {
         useEnglish();
 
         assertTrue(BukkitAPIResultFormatter.formatPose(Pose.FALL_FLYING).endsWith("Elytra flying"));

@@ -14,6 +14,8 @@ import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.config.IntentPromptConfigManager;
 import com.zm.kilacraftAI.handler.AIResponseHandler;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.skills.framework.lifecycle.LifecycleHookRegistry;
@@ -194,8 +196,7 @@ public class SkillIntentRecognizer {
 
         // 生命周期钩子：意图识别开始
         if (caller != null) {
-            LifecycleHookRegistry.getInstance().fireRecognitionStart(new RecognitionEvent(
-                    caller.getUniqueId(), sessionId, userInput, null, false));
+            LifecycleHookRegistry.getInstance().fireRecognitionStart(new RecognitionEvent(caller.getUniqueId(), sessionId, userInput, null, false));
         }
 
         // 构建用户提示词（对话历史走 messages 数组，不拼进文本）
@@ -383,7 +384,7 @@ public class SkillIntentRecognizer {
             return CompletableFuture.completedFuture(null);
         }
         // 关键词短路：明显的确认/取消词直接分类，免 LLM 调用
-        PendingAction keywordMatch = classifyByKeyword(userInput, I18nService.isZh());
+        PendingAction keywordMatch = classifyByKeyword(userInput, LanguageRegistry.current());
         if (keywordMatch != null) {
             PluginLoggerUtil.debug("意图识别", "待确认续体关键词短路：{} → {}", userInput, keywordMatch.getType());
             return CompletableFuture.completedFuture(keywordMatch);
@@ -442,6 +443,10 @@ public class SkillIntentRecognizer {
      * @param zh        是否中文词集
      * @return CONFIRM / CANCEL，或 null（需走 LLM）
      */
+    static PendingAction classifyByKeyword(String userInput, LanguageProfile profile) {
+        return classifyByKeyword(userInput, profile.sourceLanguage());
+    }
+
     static PendingAction classifyByKeyword(String userInput, boolean zh) {
         if (userInput == null || userInput.isBlank()) {
             return null;
@@ -623,9 +628,7 @@ public class SkillIntentRecognizer {
                 }
                 // steps 解析为空：原始有步骤但 skill_name 全无效 → 技能失败；原始无步骤 → 闲聊无效
                 boolean skillFailed = rawStepCount > 0;
-                return TaskPlan.createInvalid(
-                        skillFailed ? I18nService.tr("技能名称无效") : I18nService.tr("非技能请求"),
-                        skillFailed, plan != null ? plan.getReasoning() : readReasoning(json));
+                return TaskPlan.createInvalid(skillFailed ? I18nService.tr("技能名称无效") : I18nService.tr("非技能请求"), skillFailed, plan != null ? plan.getReasoning() : readReasoning(json));
             }
 
             PluginLoggerUtil.warn("意图识别", "响应非 TaskPlan 格式: {}", LogSnippetUtil.truncateForLog(response, 150));

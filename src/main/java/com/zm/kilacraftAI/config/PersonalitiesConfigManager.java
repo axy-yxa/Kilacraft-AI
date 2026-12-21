@@ -26,6 +26,7 @@ public class PersonalitiesConfigManager {
 
     private final KilacraftAI plugin;
     private File personalitiesFile;
+    private String personalitiesFileName = "personalities.yml";
 
     // 人格缓存（人格中文名 -> 提示词）。
     // volatile + 快照替换：loadConfig 先构建完整新 Map，再原子发布，消除"清空再填充"的瞬时空窗。
@@ -49,10 +50,9 @@ public class PersonalitiesConfigManager {
      * 根据当前语言更新配置文件路径，并拷贝对应语言的默认配置
      */
     private void updateConfigFile() {
-        String lang = plugin.getI18nService().getLanguage();
-        String fileName = "zh".equals(lang) ? "personalities.yml" : "personalities_" + lang + ".yml";
+        String fileName = ConfigResourceUtil.resolveLocalizedResource(plugin, "personalities", ".yml");
+        this.personalitiesFileName = fileName;
         this.personalitiesFile = new File(plugin.getDataFolder(), fileName);
-        ConfigResourceUtil.saveDefaultResource(plugin, fileName);
     }
 
     /**
@@ -60,14 +60,8 @@ public class PersonalitiesConfigManager {
      */
     public void loadConfig() {
         try {
-            // 先检查文件是否存在且可读
-            if (!personalitiesFile.exists()) {
-                PluginLoggerUtil.warn("人格配置", "人格配置文件不存在");
-                return;
-            }
-
-            // 每次重新从文件加载，避免 Bukkit 缓存导致重载不生效
-            config = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(personalitiesFile);
+            // JAR 基线 + 数据目录外部覆盖；每次重新加载，避免 Bukkit 缓存导致重载不生效
+            config = ConfigResourceUtil.loadMergedYaml(plugin, personalitiesFileName);
 
             ConfigurationSection section = config.getConfigurationSection("");
             if (section == null || section.getKeys(false).isEmpty()) {

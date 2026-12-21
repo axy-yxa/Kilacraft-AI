@@ -253,13 +253,11 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
 
     /**
      * 解析命令文档路径：按当前语言选择平铺文件（中文 commands.md，其他语言 commands_语言代码.md）。
-     * 不做语言回退——文件不存在时 parser 返回空文档，与其他 i18n 配置一致。
+     * JAR 与数据目录都没有目标语言文件时回退英文模板并告警。
      */
     private static Path resolveCommandDocPath() {
-        Path commandsDir = Paths.get(KilacraftAI.getInstance().getDataFolder().toString(), "commands");
-        String lang = KilacraftAI.getInstance().getI18nService().getLanguage();
-        String fileName = "zh".equals(lang) ? "commands.md" : "commands_" + lang + ".md";
-        return commandsDir.resolve(fileName);
+        String resourcePath = ConfigResourceUtil.resolveLocalizedResource(KilacraftAI.getInstance(), "commands/commands", ".md");
+        return Paths.get(KilacraftAI.getInstance().getDataFolder().toString(), resourcePath);
     }
 
     /**

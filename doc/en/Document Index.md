@@ -1,6 +1,6 @@
 # Kilacraft-AI Document Index
 
-> **Last Updated**: 2026-08-16
+> **Last Updated**: 2026-12-21
 > **Description**: Quick index of all Kilacraft-AI documentation to help you find what you need
 
 ---
@@ -22,6 +22,7 @@
 | [Skill SPI Integration Guide](./Skill%20SPI%20Integration%20Guide) | Custom skill development guide (architecture, interfaces, example code, incl. SkillEntityHelper utility) | Plugin Developers |
 | [Plugin Command Mode Detailed Guide](./Plugin%20Command%20Mode%20Detailed%20Guide) | Third-party plugin integration (callback mechanism, async optimization, MythicMobs) | Plugin Developers |
 | [Lifecycle and Hooks Technical Documentation](./Lifecycle%20and%20Hooks%20Technical%20Documentation) | Full lifecycle of a single AI request, three-layer hook interfaces and event data, third-party integration guide | Plugin Developers, Maintainers |
+| [Internationalization Translation Guide and Glossary](./Internationalization%20Translation%20Guide%20and%20Glossary) | Boundaries of the two i18n systems, translation audit workflow, Chinese-English glossary and checklist for adding a language | Developers, AI coding agents, translators |
 
 ## Technical Reference Documents
 

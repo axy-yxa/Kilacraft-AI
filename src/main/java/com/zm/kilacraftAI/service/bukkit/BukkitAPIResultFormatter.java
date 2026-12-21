@@ -70,7 +70,7 @@ public final class BukkitAPIResultFormatter {
      * 布尔值的本地化文案（zh→是/否，en→Yes/No），与 {@link #formatMapValue} 的 Boolean 分支一致。
      */
     public static String formatBoolean(boolean value) {
-        return value ? (I18nService.isZh() ? "是" : "Yes") : (I18nService.isZh() ? "否" : "No");
+        return value ? (I18nService.tr("是")) : (I18nService.tr("否"));
     }
 
     /**
@@ -87,7 +87,7 @@ public final class BukkitAPIResultFormatter {
             return formatDifficulty(diff);
         }
         if (value instanceof Boolean bool) {
-            return bool ? (I18nService.isZh() ? "是" : "Yes") : (I18nService.isZh() ? "否" : "No");
+            return bool ? (I18nService.tr("是")) : (I18nService.tr("否"));
         }
         if (value instanceof Float || value instanceof Double) {
             return String.format("%.2f", ((Number) value).doubleValue());
@@ -341,10 +341,10 @@ public final class BukkitAPIResultFormatter {
      */
     public static String formatGameMode(GameMode gameMode) {
         String displayName = switch (gameMode) {
-            case SURVIVAL -> I18nService.isZh() ? "生存模式" : "Survival";
-            case CREATIVE -> I18nService.isZh() ? "创造模式" : "Creative";
-            case ADVENTURE -> I18nService.isZh() ? "冒险模式" : "Adventure";
-            case SPECTATOR -> I18nService.isZh() ? "旁观模式" : "Spectator";
+            case SURVIVAL -> I18nService.tr("生存模式");
+            case CREATIVE -> I18nService.tr("创造模式");
+            case ADVENTURE -> I18nService.tr("冒险模式");
+            case SPECTATOR -> I18nService.tr("旁观模式");
         };
         return I18nService.tr("游戏模式：{}", displayName);
     }
@@ -354,10 +354,10 @@ public final class BukkitAPIResultFormatter {
      */
     public static String formatEnvironment(World.Environment environment) {
         return switch (environment) {
-            case NORMAL -> I18nService.isZh() ? "主世界" : "Overworld";
-            case NETHER -> I18nService.isZh() ? "下界" : "Nether";
-            case THE_END -> I18nService.isZh() ? "末地" : "The End";
-            case CUSTOM -> I18nService.isZh() ? "自定义" : "Custom";
+            case NORMAL -> I18nService.tr("主世界");
+            case NETHER -> I18nService.tr("下界");
+            case THE_END -> I18nService.tr("末地");
+            case CUSTOM -> I18nService.tr("自定义");
         };
     }
 
@@ -366,10 +366,10 @@ public final class BukkitAPIResultFormatter {
      */
     public static String formatDifficulty(Difficulty difficulty) {
         return switch (difficulty) {
-            case PEACEFUL -> I18nService.isZh() ? "和平" : "Peaceful";
-            case EASY -> I18nService.isZh() ? "简单" : "Easy";
-            case NORMAL -> I18nService.isZh() ? "普通" : "Normal";
-            case HARD -> I18nService.isZh() ? "困难" : "Hard";
+            case PEACEFUL -> I18nService.tr("和平");
+            case EASY -> I18nService.tr("简单");
+            case NORMAL -> I18nService.tr("普通");
+            case HARD -> I18nService.tr("困难");
         };
     }
 
@@ -384,13 +384,13 @@ public final class BukkitAPIResultFormatter {
             return I18nService.tr("当前姿势：{}", I18nService.tr("未知"));
         }
         String displayName = switch (pose) {
-            case STANDING -> I18nService.isZh() ? "站立" : "Standing";
-            case FALL_FLYING -> I18nService.isZh() ? "鞘翅飞行" : "Elytra flying";
-            case SLEEPING -> I18nService.isZh() ? "睡觉" : "Sleeping";
-            case SWIMMING -> I18nService.isZh() ? "游泳" : "Swimming";
-            case SPIN_ATTACK -> I18nService.isZh() ? "旋转攻击" : "Spin attack";
-            case SNEAKING -> I18nService.isZh() ? "潜行" : "Sneaking";
-            case DYING -> I18nService.isZh() ? "死亡" : "Dead";
+            case STANDING -> I18nService.tr("站立");
+            case FALL_FLYING -> I18nService.tr("鞘翅飞行");
+            case SLEEPING -> I18nService.tr("睡觉");
+            case SWIMMING -> I18nService.tr("游泳");
+            case SPIN_ATTACK -> I18nService.tr("旋转攻击");
+            case SNEAKING -> I18nService.tr("潜行");
+            case DYING -> I18nService.tr("死亡");
             default -> formatUnknownPose(pose.name());
         };
         return I18nService.tr("当前姿势：{}", displayName);
@@ -418,8 +418,8 @@ public final class BukkitAPIResultFormatter {
      */
     public static String formatMainHand(MainHand mainHand) {
         String displayName = switch (mainHand) {
-            case LEFT -> I18nService.isZh() ? "左手（左撇子）" : "Left hand (Left-handed)";
-            case RIGHT -> I18nService.isZh() ? "右手（右撇子）" : "Right hand (Right-handed)";
+            case LEFT -> I18nService.tr("左手（左撇子）");
+            case RIGHT -> I18nService.tr("右手（右撇子）");
         };
         return I18nService.tr("主手偏好：{}", displayName);
     }
@@ -667,66 +667,34 @@ public final class BukkitAPIResultFormatter {
      * 将 DamageCause 枚举转为本地化描述
      */
     public static String formatDamageCause(EntityDamageEvent.DamageCause cause) {
-        if (I18nService.isZh()) {
-            return switch (cause) {
-                case ENTITY_ATTACK -> "被实体攻击";
-                case ENTITY_SWEEP_ATTACK -> "被横扫攻击";
-                case PROJECTILE -> "被弹射物击中";
-                case SUFFOCATION -> "窒息（卡在方块中）";
-                case FALL -> "摔落伤害";
-                case FIRE -> "火焰伤害";
-                case FIRE_TICK -> "燃烧伤害";
-                case MELTING -> "融化伤害";
-                case LAVA -> "岩浆伤害";
-                case DROWNING -> "漏水";
-                case BLOCK_EXPLOSION -> "方块爆炸";
-                case ENTITY_EXPLOSION -> "实体爆炸（苦力怕/TNT）";
-                case VOID -> "掉入虚空";
-                case LIGHTNING -> "雷击";
-                case SUICIDE -> "自杀";
-                case STARVATION -> "饥饿";
-                case POISON -> "中毒";
-                case MAGIC -> "魔法伤害";
-                case WITHER -> "调零";
-                case FALLING_BLOCK -> "被掉落方块砸中";
-                case THORNS -> "荆棘反伤";
-                case DRAGON_BREATH -> "龙息";
-                case CUSTOM -> "自定义伤害";
-                case FLY_INTO_WALL -> "动能伤害（撞墙）";
-                case HOT_FLOOR -> "踩到热地板";
-                case CRAMMING -> "实体挤压";
-                case CONTACT -> "接触伤害（仙人掌/浆果丛）";
-                default -> cause.name();
-            };
-        }
         return switch (cause) {
-            case ENTITY_ATTACK -> "Attacked by entity";
-            case ENTITY_SWEEP_ATTACK -> "Hit by sweep attack";
-            case PROJECTILE -> "Hit by projectile";
-            case SUFFOCATION -> "Suffocation (stuck in block)";
-            case FALL -> "Fall damage";
-            case FIRE -> "Fire damage";
-            case FIRE_TICK -> "Burning damage";
-            case MELTING -> "Melting damage";
-            case LAVA -> "Lava damage";
-            case DROWNING -> "Drowning";
-            case BLOCK_EXPLOSION -> "Block explosion";
-            case ENTITY_EXPLOSION -> "Entity explosion (Creeper/TNT)";
-            case VOID -> "Fell into void";
-            case LIGHTNING -> "Lightning strike";
-            case SUICIDE -> "Suicide";
-            case STARVATION -> "Starvation";
-            case POISON -> "Poison";
-            case MAGIC -> "Magic damage";
-            case WITHER -> "Wither";
-            case FALLING_BLOCK -> "Hit by falling block";
-            case THORNS -> "Thorns damage";
-            case DRAGON_BREATH -> "Dragon breath";
-            case CUSTOM -> "Custom damage";
-            case FLY_INTO_WALL -> "Kinetic damage (hit wall)";
-            case HOT_FLOOR -> "Stepped on hot floor";
-            case CRAMMING -> "Entity cramming";
-            case CONTACT -> "Contact damage (cactus/sweet berry bush)";
+            case ENTITY_ATTACK -> I18nService.tr("被实体攻击");
+            case ENTITY_SWEEP_ATTACK -> I18nService.tr("被横扫攻击");
+            case PROJECTILE -> I18nService.tr("被弹射物击中");
+            case SUFFOCATION -> I18nService.tr("窒息（卡在方块中）");
+            case FALL -> I18nService.tr("摔落伤害");
+            case FIRE -> I18nService.tr("火焰伤害");
+            case FIRE_TICK -> I18nService.tr("燃烧伤害");
+            case MELTING -> I18nService.tr("融化伤害");
+            case LAVA -> I18nService.tr("岩浆伤害");
+            case DROWNING -> I18nService.tr("漏水");
+            case BLOCK_EXPLOSION -> I18nService.tr("方块爆炸");
+            case ENTITY_EXPLOSION -> I18nService.tr("实体爆炸（苦力怕/TNT）");
+            case VOID -> I18nService.tr("掉入虚空");
+            case LIGHTNING -> I18nService.tr("雷击");
+            case SUICIDE -> I18nService.tr("自杀");
+            case STARVATION -> I18nService.tr("饥饿");
+            case POISON -> I18nService.tr("中毒");
+            case MAGIC -> I18nService.tr("魔法伤害");
+            case WITHER -> I18nService.tr("调零");
+            case FALLING_BLOCK -> I18nService.tr("被掉落方块砸中");
+            case THORNS -> I18nService.tr("荆棘反伤");
+            case DRAGON_BREATH -> I18nService.tr("龙息");
+            case CUSTOM -> I18nService.tr("自定义伤害");
+            case FLY_INTO_WALL -> I18nService.tr("动能伤害（撞墙）");
+            case HOT_FLOOR -> I18nService.tr("踩到热地板");
+            case CRAMMING -> I18nService.tr("实体挤压");
+            case CONTACT -> I18nService.tr("接触伤害（仙人掌/浆果丛）");
             default -> cause.name();
         };
     }
@@ -813,30 +781,30 @@ public final class BukkitAPIResultFormatter {
      */
     public static String formatInventoryType(InventoryType type) {
         String displayName = switch (type.name()) {
-            case "CHEST" -> I18nService.isZh() ? "箱子" : "Chest";
-            case "CRAFTING" -> I18nService.isZh() ? "合成栏" : "Crafting";
-            case "FURNACE" -> I18nService.isZh() ? "熔炉" : "Furnace";
-            case "WORKBENCH" -> I18nService.isZh() ? "工作台" : "Crafting table";
-            case "ANVIL" -> I18nService.isZh() ? "铁砧" : "Anvil";
-            case "ENCHANTING" -> I18nService.isZh() ? "附魔台" : "Enchanting table";
-            case "BREWING" -> I18nService.isZh() ? "酿造台" : "Brewing stand";
-            case "PLAYER" -> I18nService.isZh() ? "玩家背包" : "Player inventory";
-            case "CREATIVE" -> I18nService.isZh() ? "创造模式背包" : "Creative inventory";
-            case "MERCHANT" -> I18nService.isZh() ? "村民交易" : "Villager trade";
-            case "ENDER_CHEST" -> I18nService.isZh() ? "末影箱" : "Ender Chest";
-            case "BEACON" -> I18nService.isZh() ? "信标" : "Beacon";
-            case "HOPPER" -> I18nService.isZh() ? "漏斗" : "Hopper";
-            case "DROPPER" -> I18nService.isZh() ? "投掷器" : "Dropper";
-            case "DISPENSER" -> I18nService.isZh() ? "发射器" : "Dispenser";
-            case "SHULKER_BOX" -> I18nService.isZh() ? "潜影盒" : "Shulker box";
-            case "SMITHING" -> I18nService.isZh() ? "锻造台" : "Smithing table";
-            case "STONECUTTER" -> I18nService.isZh() ? "切石机" : "Stonecutter";
-            case "GRINDSTONE" -> I18nService.isZh() ? "砂轮" : "Grindstone";
-            case "LECTERN" -> I18nService.isZh() ? "讲台" : "Lectern";
-            case "LOOM" -> I18nService.isZh() ? "织布机" : "Loom";
-            case "BLAST_FURNACE" -> I18nService.isZh() ? "高炉" : "Blast furnace";
-            case "SMOKER" -> I18nService.isZh() ? "烟熏炉" : "Smoker";
-            case "CARTOGRAPHY" -> I18nService.isZh() ? "制图台" : "Cartography table";
+            case "CHEST" -> I18nService.tr("箱子");
+            case "CRAFTING" -> I18nService.tr("合成栏");
+            case "FURNACE" -> I18nService.tr("熔炉");
+            case "WORKBENCH" -> I18nService.tr("工作台");
+            case "ANVIL" -> I18nService.tr("铁砧");
+            case "ENCHANTING" -> I18nService.tr("附魔台");
+            case "BREWING" -> I18nService.tr("酿造台");
+            case "PLAYER" -> I18nService.tr("玩家背包");
+            case "CREATIVE" -> I18nService.tr("创造模式背包");
+            case "MERCHANT" -> I18nService.tr("村民交易");
+            case "ENDER_CHEST" -> I18nService.tr("末影箱");
+            case "BEACON" -> I18nService.tr("信标");
+            case "HOPPER" -> I18nService.tr("漏斗");
+            case "DROPPER" -> I18nService.tr("投掷器");
+            case "DISPENSER" -> I18nService.tr("发射器");
+            case "SHULKER_BOX" -> I18nService.tr("潜影盒");
+            case "SMITHING" -> I18nService.tr("锻造台");
+            case "STONECUTTER" -> I18nService.tr("切石机");
+            case "GRINDSTONE" -> I18nService.tr("砂轮");
+            case "LECTERN" -> I18nService.tr("讲台");
+            case "LOOM" -> I18nService.tr("织布机");
+            case "BLAST_FURNACE" -> I18nService.tr("高炉");
+            case "SMOKER" -> I18nService.tr("烟熏炉");
+            case "CARTOGRAPHY" -> I18nService.tr("制图台");
             default -> type.name();
         };
         return I18nService.tr("当前界面：{}", displayName);

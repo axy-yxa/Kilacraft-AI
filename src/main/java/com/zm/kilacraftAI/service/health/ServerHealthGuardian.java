@@ -15,6 +15,8 @@ import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.AdminConfigManager;
 import com.zm.kilacraftAI.db.dao.ServerEventDao;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.llm.LLMProvider;
 import com.zm.kilacraftAI.llm.LLMResponse;
 import com.zm.kilacraftAI.llm.ThinkingModelCapable;
@@ -782,17 +784,17 @@ public class ServerHealthGuardian implements ManagedTask {
      * @return 完整的 system prompt
      */
     private String buildSystemPrompt(String mode, String serverPlatform) {
-        boolean isChinese = I18nService.isZh();
+        LanguageProfile language = LanguageRegistry.current();
 
-        String modeInstruction = MODE_AUTO.equals(mode) ? configManager.getAutoModeInstructionByLanguage(isChinese, "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议") : configManager.getManualModeInstructionByLanguage(isChinese, "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
+        String modeInstruction = MODE_AUTO.equals(mode) ? configManager.getAutoModeInstruction() : configManager.getManualModeInstruction();
 
-        String configPrompt = configManager.getDiagnosticSystemPromptByLanguage(isChinese, null);
+        String configPrompt = configManager.getDiagnosticSystemPromptOrDefault(null);
         if (configPrompt != null && !configPrompt.isBlank()) {
             return configPrompt.replace("{server_platform}", serverPlatform).replace("{mode_instruction}", modeInstruction);
         }
 
         // 默认提示词（配置为空时使用，与 admin.yml prompts.system_prompt 保持一致）
-        String template = isChinese ? DEFAULT_DIAGNOSTIC_PROMPT_ZH : DEFAULT_DIAGNOSTIC_PROMPT_EN;
+        String template = language.sourceLanguage() ? DEFAULT_DIAGNOSTIC_PROMPT_ZH : DEFAULT_DIAGNOSTIC_PROMPT_EN;
         return template.replace("{server_platform}", serverPlatform).replace("{mode_instruction}", modeInstruction);
     }
 
