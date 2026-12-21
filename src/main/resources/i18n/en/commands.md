@@ -48,7 +48,7 @@ example: kila session show 2 1
 permission: kilacraft.session.use
 keywords: view session content, session history, review conversation
 
-## kila usage## kila usage
+## kila usage
 description: View your AI usage statistics
 example: kila usage
 permission: kilacraft.query.self

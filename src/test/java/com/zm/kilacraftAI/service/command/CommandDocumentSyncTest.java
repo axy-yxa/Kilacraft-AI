@@ -468,6 +468,8 @@ class CommandDocumentSyncTest {
 
         assertEquals(shipped("commands/commands.md").replace("\r\n", "\n"), readNorm(file));
         assertFalse(doc.isEmpty(), "生成的文档可解析");
+        assertTrue(doc.entries().stream().anyMatch(entry -> entry.command().equals("kila usage")), "内置条目名完整");
+        assertTrue(doc.entries().stream().noneMatch(entry -> entry.command().contains("#")), "标题行没有被拼坏");
         assertFalse(Files.exists(tempDir.resolve("commands/commands.md.bak")), "首次生成不需要备份");
     }
 
@@ -478,6 +480,11 @@ class CommandDocumentSyncTest {
 
         assertEquals(shipped("i18n/en/commands.md").replace("\r\n", "\n"), readNorm(tempDir.resolve("commands/commands.md")));
         assertTrue(doc.entries().stream().anyMatch(entry -> entry.command().startsWith("kila ")), "英文模板可解析");
+        long zhTitles = shipped("commands/commands.md").replace("\r\n", "\n").lines().filter(line -> line.startsWith("## ")).count();
+        long enEntries = doc.entries().stream().filter(entry -> entry.command().startsWith("kila ")).count();
+        assertEquals(zhTitles, enEntries, "英文模板的内置条目数与中文模板一致");
+        assertTrue(doc.entries().stream().anyMatch(entry -> entry.command().equals("kila usage")), "英文模板的 kila usage 条目名完整");
+        assertTrue(doc.entries().stream().noneMatch(entry -> entry.command().contains("#")), "英文模板的标题行没有被拼坏");
     }
 
     @Test
