@@ -8,6 +8,7 @@ import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.common.util.SkillInternalCallSupport;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
+import com.zm.kilacraftAI.config.ConfigArchiver;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.db.model.FileRevisionEntry;
@@ -181,6 +182,13 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
     }
 
     /**
+     * 文件原语禁止访问的数据目录内部路径：AI 文件编辑备份，以及含密钥的配置归档
+     */
+    static List<Path> protectedRoots(Path dataFolder) {
+        return List.of(dataFolder.resolve("backups").toAbsolutePath().normalize(), dataFolder.resolve(ConfigArchiver.ROOT).toAbsolutePath().normalize());
+    }
+
+    /**
      * 每次执行按当前配置构建（配置热重载友好；组件本身是轻量对象）。无上下文时
      * 版本史回调不接线（读类 action 不产生写记录）。
      */
@@ -196,7 +204,7 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
         Path serverRoot = resolveServerRoot(plugin, dataFolder);
         Path backupRoot = dataFolder.resolve("backups").toAbsolutePath().normalize();
         SensitiveItemProtector protector = new SensitiveItemProtector(cm != null ? cm.getServerOpsSensitiveKeys() : SensitiveItemProtector.DEFAULT_SENSITIVE_KEYS);
-        SandboxedFileAccess sandbox = new SandboxedFileAccess(serverRoot, dirs, List.of(backupRoot));
+        SandboxedFileAccess sandbox = new SandboxedFileAccess(serverRoot, dirs, protectedRoots(dataFolder));
         FileRevisionStore store = new DatabaseFileRevisionStore(plugin);
         // 版本史回调：executor 落盘成功后登记（补玩家/技能元数据后异步入库）
         java.util.function.Consumer<FilePatchExecutor.WrittenFileRecord> recorder = ctx == null ? null : r -> {
