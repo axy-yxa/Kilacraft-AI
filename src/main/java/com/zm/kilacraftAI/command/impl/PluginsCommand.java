@@ -87,9 +87,11 @@ public final class PluginsCommand {
         }
 
         PersonalitiesConfigManager personalitiesConfig = plugin.getPersonalitiesConfigManager();
-        if (!personalitiesConfig.hasPersonality(personality)) {
+        // token 可以是 id 也可以是显示名；对话历史一律按 id 保存
+        String personalityId = personalitiesConfig.resolveId(personality);
+        if (personalityId == null) {
             sender.sendMessage(lm.getPluginCommandPersonalityNotFound() + personality);
-            sender.sendMessage(lm.getPluginCommandPersonalityListHint() + String.join(", ", personalitiesConfig.getAllPersonalities()));
+            sender.sendMessage(lm.getPluginCommandPersonalityListHint() + personalitiesConfig.describeAll());
             return;
         }
 
@@ -108,22 +110,22 @@ public final class PluginsCommand {
             return;
         }
 
-        String historyKey = validator.getPluginCommandHistoryKey(targetPlayerId, personality);
+        String historyKey = validator.getPluginCommandHistoryKey(targetPlayerId, personalityId);
         Deque<ConversationManager.Message> pluginHistory = plugin.getConversationManager().getOrCreatePluginHistory(historyKey);
         validator.startCooldown(targetPlayerId);
 
         AIResponseHandler handler = new PluginCommandResponseHandler(sender, targetPlayerId, targetPlayerName);
-        final String finalPersonality = personality;
+        final String finalPersonality = personalityId;
         // 人格提示词作为 system 消息使用，必须纯静态（不得含 {player} 等动态占位符）；
         // 玩家身份由 Provider 经动态上下文（【玩家实时状态（系统自动注入）】含玩家名称）注入 user 消息
-        String personalityPrompt = personalitiesConfig.getPersonalityPrompt(personality);
+        String personalityPrompt = personalitiesConfig.getPersonalityPrompt(personalityId);
 
-        PluginLoggerUtil.debug("命令", "插件命令请求 - 人格：{}, 玩家：{}, UUID: {}", personality, targetPlayerName, targetPlayerId);
+        PluginLoggerUtil.debug("命令", "插件命令请求 - 人格：{} (id={})，玩家：{}, UUID: {}", personalitiesConfig.getDisplayName(personalityId), personalityId, targetPlayerName, targetPlayerId);
         PluginLoggerUtil.debug("命令", "人格提示词：{}", personalityPrompt);
 
         ConversationPersistenceService persistenceService = plugin.getPersistenceService();
         if (persistenceService != null) {
-            persistenceService.loadHistoryIfNeeded(targetPlayerId, personality, loadedHistory -> {
+            persistenceService.loadHistoryIfNeeded(targetPlayerId, personalityId, loadedHistory -> {
                 if (!loadedHistory.isEmpty() && pluginHistory.isEmpty()) {
                     for (ConversationManager.Message msg : loadedHistory) {
                         pluginHistory.addLast(msg);

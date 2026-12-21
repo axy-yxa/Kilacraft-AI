@@ -145,8 +145,11 @@ messages:
   "加载翻译包失败: {}": "Failed to load translation pack: {}"
 
   # ==================== PersonalitiesConfigManager ====================
-  "人格配置文件为空": "Personality config file is empty"
+  "人格 {} 的定义不是映射，已跳过": "Personality {} is not a mapping and was skipped"
+  "人格 {} 没有提示词，已跳过": "Personality {} has no prompt and was skipped"
+  "显示名「{}」同时属于 {} 与 {}，按名称引用会有歧义，后者已忽略": "Display name \"{}\" is used by both {} and {}; referring by name would be ambiguous, so the latter was ignored"
   "人格配置加载完成，共 {} 个人格": "Personality config loaded, {} personalities in total"
+  "人格清单：{}": "Personality list: {}"
   "加载人格配置文件失败：{}": "Failed to load personality config file: {}"
   "正在重新加载人格配置...": "Reloading personality config..."
   "人格配置加载完成": "Personality config loading complete"
@@ -778,7 +781,8 @@ messages:
   "已加载 MythicMobs 占位符": "Loaded MythicMobs placeholders"
   "占位符解析失败: {}": "Placeholder resolution failed: {}"
   "取消任务失败: {}": "Failed to cancel task: {}"
-  "插件命令请求 - 人格：{}, 玩家：{}, UUID: {}": "Plugin command request - personality: {}, player: {}, UUID: {}"
+  "插件命令请求 - 人格：{} (id={})，玩家：{}, UUID: {}": "Plugin command request - personality: {} (id={}), player: {}, UUID: {}"
+  "人格：{} (id={})": "Personality: {} (id={})"
   "人格提示词：{}": "Personality prompt: {}"
   "回调命令执行失败: {}": "Callback command execution failed: {}"
   "原始命令: {}": "Original command: {}"

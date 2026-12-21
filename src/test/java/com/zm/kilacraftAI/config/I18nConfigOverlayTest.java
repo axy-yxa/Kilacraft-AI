@@ -1,6 +1,7 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +32,7 @@ class I18nConfigOverlayTest {
     @AfterEach
     void resetLanguage() {
         LanguageRegistry.configure("zh");
+        ConfigResourceUtil.invalidateCatalogs();
     }
 
     private static KilacraftAI plugin(Path dataDir, String language, String resourceName, byte[] base) {
@@ -59,19 +61,28 @@ class I18nConfigOverlayTest {
     }
 
     @Test
-    @DisplayName("人格配置：外部覆盖已有条目，缺失的人格与公共提示词从 JAR 基线补齐")
-    void personalitiesMergeBaseAndExternal(@TempDir Path dataDir) throws Exception {
-        byte[] base = Files.readAllBytes(Path.of("src/main/resources/personalities_en.yml"));
-        KilacraftAI plugin = plugin(dataDir, "en", "personalities_en.yml", base);
-        Files.writeString(dataDir.resolve("personalities_en.yml"), """
-                common_prompt: "Custom common"
-                Strict Teacher: "Custom teacher"
+    @DisplayName("人格配置：外部覆盖按基础路径叠加，内置人格的英文名称来自 catalog，自定义人格以名称为 id")
+    void personalitiesMergeBaseCatalogAndExternal(@TempDir Path dataDir) throws Exception {
+        LanguageRegistry.configure("en");
+        KilacraftAI plugin = mock(KilacraftAI.class);
+        when(plugin.getDataFolder()).thenReturn(dataDir.toFile());
+        Files.writeString(dataDir.resolve("personalities.yml"), """
+                personalities:
+                  strict_teacher:
+                    prompt: "Custom teacher"
+                  狐狸:
+                    name: 狐狸
+                    prompt: "Custom fox"
                 """, StandardCharsets.UTF_8);
 
         PersonalitiesConfigManager manager = new PersonalitiesConfigManager(plugin);
 
-        assertEquals("Custom common\nCustom teacher", manager.getPersonalityPrompt("Strict Teacher"));
-        assertTrue(manager.hasPersonality("Librarian"));
-        assertTrue(manager.getPersonalityPrompt("Librarian").startsWith("Custom common\n"));
+        String englishCommon = "You are an NPC in a Minecraft game, responding to players' common requests.";
+        assertEquals(englishCommon + "\nCustom teacher", manager.getPersonalityPrompt("strict_teacher"));
+        assertEquals("Strict Teacher", manager.getDisplayName("strict_teacher"), "只改提示词时显示名仍来自 catalog");
+        assertEquals("strict_teacher", manager.resolveId("Strict Teacher"), "内置人格的显示名仍可作为别名");
+        assertEquals("狐狸", manager.resolveId("狐狸"), "自定义人格的 id 就是显示名");
+        assertEquals(englishCommon + "\nCustom fox", manager.getPersonalityPrompt("狐狸"));
+        assertTrue(manager.getAllPersonalities().containsAll(Set.of("strict_teacher", "adventure_partner", "librarian", "shrewd_merchant", "狐狸")));
     }
 }

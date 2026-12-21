@@ -17,8 +17,11 @@ import java.util.UUID;
 
 /**
  * AI 回答占位符
- * 用法：<caster.ai.answer{type=人偶类型}>
+ * 用法：<caster.ai.answer{type=人格ID或名称}>
  * 支持动态占位符：<caster.ai.answer{type=<skill.puppet>}>
+ *
+ * <p>推荐写 id：它是单个 token，不随语言和改名变化。type 与 /kila plugins 的人格参数走同一套解析规则，
+ * 所以两边指向同一段对话历史。</p>
  *
  * @author Zm_Mmm
  * @since 2026-03-27
@@ -75,8 +78,12 @@ public class AIAnswerPlaceholder extends EntityScopedPlaceholder<String> impleme
                 return I18nService.tr("[错误：必须指定 type 参数]");
             }
 
+            // type 既可以是人格 id 也可以是显示名；对话历史按 id 保存，先解析再取
+            String personalityId = KilacraftAI.getInstance().getPersonalitiesConfigManager().resolveId(type);
+            PluginLoggerUtil.debug("AI占位符", "人格：{} (id={})", type, personalityId);
+
             // 从 ConversationManager 获取并清除 AI 回复（读取后自动删除）
-            String response = KilacraftAI.getInstance().getConversationManager().pollLatestAIResponse(casterId, type);
+            String response = personalityId == null ? null : KilacraftAI.getInstance().getConversationManager().pollLatestAIResponse(casterId, personalityId);
 
             // 如果没有数据，说明 AI 正在思考还未回复，返回等待标识
             return Objects.requireNonNullElse(response, "UNDEFINED");

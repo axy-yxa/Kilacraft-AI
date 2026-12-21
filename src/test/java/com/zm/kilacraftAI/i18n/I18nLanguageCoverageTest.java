@@ -69,7 +69,7 @@ class I18nLanguageCoverageTest {
             List<String> issues = collectIssues();
             assertTrue(issues.stream().anyMatch(s -> s.contains("language_ru.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("intent_prompts_ru.yml")), issues.toString());
-            assertTrue(issues.stream().anyMatch(s -> s.contains("personalities_ru.yml")), issues.toString());
+            assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/personalities.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("commands_ru.md")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("internal/vocabulary/ru/items.txt")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("AuditLogSkill_ru.yml")), issues.toString());
@@ -87,7 +87,6 @@ class I18nLanguageCoverageTest {
         try {
             checkLanguageYaml(issues);
             checkIntentPrompts(issues);
-            checkPersonalities(issues);
             checkSkillConfigs(issues);
             checkCommandDocs(issues);
             checkVocabulary(issues);
@@ -153,37 +152,6 @@ class I18nLanguageCoverageTest {
         }
     }
 
-    private void checkPersonalities(List<String> issues) throws IOException {
-        Map<String, Object> base = loadYaml("personalities.yml");
-        for (String lang : languages()) {
-            String file = "personalities_" + lang + ".yml";
-            Map<String, Object> target = loadOptionalYaml(file, issues);
-            if (target == null) {
-                continue;
-            }
-            List<String> baseShapes = new ArrayList<>();
-            List<String> targetShapes = new ArrayList<>();
-            for (Map.Entry<String, Object> entry : base.entrySet()) {
-                if (!"common_prompt".equals(entry.getKey())) {
-                    baseShapes.add(shape(entry.getValue()));
-                }
-            }
-            for (Map.Entry<String, Object> entry : target.entrySet()) {
-                if (!"common_prompt".equals(entry.getKey())) {
-                    targetShapes.add(shape(entry.getValue()));
-                }
-            }
-            baseShapes.sort(String::compareTo);
-            targetShapes.sort(String::compareTo);
-            if (!baseShapes.equals(targetShapes)) {
-                issues.add(file + " 的人格条目结构与 personalities.yml 不一致：期望 " + baseShapes.size() + " 项 " + baseShapes + "，实际 " + targetShapes.size() + " 项 " + targetShapes);
-            }
-            if (base.containsKey("common_prompt") && !target.containsKey("common_prompt")) {
-                issues.add(file + " 缺少 common_prompt");
-            }
-        }
-    }
-
     private void checkSkillConfigs(List<String> issues) throws IOException {
         Path skillsRoot = RESOURCES.resolve("skills");
         List<Path> ymlFiles;
@@ -224,7 +192,6 @@ class I18nLanguageCoverageTest {
         List<Path> legacy = new ArrayList<>();
         legacy.add(RESOURCES.resolve("language_en.yml"));
         legacy.add(RESOURCES.resolve("intent_prompts_en.yml"));
-        legacy.add(RESOURCES.resolve("personalities_en.yml"));
         legacy.add(RESOURCES.resolve("commands/commands_en.md"));
         try (Stream<Path> files = Files.walk(RESOURCES.resolve("skills"))) {
             legacy.addAll(files.filter(p -> p.getFileName().toString().endsWith("_en.yml")).sorted().toList());
@@ -307,8 +274,7 @@ class I18nLanguageCoverageTest {
 
     /**
      * 基线 ↔ {@code i18n/<lang>/} 翻译目录逐对比较。基线里值含汉字的叶子是必翻项，另有少量非字符串叶子
-     * 走显式清单；译文多出基线没有的路径、类型不符、占位符不一致都是错误。人格的条目键是本地化名，
-     * 顶层结构随语言不同，由 {@link #checkPersonalities} 按条目形状比较。
+     * 走显式清单；译文多出基线没有的路径、类型不符、占位符不一致都是错误。人格与技能配置同样按路径比较。
      */
     private void checkCatalogs(List<String> issues) throws IOException {
         List<String> stale = new ArrayList<>();
@@ -318,6 +284,7 @@ class I18nLanguageCoverageTest {
         List<Path> baselines = new ArrayList<>();
         baselines.add(RESOURCES.resolve("language.yml"));
         baselines.add(RESOURCES.resolve("intent_prompts.yml"));
+        baselines.add(RESOURCES.resolve("personalities.yml"));
         for (String config : FUNCTIONAL_CONFIGS) {
             baselines.add(RESOURCES.resolve(config));
         }
