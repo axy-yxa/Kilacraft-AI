@@ -2,7 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -90,12 +89,12 @@ public class KnowledgeConfigManager {
 
     public KnowledgeConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     public void loadConfig() {
         this.configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
 
@@ -135,7 +134,7 @@ public class KnowledgeConfigManager {
 
         // 自定义词典配置（按当前语言回退链选择词汇列表）
         this.customDictionaryEnabled = yaml.getBoolean("knowledge.custom_dictionary.enabled", true);
-        this.customDictionaryWords = LocalizedConfigUtil.getStringList(yaml, "knowledge.custom_dictionary.words");
+        this.customDictionaryWords = yaml.getStringList("knowledge.custom_dictionary.words");
     }
 
     /**

@@ -6,8 +6,6 @@ import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
-import java.util.Collections;
-import java.util.Map;
 
 /**
  * 数据库配置数据类
@@ -145,16 +143,16 @@ public class DatabaseConfig {
     private final int profileAnalysisTimeoutSeconds = 120;
 
     /**
-     * 画像分析系统提示词：语言后缀 → 文本（空串为中文基础值，留空使用默认）
+     * 画像分析系统提示词（留空使用代码默认）
      */
     @Builder.Default
-    private final Map<String, String> profileAnalysisSystemPrompts = Collections.emptyMap();
+    private final String profileAnalysisSystemPrompt = "";
 
     /**
-     * 增量画像分析系统提示词：语言后缀 → 文本（空串为中文基础值，留空使用默认）
+     * 增量画像分析系统提示词（已有画像时使用，留空使用代码默认）
      */
     @Builder.Default
-    private final Map<String, String> profileIncrementalSystemPrompts = Collections.emptyMap();
+    private final String profileIncrementalSystemPrompt = "";
 
     /**
      * 本服唯一标识（群组服中区分不同子服，如 survival / minigame / rpg）

@@ -119,6 +119,29 @@ public class ConfigResourceUtil {
     }
 
     /**
+     * 功能配置文件缺失时的统一提示：Manager 走代码默认，重启后由 {@link FunctionalConfigFiles} 补齐
+     */
+    public static void warnMissingFunctionalConfig(String fileName) {
+        PluginLoggerUtil.warn(LOG_MODULE, "配置文件 {} 缺失，使用内置默认值，重启后自动补齐", fileName);
+    }
+
+    /**
+     * 安装包内 {@code config.yml} 的 {@code settings.language}（构建时按发布渠道注入），即功能配置的生成语言。
+     * 读不到时退回默认语言。
+     */
+    public static String jarDefaultLanguage(ClassLoader loader) {
+        try (InputStream in = loader.getResourceAsStream("config.yml")) {
+            Object loaded = in != null ? new Yaml().load(in) : null;
+            if (loaded instanceof Map<?, ?> map && map.get("settings") instanceof Map<?, ?> settings && settings.get("language") != null) {
+                return String.valueOf(settings.get("language"));
+            }
+        } catch (Exception e) {
+            PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", "config.yml"), e);
+        }
+        return LanguageRegistry.defaultCode();
+    }
+
+    /**
      * 判断 JAR 内是否存在指定资源（不保留流）
      */
     public static boolean hasResource(KilacraftAI plugin, String resourcePath) {

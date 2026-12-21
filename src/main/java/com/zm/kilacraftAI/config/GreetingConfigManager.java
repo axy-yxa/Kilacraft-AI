@@ -2,7 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.greeting.GreetingPromptBuilder;
@@ -54,9 +53,9 @@ public class GreetingConfigManager {
 
     public void loadConfig() {
         this.configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
 
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
 
@@ -64,8 +63,8 @@ public class GreetingConfigManager {
 
         this.enabled = yaml.getBoolean("greeting.enabled", true);
         this.delayTicks = yaml.getInt("greeting.delay_ticks", 100);
-        this.firstLoginPrompt = LocalizedConfigUtil.getString(yaml, "greeting.first_login_prompt", GreetingPromptBuilder.getDefaultFirstLoginPrompt());
-        this.returningLoginPrompt = LocalizedConfigUtil.getString(yaml, "greeting.returning_login_prompt", GreetingPromptBuilder.getDefaultReturningPrompt());
+        this.firstLoginPrompt = yaml.getString("greeting.first_login_prompt", GreetingPromptBuilder.getDefaultFirstLoginPrompt());
+        this.returningLoginPrompt = yaml.getString("greeting.returning_login_prompt", GreetingPromptBuilder.getDefaultReturningPrompt());
         this.maxOwnOfflineEvents = yaml.getInt("greeting.max_own_offline_events", 20);
         this.maxFriendOfflineEvents = yaml.getInt("greeting.max_friend_offline_events", 10);
         this.maxSummaryEvents = yaml.getInt("greeting.max_summary_events", 5);

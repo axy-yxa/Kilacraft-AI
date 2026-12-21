@@ -141,6 +141,3 @@ output:
     # Recommended: Chinese 26-32, English 44-50
     # Each Chinese character has visual width of ~2 English characters, so Chinese needs a smaller value
     max_chars_per_line: 30
-    # 英文版每行最大字符数（language=en 时生效，留空或设0则使用中文版）
-    # English max characters per line (effective when language=en, leave empty or 0 to use Chinese version)
-    max_chars_per_line_en: 64

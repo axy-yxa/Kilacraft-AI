@@ -2,8 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
-import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.i18n.LanguageRegistry;
@@ -52,7 +50,6 @@ public class SuggestionConfigManager {
 
     public SuggestionConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     public void loadConfig() {
@@ -73,18 +70,17 @@ public class SuggestionConfigManager {
         this.excludeSkills = new HashSet<>(yaml.getStringList("suggestion.exclude_skills"));
 
         boolean sourceLanguage = LanguageRegistry.current().sourceLanguage();
-        this.displayTitle = LocalizedConfigUtil.getString(yaml, "suggestion.display.title", sourceLanguage ? "§7继续问：" : "§7Ask more:");
-        this.displaySeparator = LocalizedConfigUtil.getString(yaml, "suggestion.display.separator", "§7 | ");
-        this.displayClickHint = LocalizedConfigUtil.getString(yaml, "suggestion.display.click_hint", sourceLanguage ? "点击发送此问题" : "Click to send this question");
+        this.displayTitle = yaml.getString("suggestion.display.title", sourceLanguage ? "§7继续问：" : "§7Ask more:");
+        this.displaySeparator = yaml.getString("suggestion.display.separator", "§7 | ");
+        this.displayClickHint = yaml.getString("suggestion.display.click_hint", sourceLanguage ? "点击发送此问题" : "Click to send this question");
 
-        this.systemPrompt = LocalizedConfigUtil.getString(yaml, "suggestion.prompts.system_prompt", "");
-        this.userPromptTemplate = LocalizedConfigUtil.getString(yaml, "suggestion.prompts.user_prompt_template", "");
+        this.systemPrompt = yaml.getString("suggestion.prompts.system_prompt", "");
+        this.userPromptTemplate = yaml.getString("suggestion.prompts.user_prompt_template", "");
 
         PluginLoggerUtil.info("对话推荐", I18nService.tr("配置加载完成"));
     }
 
     public void reload() {
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
         loadConfig();
     }
 

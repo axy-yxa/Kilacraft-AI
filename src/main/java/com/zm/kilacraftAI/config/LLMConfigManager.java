@@ -2,7 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.llm.LLMCompatibilityResolver;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -72,12 +71,12 @@ public class LLMConfigManager {
 
     public LLMConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     public void loadConfig() {
         this.configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
 
@@ -92,7 +91,7 @@ public class LLMConfigManager {
         this.temperature = yaml.getDouble("llm.temperature", 0.7);
         this.maxTokens = yaml.getInt("llm.max_tokens", 600);
         this.deepThinkingEnabled = yaml.getBoolean("llm.deep_thinking_enabled", false);
-        this.systemPrompt = LocalizedConfigUtil.getString(yaml, "llm.system_prompt", "");
+        this.systemPrompt = yaml.getString("llm.system_prompt", "");
 
         // Agent 配置
         this.agentEnabled = yaml.getBoolean("agent.enabled", true);
@@ -100,8 +99,8 @@ public class LLMConfigManager {
         this.agentEnableCommand = yaml.getBoolean("agent.enable_command", true);
         this.agentIntentHistoryCount = yaml.getInt("agent.intent_history_count", 7);
         this.agentAnalysisHistoryCount = yaml.getInt("agent.analysis_history_count", 3);
-        this.agentSystemPrompt = LocalizedConfigUtil.getString(yaml, "agent.prompts.system_prompt", "");
-        this.verdictPrompt = LocalizedConfigUtil.getString(yaml, "agent.prompts.verdict_prompt", "");
+        this.agentSystemPrompt = yaml.getString("agent.prompts.system_prompt", "");
+        this.verdictPrompt = yaml.getString("agent.prompts.verdict_prompt", "");
         this.reactBatchMaxRounds = Math.max(1, yaml.getInt("agent.react_batch.max_rounds", 3));
         this.reactBatchTimeoutSeconds = Math.max(1, yaml.getInt("agent.react_batch.timeout_seconds", 240));
 

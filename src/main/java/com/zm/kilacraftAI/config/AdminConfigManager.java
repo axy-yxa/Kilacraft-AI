@@ -1,7 +1,7 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
+import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.llm.LLMCompatibilityResolver;
@@ -13,9 +13,6 @@ import okhttp3.OkHttpClient;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
@@ -128,24 +125,9 @@ public class AdminConfigManager {
     }
 
     /**
-     * 初始化配置文件并加载
+     * 加载配置；文件缺失时各字段保持代码默认
      */
     public void loadConfig() {
-        // 首次运行时从 JAR 中提取默认配置
-        if (!configFile.exists()) {
-            try {
-                configFile.getParentFile().mkdirs();
-                try (InputStream is = plugin.getResource(CONFIG_FILE_NAME)) {
-                    if (is != null) {
-                        Files.copy(is, configFile.toPath());
-                        PluginLoggerUtil.info(LOG_PREFIX, "已生成默认配置文件: {}", CONFIG_FILE_NAME);
-                    }
-                }
-            } catch (IOException e) {
-                PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("无法创建默认配置文件: {}", e.getMessage()), e);
-            }
-        }
-
         reload();
     }
 
@@ -153,6 +135,9 @@ public class AdminConfigManager {
      * 热重载配置
      */
     public void reload() {
+        if (!configFile.isFile()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE_NAME);
+        }
         config = YamlConfiguration.loadConfiguration(configFile);
 
         // 加载推理模型配置
@@ -193,9 +178,9 @@ public class AdminConfigManager {
         loadNotificationConfig();
 
         // 加载 AI 诊断提示词配置（留空使用代码默认值）
-        diagnosticSystemPrompt = LocalizedConfigUtil.getString(config, "prompts.system_prompt", "");
-        autoModeInstruction = LocalizedConfigUtil.getString(config, "prompts.auto_mode_instruction", "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议");
-        manualModeInstruction = LocalizedConfigUtil.getString(config, "prompts.manual_mode_instruction", "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
+        diagnosticSystemPrompt = config.getString("prompts.system_prompt", "");
+        autoModeInstruction = config.getString("prompts.auto_mode_instruction", "系统自动检测到服务器性能异常并触发了 Profiler 采样，请分析数据，定位根因并给出优化建议");
+        manualModeInstruction = config.getString("prompts.manual_mode_instruction", "服主手动触发了性能采样，请分析数据，判断是否存在性能问题，如果有则定位根因并给出优化建议");
 
         // 计算诊断模型来源（优先级：admin 显式 > llm 回退 > 无）
         if (isApiKeyValid(thinkingApiKey)) {

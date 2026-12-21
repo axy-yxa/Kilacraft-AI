@@ -160,6 +160,13 @@ messages:
   "生成功能配置失败: {}": "Failed to generate config file: {}"
   "功能配置 {} 有译文未匹配到基线路径: {}": "Config file {} has translations that match no baseline path: {}"
   "功能配置生成完成（语言：{}）：写入 {} 个，保留 {} 个，失败 {} 个": "Config files generated (language: {}): {} written, {} kept, {} failed"
+  "配置文件 {} 缺失，使用内置默认值，重启后自动补齐": "Config file {} is missing, using built-in defaults; it is restored on the next restart"
+
+  # ==================== ConfigSchemaMigration ====================
+  "数据目录已有配置文件但没有 {}，本次启动未改动任何文件": "The data folder already contains config files but no {}; nothing was changed on this start"
+  "配置结构版本为 {}，当前插件支持 {}，本次启动未改动任何文件": "Config schema version is {} while this build supports {}; nothing was changed on this start"
+  "写入配置结构版本标记失败: {}": "Failed to write the config schema marker: {}"
+  "功能配置是按 {} 语言生成的，不随 settings.language 切换；切换语言的方法见更新日志": "The config files were generated in '{}' and do not follow settings.language; see the changelog for how to switch languages"
 
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"
@@ -1516,8 +1523,6 @@ messages:
   "Spark 实例获取失败: {}": "Failed to get Spark instance: {}"
 
   # ==================== Admin - AdminConfigManager ====================
-  "已生成默认配置文件: {}": "Generated default config file: {}"
-  "无法创建默认配置文件: {}": "Cannot create default config file: {}"
   "启用": "enabled"
   "禁用": "disabled"
   "未配置": "Not configured"

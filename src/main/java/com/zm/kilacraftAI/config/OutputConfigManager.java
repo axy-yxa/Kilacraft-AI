@@ -4,7 +4,6 @@ import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.common.enums.OutputScenarioEnum;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import lombok.Getter;
 import org.bukkit.boss.BarColor;
 import org.bukkit.boss.BarStyle;
@@ -71,7 +70,6 @@ public class OutputConfigManager {
      */
     public OutputConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     /**
@@ -80,6 +78,7 @@ public class OutputConfigManager {
     public void loadConfig() {
         File configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
 
@@ -127,16 +126,6 @@ public class OutputConfigManager {
         this.sidebarDurationSeconds = config.getInt("output.sidebar.duration_seconds", 15);
         this.sidebarMaxLinesPerPage = config.getInt("output.sidebar.max_lines_per_page", 15);
         this.sidebarMaxCharsPerLine = config.getInt("output.sidebar.max_chars_per_line", 30);
-        for (String suffix : LanguageRegistry.current().keySuffixes()) {
-            if (suffix.isEmpty()) {
-                break;
-            }
-            int localized = config.getInt("output.sidebar.max_chars_per_line" + suffix, 0);
-            if (localized > 0) {
-                this.sidebarMaxCharsPerLine = localized;
-                break;
-            }
-        }
 
         // 流式输出配置
         this.streamEnabled = config.getBoolean("output.stream.enabled", false);

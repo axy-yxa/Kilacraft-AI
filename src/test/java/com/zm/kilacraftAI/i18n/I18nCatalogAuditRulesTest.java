@@ -28,7 +28,7 @@ class I18nCatalogAuditRulesTest {
         return leaves;
     }
 
-    private final Map<String, Object> base = leaves("title", "标题 {count}", "items", Arrays.asList("一", "二"), "width", 30, "url", "https://example.com", "legacy_en", "已内嵌的英文", "llm.yml.prompt", "提示词 {name}");
+    private final Map<String, Object> base = leaves("title", "标题 {count}", "items", Arrays.asList("一", "二"), "width", 30, "url", "https://example.com", "llm.yml.prompt", "提示词 {name}");
 
     @Test
     @DisplayName("译文齐全、类型一致、占位符一致时没有任何发现")
@@ -45,7 +45,7 @@ class I18nCatalogAuditRulesTest {
     void missingTranslationsAreReported() {
         I18nLanguageCoverageTest.CatalogFindings absent = I18nLanguageCoverageTest.auditCatalog("i18n/ru/", "demo.yml", base, null, false);
 
-        // 必翻项：title、items、llm.yml.prompt；width 只有在 output.yml 的显式清单里才必翻，url 与内嵌译文不算
+        // 必翻项：title、items、llm.yml.prompt；width 只有在 output.yml 的显式清单里才必翻，url 不算
         assertEquals(List.of("i18n/ru/demo.yml 不存在（缺少 3 个必翻叶子）"), absent.missing());
 
         I18nLanguageCoverageTest.CatalogFindings partial = I18nLanguageCoverageTest.auditCatalog("i18n/ru/", "demo.yml", base, leaves("title", "Заголовок {count}"), false);

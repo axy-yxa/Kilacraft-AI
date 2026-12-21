@@ -43,37 +43,39 @@ class DefaultConfigFilesTest {
     }
 
     @Test
-    @DisplayName("对话推荐四段提示词都可读取，占位符齐全")
+    @DisplayName("对话推荐四段提示词都可读取，占位符齐全：中文在 behavior.yml，英文在 i18n/en/behavior.yml")
     void suggestionPromptsAreComplete() {
-        YamlConfiguration y = load("/behavior.yml");
-        String[] keys = {"suggestion.prompts.system_prompt", "suggestion.prompts.user_prompt_template",
-                "suggestion.prompts.system_prompt_en", "suggestion.prompts.user_prompt_template_en"};
-        for (String k : keys) {
-            String v = y.getString(k);
-            assertNotNull(v, "缺少: " + k);
-            assertFalse(v.isBlank(), "为空: " + k);
+        YamlConfiguration zh = load("/behavior.yml");
+        YamlConfiguration en = load("/i18n/en/behavior.yml");
+        for (String k : new String[]{"suggestion.prompts.system_prompt", "suggestion.prompts.user_prompt_template"}) {
+            for (YamlConfiguration config : new YamlConfiguration[]{zh, en}) {
+                String v = config.getString(k);
+                assertNotNull(v, "缺少: " + k);
+                assertFalse(v.isBlank(), "为空: " + k);
+            }
         }
-        for (String k : new String[]{"suggestion.prompts.system_prompt", "suggestion.prompts.system_prompt_en"}) {
-            assertTrue(y.getString(k).contains("{count}"), k + " 缺少 {count}");
-            assertTrue(y.getString(k).contains("{available_skills}"), k + " 缺少 {available_skills}");
+        for (YamlConfiguration config : new YamlConfiguration[]{zh, en}) {
+            assertTrue(config.getString("suggestion.prompts.system_prompt").contains("{count}"), "system 提示词缺少 {count}");
+            assertTrue(config.getString("suggestion.prompts.system_prompt").contains("{available_skills}"), "system 提示词缺少 {available_skills}");
         }
         // 两步判断的约定：system 里要求先判断有无话题，user 里要求先答「有/没有」
-        assertTrue(y.getString("suggestion.prompts.system_prompt").contains("先判断"), "中文 system 提示词应包含「先判断」");
-        assertTrue(y.getString("suggestion.prompts.system_prompt_en").contains("Judge first"), "英文 system 提示词应包含 Judge first");
+        assertTrue(zh.getString("suggestion.prompts.system_prompt").contains("先判断"), "中文 system 提示词应包含「先判断」");
+        assertTrue(en.getString("suggestion.prompts.system_prompt").contains("Judge first"), "英文 system 提示词应包含 Judge first");
     }
 
     @Test
-    @DisplayName("代码内置的对话推荐兜底提示词与出厂 behavior.yml 一致")
+    @DisplayName("代码内置的对话推荐兜底提示词与出厂文本一致：中文对 behavior.yml，英文对 i18n/en/behavior.yml")
     void embeddedSuggestionPromptsMatchShippedConfig() {
-        YamlConfiguration y = load("/behavior.yml");
-        assertEquals(y.getString("suggestion.prompts.system_prompt"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT,
+        YamlConfiguration zh = load("/behavior.yml");
+        YamlConfiguration en = load("/i18n/en/behavior.yml");
+        assertEquals(zh.getString("suggestion.prompts.system_prompt"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT,
                 "DEFAULT_SYSTEM_PROMPT 与 behavior.yml 不一致");
-        assertEquals(y.getString("suggestion.prompts.system_prompt_en"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT_EN,
-                "DEFAULT_SYSTEM_PROMPT_EN 与 behavior.yml 不一致");
-        assertEquals(y.getString("suggestion.prompts.user_prompt_template"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE,
+        assertEquals(en.getString("suggestion.prompts.system_prompt"), SuggestionConfigManager.DEFAULT_SYSTEM_PROMPT_EN,
+                "DEFAULT_SYSTEM_PROMPT_EN 与 i18n/en/behavior.yml 不一致");
+        assertEquals(zh.getString("suggestion.prompts.user_prompt_template"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE,
                 "DEFAULT_USER_PROMPT_TEMPLATE 与 behavior.yml 不一致");
-        assertEquals(y.getString("suggestion.prompts.user_prompt_template_en"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE_EN,
-                "DEFAULT_USER_PROMPT_TEMPLATE_EN 与 behavior.yml 不一致");
+        assertEquals(en.getString("suggestion.prompts.user_prompt_template"), SuggestionConfigManager.DEFAULT_USER_PROMPT_TEMPLATE_EN,
+                "DEFAULT_USER_PROMPT_TEMPLATE_EN 与 i18n/en/behavior.yml 不一致");
     }
 
     @Test

@@ -35,8 +35,6 @@ class I18nLanguageCoverageTest {
         return LanguageRegistry.codes().stream().filter(code -> !LanguageRegistry.of(code).sourceLanguage()).toList();
     }
 
-    private static final String[] CONFIG_FILES = {"admin.yml", "behavior.yml", "config.yml", "database.yml", "knowledge.yml", "llm.yml", "output.yml"};
-
     private static final String[] FUNCTIONAL_CONFIGS = {"admin.yml", "behavior.yml", "config.yml", "database.yml", "knowledge.yml", "llm.yml", "output.yml", "web.yml"};
 
     /**
@@ -75,7 +73,7 @@ class I18nLanguageCoverageTest {
             assertTrue(issues.stream().anyMatch(s -> s.contains("commands_ru.md")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("internal/vocabulary/ru/items.txt")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("AuditLogSkill_ru.yml")), issues.toString());
-            assertTrue(issues.stream().anyMatch(s -> s.contains("prompts.system_prompt_ru")), issues.toString());
+            assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/admin.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/language.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/skills/admin/AuditLogSkill.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/commands.md")), issues.toString());
@@ -102,7 +100,7 @@ class I18nLanguageCoverageTest {
     }
 
     @Test
-    @DisplayName("业务代码只通过 LanguageRegistry 读取语言，configure 只有唯一写入点")
+    @DisplayName("业务代码只通过 LanguageRegistry 读取语言，configure 只有数据目录配置与启动语言引导两个写入点")
     void languageAccessGoesThroughRegistry() throws IOException {
         I18nSourceScanner.ScanResult scan = I18nSourceScanner.scan();
         List<Pattern> forbidden = List.of(Pattern.compile("I18nService\\.isZh\\s*\\("), Pattern.compile("I18nService\\.isChinese\\s*\\("), Pattern.compile("\\.isChinese\\s*\\("), Pattern.compile("\\.isZh\\s*\\("), Pattern.compile("\\.getLanguage\\s*\\("), Pattern.compile("\"(?:zh|en)\"\\s*\\.\\s*equals(?:IgnoreCase)?\\s*\\("), Pattern.compile("\\.\\s*equals(?:IgnoreCase)?\\s*\\(\\s*\"(?:zh|en)\""), Pattern.compile("\"(?:zh|en)\""), Pattern.compile("\"_en\""));
@@ -128,7 +126,7 @@ class I18nLanguageCoverageTest {
         }
         I18nAuditReport.put("LANGUAGE_POLICY_VIOLATION", violations);
         assertTrue(violations.isEmpty(), () -> "业务代码绕过 LanguageRegistry 读取语言：\n" + String.join("\n", violations));
-        assertTrue(configureSites.size() == 1 && configureSites.get(0).contains("ConfigManager.java"), "LanguageRegistry.configure 唯一写入点应在 ConfigManager.loadConfig: " + configureSites);
+        assertTrue(configureSites.size() == 2 && configureSites.stream().anyMatch(site -> site.contains("ConfigManager.java")) && configureSites.stream().anyMatch(site -> site.contains("KilacraftAI.java")), "LanguageRegistry.configure 只应出现在 ConfigManager.loadConfig 与 KilacraftAI 的启动语言引导两处: " + configureSites);
     }
 
     private void checkLanguageYaml(List<String> issues) throws IOException {
@@ -220,7 +218,7 @@ class I18nLanguageCoverageTest {
     }
 
     @Test
-    @DisplayName("翻译目录与旧位置的语言文件内容一致：整份文件逐字节相同，配置的 _en 字段值等于翻译目录的对应叶子")
+    @DisplayName("翻译目录与旧位置的语言文件内容一致：整份文件逐字节相同")
     void catalogMirrorsLegacyLanguageFiles() throws IOException {
         List<String> mismatches = new ArrayList<>();
         List<Path> legacy = new ArrayList<>();
@@ -239,14 +237,6 @@ class I18nLanguageCoverageTest {
                 mismatches.add("i18n/en/" + mirrored + " 不存在");
             } else if (!Arrays.equals(Files.readAllBytes(path), Files.readAllBytes(CATALOG_ROOT.resolve("en").resolve(mirrored)))) {
                 mismatches.add("i18n/en/" + mirrored + " 与 " + relative + " 内容不同");
-            }
-        }
-        for (String config : CONFIG_FILES) {
-            Map<String, Object> shipped = leaves(loadYaml(config));
-            for (Map.Entry<String, Object> entry : leaves(loadYaml(CATALOG_ROOT.resolve("en").resolve(config))).entrySet()) {
-                if (!Objects.equals(shipped.get(entry.getKey() + "_en"), entry.getValue())) {
-                    mismatches.add("i18n/en/" + config + " 的 " + entry.getKey() + " 与 " + config + " 的 " + entry.getKey() + "_en 不同");
-                }
             }
         }
         I18nAuditReport.put("CATALOG_DRIFT", mismatches);
@@ -272,43 +262,13 @@ class I18nLanguageCoverageTest {
     }
 
     private void checkConfigEnFields(List<String> issues) throws IOException {
-        Map<String, Map<String, String>> configs = new LinkedHashMap<>();
-        for (String file : CONFIG_FILES) {
-            configs.put(file, flatten(loadYaml(file)));
-        }
-        for (Map.Entry<String, Map<String, String>> entry : configs.entrySet()) {
-            String file = entry.getKey();
-            Map<String, String> paths = entry.getValue();
-            List<String> localizedBases = new ArrayList<>();
-            for (String path : paths.keySet()) {
-                if (isLocalizedBaseKey(path)) {
-                    localizedBases.add(path);
-                }
-                if (path.endsWith("_en")) {
-                    String base = path.substring(0, path.length() - 3);
-                    if (!paths.containsKey(base)) {
-                        issues.add(file + " 的 " + path + " 没有对应的基础键 " + base);
-                    }
-                }
-            }
-            for (String lang : languages()) {
-                String suffix = LanguageRegistry.of(lang).resourceSuffix();
-                for (String base : localizedBases) {
-                    String localized = base + suffix;
-                    if (!paths.containsKey(localized)) {
-                        issues.add(file + " 缺少 " + lang + " 字段: " + localized);
-                    }
+        for (String file : FUNCTIONAL_CONFIGS) {
+            for (String path : leaves(loadYaml(file)).keySet()) {
+                if (path.substring(path.lastIndexOf('.') + 1).endsWith("_en")) {
+                    issues.add(file + " 的 " + path + " 是内嵌的语言后缀字段，译文只放在 i18n/<lang>/ 里");
                 }
             }
         }
-    }
-
-    private static boolean isLocalizedBaseKey(String path) {
-        String leaf = path.substring(path.lastIndexOf('.') + 1);
-        if (leaf.endsWith("_prompt") || leaf.endsWith("_instruction") || leaf.endsWith("_template") || leaf.endsWith("_message")) {
-            return true;
-        }
-        return path.endsWith("suggestion.display.title") || path.endsWith("suggestion.display.separator") || path.endsWith("suggestion.display.click_hint") || path.endsWith("knowledge.custom_dictionary.words") || path.endsWith("output.sidebar.max_chars_per_line");
     }
 
     /**
@@ -465,8 +425,6 @@ class I18nLanguageCoverageTest {
         }
         required.addAll(NON_STRING_LOCALIZED.getOrDefault(relative, Set.of()));
         required.removeIf(path -> !baseLeaves.containsKey(path));
-        // 带 _en 后缀的键是基线里内嵌的译文本身，不是待翻译的内容
-        required.removeIf(path -> path.substring(path.lastIndexOf('.') + 1).endsWith("_en"));
         return required;
     }
 

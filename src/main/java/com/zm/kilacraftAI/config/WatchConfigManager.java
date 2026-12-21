@@ -2,7 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -66,12 +65,12 @@ public class WatchConfigManager {
 
     public WatchConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     public void loadConfig() {
         File configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
 
@@ -86,7 +85,7 @@ public class WatchConfigManager {
         this.triggerCooldownSeconds = Math.max(0, yaml.getInt("watch.trigger_cooldown_seconds", 30));
         // 按当前语言取键，回退默认按语言选择中/英
         boolean sourceLanguage = LanguageRegistry.current().sourceLanguage();
-        this.triggerActionPrompt = LocalizedConfigUtil.getString(yaml, "watch.trigger_action_prompt", sourceLanguage ? DEFAULT_TRIGGER_ACTION_PROMPT : DEFAULT_TRIGGER_ACTION_PROMPT_EN);
+        this.triggerActionPrompt = yaml.getString("watch.trigger_action_prompt", sourceLanguage ? DEFAULT_TRIGGER_ACTION_PROMPT : DEFAULT_TRIGGER_ACTION_PROMPT_EN);
     }
 
     public void reload() {

@@ -247,6 +247,9 @@ class FunctionalConfigFilesTest {
                 }
                 parent.put(segments[segments.length - 1], value);
             });
+            Map<String, Object> generatedLeaves = new LinkedHashMap<>();
+            flatten(load(generated), "", generatedLeaves);
+            assertTrue(generatedLeaves.keySet().stream().noneMatch(path -> path.endsWith("_en")), file + " 不应含语言后缀字段");
             assertEquals(expected, load(generated), file + " 应等于基线叠 catalog");
         }
     }

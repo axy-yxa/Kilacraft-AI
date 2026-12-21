@@ -2,7 +2,6 @@ package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -29,24 +28,23 @@ public class UtilityConfigManager {
 
     public UtilityConfigManager(KilacraftAI plugin) {
         this.plugin = plugin;
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
     }
 
     public void loadConfig() {
         File configFile = new File(plugin.getDataFolder(), CONFIG_FILE);
         if (!configFile.exists()) {
+            ConfigResourceUtil.warnMissingFunctionalConfig(CONFIG_FILE);
             return;
         }
         FileConfiguration yaml = YamlConfiguration.loadConfiguration(configFile);
 
-        this.notifySystemPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.notify_system_prompt", "");
-        this.notifyUserPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.notify_user_prompt", "");
-        this.broadcastSystemPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.broadcast_system_prompt", "");
-        this.broadcastUserPrompt = LocalizedConfigUtil.getString(yaml, "utility.prompts.broadcast_user_prompt", "");
+        this.notifySystemPrompt = yaml.getString("utility.prompts.notify_system_prompt", "");
+        this.notifyUserPrompt = yaml.getString("utility.prompts.notify_user_prompt", "");
+        this.broadcastSystemPrompt = yaml.getString("utility.prompts.broadcast_system_prompt", "");
+        this.broadcastUserPrompt = yaml.getString("utility.prompts.broadcast_user_prompt", "");
     }
 
     public void reload() {
-        ConfigResourceUtil.saveDefaultResource(plugin, CONFIG_FILE);
         loadConfig();
     }
 

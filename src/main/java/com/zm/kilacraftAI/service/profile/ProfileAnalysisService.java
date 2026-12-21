@@ -440,7 +440,8 @@ public class ProfileAnalysisService {
         LanguageProfile language = LanguageRegistry.current();
         boolean hasExistingProfile = profile.getExtendedData() != null && !profile.getExtendedData().isEmpty();
         String fallback = language.sourceLanguage() ? (hasExistingProfile ? DEFAULT_INCREMENTAL_SYSTEM_PROMPT : DEFAULT_SYSTEM_PROMPT) : (hasExistingProfile ? DEFAULT_INCREMENTAL_SYSTEM_PROMPT_EN : DEFAULT_SYSTEM_PROMPT_EN);
-        return LocalizedConfigUtil.getFromSuffixMap(hasExistingProfile ? databaseManager.getConfig().getProfileIncrementalSystemPrompts() : databaseManager.getConfig().getProfileAnalysisSystemPrompts(), fallback);
+        String configured = hasExistingProfile ? databaseManager.getConfig().getProfileIncrementalSystemPrompt() : databaseManager.getConfig().getProfileAnalysisSystemPrompt();
+        return configured == null || configured.isBlank() ? fallback : configured;
     }
 
     /**

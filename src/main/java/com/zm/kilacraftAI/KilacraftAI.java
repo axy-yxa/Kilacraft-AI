@@ -11,6 +11,7 @@ import com.zm.kilacraftAI.db.model.DatabaseConfig;
 import com.zm.kilacraftAI.db.service.ConversationPersistenceService;
 import com.zm.kilacraftAI.db.service.DataCleanupService;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.i18n.TextProcessorFactory;
 import com.zm.kilacraftAI.listener.AdminListener;
 import com.zm.kilacraftAI.listener.ChatListener;
@@ -314,7 +315,8 @@ public final class KilacraftAI extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
-        saveDefaultConfig();
+        bootstrapLanguage();
+        ConfigSchemaMigration.prepare(this);
 
         initializeManagers();
         initializeKnowledgeSystem();
@@ -340,14 +342,26 @@ public final class KilacraftAI extends JavaPlugin {
     }
 
     /**
+     * 语言引导：先于其余一切日志，按安装包内 {@code config.yml} 的默认语言装好翻译表。
+     * 之后 {@code ConfigManager} 会按数据目录里的设置重新配置语言；功能配置重建完成后两者相同。
+     */
+    private void bootstrapLanguage() {
+        LanguageRegistry.configure(ConfigResourceUtil.jarDefaultLanguage(getClass().getClassLoader()));
+        i18nService = new I18nService(this);
+        i18nService.load();
+    }
+
+    /**
      * 初始化基础管理器
      */
     private void initializeManagers() {
         configManager = new ConfigManager(this);
         // WebConfigManager 由 ConfigManager 构造时初始化并 loadConfig，此处取引用供后续技能注册使用
         webConfigManager = configManager.getWebConfigManager();
-        i18nService = new I18nService(this);
-        i18nService.load();
+        if (i18nService == null) {
+            i18nService = new I18nService(this);
+            i18nService.load();
+        }
         languageManager = new LanguageManager(this);
         personalitiesConfigManager = new PersonalitiesConfigManager(this);
         conversationManager = new ConversationManager();

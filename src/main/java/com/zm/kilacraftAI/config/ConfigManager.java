@@ -1,7 +1,7 @@
 package com.zm.kilacraftAI.config;
 
 import com.zm.kilacraftAI.KilacraftAI;
-import com.zm.kilacraftAI.common.util.LocalizedConfigUtil;
+import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.i18n.LanguageProfile;
@@ -9,6 +9,7 @@ import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import com.zm.kilacraftAI.service.fileops.SensitiveItemProtector;
 import lombok.Getter;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.*;
@@ -356,14 +357,32 @@ public class ConfigManager {
         loadConfig();
     }
 
+    /**
+     * 功能配置的文本在生成时就固定了语言，不随 settings.language 切换；标记记录的生成语言与当前语言不一致时提示服主
+     */
+    private void warnIfGeneratedLanguageDiffers() {
+        ConfigSchemaMarker.Marker marker = ConfigSchemaMarker.read(plugin.getDataFolder().toPath());
+        if (marker != null && marker.schema() == ConfigSchemaMarker.CURRENT_SCHEMA && !marker.language().isBlank() && !marker.language().equals(LanguageRegistry.current().code())) {
+            PluginLoggerUtil.warn("配置管理", "功能配置是按 {} 语言生成的，不随 settings.language 切换；切换语言的方法见更新日志", marker.language());
+        }
+    }
+
     public void loadConfig() {
-        // 加载主配置文件
-        plugin.reloadConfig();
-        FileConfiguration config = plugin.getConfig();
+        // 加载主配置文件。文件缺失时用代码默认并保持当前语言：reloadConfig 会悄悄回落到 JAR 基线，
+        // 那是另一种语言安装包的默认值
+        File configFile = new File(plugin.getDataFolder(), "config.yml");
+        FileConfiguration config = new YamlConfiguration();
+        if (configFile.isFile()) {
+            plugin.reloadConfig();
+            config = plugin.getConfig();
+            LanguageRegistry.configure(config.getString("settings.language", LanguageRegistry.defaultCode()));
+            warnIfGeneratedLanguageDiffers();
+        } else {
+            ConfigResourceUtil.warnMissingFunctionalConfig("config.yml");
+        }
 
         // 插件设置（主配置保留部分）
         this.debugMode = config.getBoolean("settings.debug_mode", false);
-        LanguageRegistry.configure(config.getString("settings.language", LanguageRegistry.defaultCode()));
         this.enableChatCommand = config.getBoolean("settings.enable_chat_command", true);
         this.enableTrigger = config.getBoolean("settings.enable_trigger", true);
         String keywordsStr = config.getString("settings.trigger_keywords", "@kila,@ai,@zm");
@@ -386,8 +405,8 @@ public class ConfigManager {
         // 消息格式配置
         this.aiName = config.getString("messages.ai_name", "Kilacraft-AI");
         this.aiPrefix = config.getString("messages.ai_prefix", "§7[Kilacraft-AI] §f");
-        this.thinkingMessage = LocalizedConfigUtil.getString(config, "messages.thinking_message", "正在思考中...");
-        this.searchingMessage = LocalizedConfigUtil.getString(config, "messages.searching_message", "正在联网搜索...");
+        this.thinkingMessage = config.getString("messages.thinking_message", "正在思考中...");
+        this.searchingMessage = config.getString("messages.searching_message", "正在联网搜索...");
 
         // 安全配置
         this.securityPlayerIsolationEnabled = config.getBoolean("security.player_isolation.enabled", true);
