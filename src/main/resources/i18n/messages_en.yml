@@ -155,6 +155,11 @@ messages:
   "已创建默认配置文件: {}": "Created default config file: {}"
   "创建配置文件失败: {}": "Failed to create config file: {}"
   "扫描内置资源目录失败: {}": "Failed to scan internal resource directory: {}"
+  "关闭 JAR 文件系统失败: {}": "Failed to close the JAR file system: {}"
+  "JAR 内缺少默认配置: {}": "The JAR has no default config: {}"
+  "生成功能配置失败: {}": "Failed to generate config file: {}"
+  "功能配置 {} 有译文未匹配到基线路径: {}": "Config file {} has translations that match no baseline path: {}"
+  "功能配置生成完成（语言：{}）：写入 {} 个，保留 {} 个，失败 {} 个": "Config files generated (language: {}): {} written, {} kept, {} failed"
 
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"
