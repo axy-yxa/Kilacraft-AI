@@ -29,6 +29,7 @@ help:
   # 知识库/人格管理（kilacraft.knowledge / .personalities 权限）
   knowledge: " §b/kila knowledge reload §8- §f重载知识库"
   personalities: " §b/kila personalities reload §8- §f重载人格配置"
+  language: " §b/kila language export <范围> §8- §f导出当前语言文案到 exports 目录（仅控制台）"
 
   # 对话推荐（全体可用）
   suggestion: " §b/kila suggestion §7<on|off|status> §8- §f管理对话推荐"
@@ -74,6 +75,8 @@ permissions:
   knowledge: "§c你没有权限管理知识库！"
   # 执行 /kila personalities 但没有 kilacraft.personalities 权限
   personalities: "§c你没有权限管理人格配置！"
+  # 执行 /kila language 但没有 kilacraft.admin.language 权限
+  language: "§c你没有权限导出语言文案！"
 
 # ==================== 功能状态消息 ====================
 # 以下配置控制玩家使用连续对话模式（/kila chat）时的提示
@@ -435,6 +438,14 @@ commands:
 
   # /kila personalities reload 加载完成 — 变量: {count}=人格数量
   personalities-loaded: "§7当前共加载 {count} 个人格"
+  # /kila language export 完成 — 变量: {count}=文件数, {dir}=导出目录
+  language-exported: "§a已导出 {count} 个文件到 {dir}。插件不读取该目录：只把要修改的 key 复制到数据目录的对应位置。"
+  # /kila language export 的范围不是 language / intent / personalities / skills / all
+  language-usage: "§c用法：/kila language export <language|intent|personalities|skills|all>"
+  # /kila language export 由玩家执行
+  language-console-only: "§c/kila language export 仅限控制台使用。"
+  # /kila language export 部分文件写盘失败 — 变量: {count}=失败文件数
+  language-export-failed: "§c有 {count} 个文件导出失败，详见控制台日志。"
 # ==================== 插件命令专用消息 ====================
 # 以下配置控制第三方插件通过 /kila plugins 命令调用 AI 时的提示
 # 此命令为控制台专用，普通玩家不可使用

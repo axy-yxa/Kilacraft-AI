@@ -25,6 +25,7 @@ modules:
   "国际化": "I18n"
   "人格配置": "Personality"
   "技能配置": "Skill Config"
+  "语言导出": "Language Export"
   "词典系统": "Dictionary"
   "命令注册": "Command"
   "命令": "Command"
@@ -179,6 +180,8 @@ messages:
   "已加载 {} 个技能配置": "Loaded {} skill configs"
   "加载技能配置失败：{}": "Failed to load skill config: {}"
   "技能配置重载完成": "Skill config reload complete"
+  "语言文案已导出：范围 {}，{} 个文件，目录 exports/{}/": "Language text exported: scope {}, {} files, directory exports/{}/"
+  "导出语言文案失败: {}": "Failed to export language text: {}"
 
   # ==================== KilacraftAI ====================
   "已加载 {} 个内置词汇": "Loaded {} internal vocabulary words"

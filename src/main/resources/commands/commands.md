@@ -111,6 +111,12 @@
 权限: kilacraft.personalities
 关键词: 重载人格, 刷新人格配置
 
+## kila language export <范围>
+说明: 把当前语言的完整文案导出到 exports/<语言代码>/ 目录供查看（仅控制台；范围取 language、intent、personalities、skills 或 all）
+示例: kila language export all
+权限: kilacraft.admin.language
+关键词: 导出语言文案, 导出翻译, 查看默认文案, language export
+
 ## kila notify test
 说明: 测试外部通知渠道是否正常（需要管理员权限）
 示例: kila notify test

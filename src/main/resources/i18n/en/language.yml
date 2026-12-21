@@ -24,6 +24,7 @@ help:
 
   knowledge: " §b/kila knowledge reload §8- §fReload knowledge base"
   personalities: " §b/kila personalities reload §8- §fReload personalities"
+  language: " §b/kila language export <scope> §8- §fExport the current language text to the exports directory (console only)"
 
   suggestion: " §b/kila suggestion §7<on|off|status> §8- §fManage conversation suggestions"
 
@@ -55,6 +56,7 @@ permissions:
   session-use: "§cYou don't have permission to manage chat sessions!"
   knowledge: "§cYou don't have permission to manage the knowledge base!"
   personalities: "§cYou don't have permission to manage personality configuration!"
+  language: "§cYou don't have permission to export language text!"
 
 # ==================== Feature Status Messages ====================
 features:
@@ -393,6 +395,14 @@ commands:
 
   # /kila personalities reload loaded — var: {count}=number of personalities
   personalities-loaded: "§7Currently loaded {count} personalities"
+  # /kila language export finished — var: {count}=number of files, {dir}=export directory
+  language-exported: "§aExported {count} files to {dir}. The plugin never reads that directory: copy only the keys you want to change to the matching path in the data folder."
+  # /kila language export scope is not language / intent / personalities / skills / all
+  language-usage: "§cUsage: /kila language export <language|intent|personalities|skills|all>"
+  # /kila language export run by a player
+  language-console-only: "§c/kila language export can only be used from the console."
+  # /kila language export failed for some files — var: {count}=number of failed files
+  language-export-failed: "§c{count} files could not be exported, see the console log for details."
 
 # ==================== Plugin Command Messages ====================
 plugins-command:

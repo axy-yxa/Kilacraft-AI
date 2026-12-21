@@ -47,6 +47,8 @@ public class LanguageManager {
     @Getter
     private String helpPersonalities;
     @Getter
+    private String helpLanguage;
+    @Getter
     private String helpSuggestion;
     @Getter
     private String helpAnnouncement;
@@ -459,6 +461,14 @@ public class LanguageManager {
     @Getter
     private String commandPersonalitiesLoaded;
     @Getter
+    private String commandLanguageExported;
+    @Getter
+    private String commandLanguageUsage;
+    @Getter
+    private String commandLanguageConsoleOnly;
+    @Getter
+    private String commandLanguageExportFailed;
+    @Getter
     private String permissionReload;
     @Getter
     private String permissionSessionUse;
@@ -466,6 +476,8 @@ public class LanguageManager {
     private String permissionKnowledge;
     @Getter
     private String permissionPersonalities;
+    @Getter
+    private String permissionLanguage;
 
     @Getter
     private String featureChatModeDisabled;
@@ -595,6 +607,7 @@ public class LanguageManager {
         this.helpSession = config.getString("help.session", " §b/kila session §7<list|new|switch|show> §8- §f管理对话会话");
         this.helpKnowledge = config.getString("help.knowledge", " §b/kila knowledge reload §8- §f重载知识库");
         this.helpPersonalities = config.getString("help.personalities", " §b/kila personalities reload §8- §f重载人格配置");
+        this.helpLanguage = config.getString("help.language", " §b/kila language export <范围> §8- §f导出当前语言文案到 exports 目录（仅控制台）");
         this.helpSuggestion = config.getString("help.suggestion", " §b/kila suggestion §7<on|off|status> §8- §f管理对话推荐");
         this.helpProfile = config.getString("help.profile", " §b/kila profile start §7[秒数] §8- §f启动性能采样 (30~120s)");
         this.helpProfileSubcommands = config.getString("help.profile-subcommands", " §b/kila profile stop | status §8- §f中断采样 / 查看状态");
@@ -616,6 +629,7 @@ public class LanguageManager {
         this.permissionSessionUse = config.getString("permissions.session-use", "§c你没有权限管理对话会话！");
         this.permissionKnowledge = config.getString("permissions.knowledge", "§c你没有权限管理知识库！");
         this.permissionPersonalities = config.getString("permissions.personalities", "§c你没有权限管理人格配置！");
+        this.permissionLanguage = config.getString("permissions.language", "§c你没有权限导出语言文案！");
 
         // 功能状态消息
         this.featureChatModeDisabled = config.getString("features.chat-mode-disabled", "§c连续对话模式已被禁用！");
@@ -826,6 +840,10 @@ public class LanguageManager {
         this.commandMemoryDurationDays = config.getString("commands.memory-duration-days", "{n}天{m}小时");
         this.commandMemoryDurationHours = config.getString("commands.memory-duration-hours", "{n}小时{m}分");
         this.commandPersonalitiesLoaded = config.getString("commands.personalities-loaded", "§7当前共加载 {count} 个人格");
+        this.commandLanguageExported = config.getString("commands.language-exported", "§a已导出 {count} 个文件到 {dir}。插件不读取该目录：只把要修改的 key 复制到数据目录的对应位置。");
+        this.commandLanguageUsage = config.getString("commands.language-usage", "§c用法：/kila language export <language|intent|personalities|skills|all>");
+        this.commandLanguageConsoleOnly = config.getString("commands.language-console-only", "§c/kila language export 仅限控制台使用。");
+        this.commandLanguageExportFailed = config.getString("commands.language-export-failed", "§c有 {count} 个文件导出失败，详见控制台日志。");
         this.pluginCommandPlayerBlocked = config.getString("plugins-command.player-blocked", "§c请使用 /kila <消息>");
         this.pluginCommandInsufficientArgs = config.getString("plugins-command.insufficient-args", "§c参数不足！使用方法：/kila plugins <人格> <内容> <玩家 UUID> [回调命令...]");
         this.pluginCommandUsageExample = config.getString("plugins-command.usage-example", "§b示例：/kila plugins 严厉教师 你好 069a79f4-44e9-4726-a5be-fca90e38aaf5");

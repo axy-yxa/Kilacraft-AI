@@ -187,6 +187,10 @@ public enum PluginPermissionEnum {
      */
     ADMIN_ANNOUNCEMENT("kilacraft.admin.announcement"),
     /**
+     * 导出当前语言的完整有效文案（/kila language export，仅控制台）
+     */
+    ADMIN_LANGUAGE("kilacraft.admin.language"),
+    /**
      * 对话分享（生成成书分享对话）
      */
     SHARE("kilacraft.share"),

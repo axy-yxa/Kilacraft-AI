@@ -398,22 +398,9 @@ public final class YamlOverlayWriter {
      * 以单键映射 {@code k: value} 渲染，取值部分；行尾统一为 {@code \n}、无结尾换行，续行相对根键缩进
      */
     private static String dumpValue(Object value, boolean flow) {
-        DumperOptions options = new DumperOptions();
-        options.setIndent(2);
-        options.setDefaultFlowStyle(flow ? DumperOptions.FlowStyle.FLOW : DumperOptions.FlowStyle.BLOCK);
-        options.setLineBreak(DumperOptions.LineBreak.UNIX);
-        options.setWidth(800);
-        Representer representer = new Representer(options) {
-            @Override
-            protected Node representScalar(Tag tag, String text, DumperOptions.ScalarStyle style) {
-                if (style == null && Tag.STR.equals(tag) && text.indexOf('\n') >= 0) {
-                    style = flow ? DumperOptions.ScalarStyle.DOUBLE_QUOTED : DumperOptions.ScalarStyle.LITERAL;
-                }
-                return super.representScalar(tag, text, style);
-            }
-        };
+        DumperOptions options = dumpOptions(flow);
         StringWriter out = new StringWriter();
-        new Yaml(new Constructor(new LoaderOptions()), representer, options).dump(Collections.singletonMap("k", value), out);
+        newYaml(options).dump(Collections.singletonMap("k", value), out);
         String dumped = out.toString();
         String snippet;
         if (dumped.startsWith("{")) {
@@ -435,6 +422,41 @@ public final class YamlOverlayWriter {
             }
         }
         return snippet;
+    }
+
+    /**
+     * 把映射渲染成可读的 YAML 全文：块风格、两格缩进，多行字符串用块标量
+     */
+    public static String dump(Map<String, Object> data) {
+        StringWriter out = new StringWriter();
+        newYaml(dumpOptions(false)).dump(data, out);
+        return out.toString();
+    }
+
+    private static DumperOptions dumpOptions(boolean flow) {
+        DumperOptions options = new DumperOptions();
+        options.setIndent(2);
+        options.setDefaultFlowStyle(flow ? DumperOptions.FlowStyle.FLOW : DumperOptions.FlowStyle.BLOCK);
+        options.setLineBreak(DumperOptions.LineBreak.UNIX);
+        options.setWidth(800);
+        return options;
+    }
+
+    /**
+     * 多行字符串按块标量渲染，SnakeYAML 判定无法用块标量表达时由它选择引号风格；流式上下文里直接用双引号
+     */
+    private static Yaml newYaml(DumperOptions options) {
+        boolean flow = options.getDefaultFlowStyle() == DumperOptions.FlowStyle.FLOW;
+        Representer representer = new Representer(options) {
+            @Override
+            protected Node representScalar(Tag tag, String text, DumperOptions.ScalarStyle style) {
+                if (style == null && Tag.STR.equals(tag) && text.indexOf('\n') >= 0) {
+                    style = flow ? DumperOptions.ScalarStyle.DOUBLE_QUOTED : DumperOptions.ScalarStyle.LITERAL;
+                }
+                return super.representScalar(tag, text, style);
+            }
+        };
+        return new Yaml(new Constructor(new LoaderOptions()), representer, options);
     }
 
     private static String apply(String baseline, List<Edit> edits, String eol) {

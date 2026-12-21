@@ -175,6 +175,9 @@ permissions:
   kilacraft.admin.announcement:
     description: 官方公告手动刷新
     default: op                # 仅 OP 拥有此权限 / Only OP has this permission
+  kilacraft.admin.language:
+    description: 导出当前语言的文案（/kila language export）
+    default: op                # 仅 OP 拥有此权限 / Only OP has this permission
   kilacraft.share:
     description: 允许分享对话为成书（/kila share 与 Mod 面板分享）
     default: true              # 所有玩家可用（受 settings.share_enabled 配置开关约束）/ available to all players (subject to settings.share_enabled)
@@ -197,6 +200,7 @@ permissions:
       kilacraft.admin.info: true
       kilacraft.admin.cache: true
       kilacraft.admin.announcement: true
+      kilacraft.admin.language: true
       kilacraft.server.read: true
       kilacraft.server.write: true
 

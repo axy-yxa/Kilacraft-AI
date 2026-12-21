@@ -45,6 +45,7 @@ public class KilacraftCommand implements CommandExecutor {
             case "knowledge" -> KnowledgeCommand.handle(plugin, sender, args);
             case "plugins" -> PluginsCommand.handle(plugin, sender, args);
             case "personalities" -> PersonalitiesCommand.handle(plugin, sender, args);
+            case "language" -> LanguageCommand.handle(plugin, sender, args);
             case "suggestion" -> SuggestionCommand.handle(plugin, sender, args);
             case "tasks" -> TasksCommand.handle(plugin, sender, args);
             case "profile" -> ProfileCommand.handle(plugin, sender, args);

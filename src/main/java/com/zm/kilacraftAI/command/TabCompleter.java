@@ -44,6 +44,10 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
                 completions.add("personalities");
             }
 
+            if (PluginPermissionEnum.ADMIN_LANGUAGE.hasPermission(sender)) {
+                completions.add("language");
+            }
+
             completions.add("suggestion");
 
             // 官方公告（list 全体可用，refresh 仅管理员）
@@ -108,6 +112,14 @@ public class TabCompleter implements org.bukkit.command.TabCompleter {
             }
 
             return getCompletions(args[1], completions);
+        }
+
+        if (args.length == 2 && "language".equals(args[0]) && PluginPermissionEnum.ADMIN_LANGUAGE.hasPermission(sender)) {
+            return getCompletions(args[1], List.of("export"));
+        }
+
+        if (args.length == 3 && "language".equals(args[0]) && "export".equals(args[1]) && PluginPermissionEnum.ADMIN_LANGUAGE.hasPermission(sender)) {
+            return getCompletions(args[2], List.of("language", "intent", "personalities", "skills", "all"));
         }
 
         if (args.length == 2 && "suggestion".equals(args[0])) {

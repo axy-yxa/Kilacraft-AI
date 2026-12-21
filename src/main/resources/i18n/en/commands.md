@@ -113,6 +113,12 @@ example: kila personalities reload
 permission: kilacraft.personalities
 keywords: reload personalities, refresh personalities
 
+## kila language export <scope>
+description: Export the complete text of the current language to exports/<language code>/ for reference (console only; scope is language, intent, personalities, skills or all)
+example: kila language export all
+permission: kilacraft.admin.language
+keywords: export language text, export translations, view default text, language export
+
 ## kila notify test
 description: Test external notification channels (admin permission required)
 example: kila notify test
