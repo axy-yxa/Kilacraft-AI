@@ -156,6 +156,11 @@ messages:
   "创建配置文件失败: {}": "Failed to create config file: {}"
   "扫描内置资源目录失败: {}": "Failed to scan internal resource directory: {}"
 
+  # ==================== YamlOverlayWriter ====================
+  "基线 YAML 无法解析": "Cannot parse the baseline YAML"
+  "基线 YAML 顶层不是映射": "Baseline YAML top level is not a mapping"
+  "配置覆盖写入后回读不一致: {}": "Config overlay read-back mismatch after writing: {}"
+
   # ==================== SkillConfigManager ====================
   "已加载 {} 个技能配置": "Loaded {} skill configs"
   "加载技能配置失败：{}": "Failed to load skill config: {}"
