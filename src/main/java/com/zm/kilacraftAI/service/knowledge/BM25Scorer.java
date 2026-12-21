@@ -61,7 +61,7 @@ public class BM25Scorer {
      * 计算 BM25+ 形式的 IDF（逆文档频率），恒非负。
      *
      * <p>公式：{@code ln(1 + (N - df + 0.5) / (df + 0.5))}。N=总文档数，df=含该词的文档数。</p>
-     * <p>采用 {@code ln(1+x)} 而非经典 {@code ln(x)}：后者在 df &gt; N/2 时为负，
+     * <p>采用 {@code ln(1+x)} 而非经典 {@code ln(x)}：后者在 df > N/2 时为负，
      * 会与外层 {@code score > 0} 过滤冲突（仅命中高频词的文档被判负分丢弃）。Lucene 等现代实现同此。</p>
      * <p>totalDocs ≤ 0（未统计）时返回 1.0，等价不做 IDF 加权。</p>
      *

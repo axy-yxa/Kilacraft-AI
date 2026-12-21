@@ -282,7 +282,7 @@ public final class FilePatchExecutor {
     }
 
     /**
-     * 备份原文件到 backups/&lt;时间戳&gt;/，返回备份文件路径（供版本史引用）。
+     * 备份原文件到 backups/<时间戳>/，返回备份文件路径（供版本史引用）。
      */
     private Path backup(Path target) throws IOException {
         Path dir = backupRoot.resolve(LocalDateTime.now().format(BACKUP_DIR_FORMAT));

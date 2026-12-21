@@ -152,7 +152,7 @@ public class ConversationManager {
     /**
      * 会话解析——消息入口的统一前置（替代原 getOrCreateHistory + loadHistoryIfNeeded 二连）。
      *
-     * <p>preferredSessionId &gt; 0（Mod 显式指定/切换恢复）：内存命中直接回调；否则 IO 线程
+     * <p>preferredSessionId > 0（Mod 显式指定/切换恢复）：内存命中直接回调；否则 IO 线程
      * 校验归属（数据隔离红线：防伪造他人会话 id）并加载最近 N 条。校验失败/DB 不可用回调 null，
      * 由调用方决定降级（入口通常转为「开新会话」或拒绝）。</p>
      *

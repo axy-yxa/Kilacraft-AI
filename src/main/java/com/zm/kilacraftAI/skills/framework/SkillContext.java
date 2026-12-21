@@ -55,7 +55,7 @@ public class SkillContext {
 
     /**
      * 循环执行的轮数（1 起算，最小 1，不存在 0）：
-     * 1 = 单轮（maxRounds&lt;=1，不走裁决直接转述）；2+ = 裁决循环的修正轮（maxRounds&gt;=2）。
+     * 1 = 单轮（maxRounds<=1，不走裁决直接转述）；2+ = 裁决循环的修正轮（maxRounds>=2）。
      * 默认 1（单次执行即 1 轮）；BatchReActLoop 按轮次 withRound(round) 覆盖（1,2,3...）。
      */
     private int round = 1;

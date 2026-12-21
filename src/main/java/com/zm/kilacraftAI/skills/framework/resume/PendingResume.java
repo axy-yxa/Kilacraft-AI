@@ -65,7 +65,7 @@ public final class PendingResume {
      * 是否已过期。
      *
      * @param now 当前时间戳(ms)
-     * @return now &gt;= expiresAt 时为 true
+     * @return now >= expiresAt 时为 true
      */
     public boolean isExpired(long now) {
         return now >= expiresAt;

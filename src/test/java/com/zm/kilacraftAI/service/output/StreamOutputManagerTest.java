@@ -5,7 +5,6 @@ import com.zm.kilacraftAI.common.enums.OutputChannelEnum;
 import com.zm.kilacraftAI.compat.folia.FoliaCompat;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.config.OutputConfigManager;
-import com.zm.kilacraftAI.service.output.AIResponsePipeline;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -25,7 +23,7 @@ import static org.mockito.Mockito.*;
 /**
  * StreamOutputManager 状态机单元测试（流程驱动 F6）。
  *
- * <p>Tier 3。MockedStatic&lt;FoliaCompat&gt; + Mock Player + 反射调用 sync 方法，验证状态转换。</p>
+ * <p>Tier 3。MockedStatic<FoliaCompat> + Mock Player + 反射调用 sync 方法，验证状态转换。</p>
  *
  * @author Zm_Mmm
  * @since 2026-06-16
@@ -68,10 +66,14 @@ class StreamOutputManagerTest {
         foliaMock = mockStatic(FoliaCompat.class);
         foliaMock.when(FoliaCompat::isPrimaryThread).thenReturn(true);
         // runTask executes immediately for test purposes
-        foliaMock.when(() -> FoliaCompat.runTask(any(), any(Runnable.class)))
-            .thenAnswer(inv -> { ((Runnable) inv.getArgument(1)).run(); return null; });
-        foliaMock.when(() -> FoliaCompat.runTaskLater(any(), any(Runnable.class), anyLong()))
-            .thenAnswer(inv -> { /* don't auto-run delayed tasks */ ; return null; });
+        foliaMock.when(() -> FoliaCompat.runTask(any(), any(Runnable.class))).thenAnswer(inv -> {
+            ((Runnable) inv.getArgument(1)).run();
+            return null;
+        });
+        foliaMock.when(() -> FoliaCompat.runTaskLater(any(), any(Runnable.class), anyLong())).thenAnswer(inv -> { /* don't auto-run delayed tasks */
+            ;
+            return null;
+        });
 
         // KilacraftAI: getInstance() returns our plugin (for MessageUtil etc.)
         kilacraftMock = mockStatic(KilacraftAI.class);

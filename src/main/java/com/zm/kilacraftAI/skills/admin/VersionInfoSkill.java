@@ -134,7 +134,7 @@ public class VersionInfoSkill implements Skill {
      * 组装 check_update 结果消息。
      *
      * <p>三分支：当前版落后于最新发布 / 与最新发布一致 / 抢先于最新发布。
-     * 第三分支（current &gt; latest，如本地构建的未发布版本）明确标注为抢先体验版、
+     * 第三分支（current > latest，如本地构建的未发布版本）明确标注为抢先体验版、
      * 仍属最新版范畴——避免消息同时出现「已是最新版」与「最新版本: vX（更低版本号）」
      * 的语义矛盾，让下游裁决/转述无需为版本号倒挂纠结。</p>
      */

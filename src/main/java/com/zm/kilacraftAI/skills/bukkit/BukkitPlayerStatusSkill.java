@@ -26,13 +26,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     private static final String SKILL_NAME = "player_status";
     private static final String LOG_PREFIX = "Bukkit状态查询";
 
-    private static final Set<String> PROBEABLE_ACTIONS = Set.of(
-            "get_player_health", "get_player_food", "get_player_oxygen", "get_player_exp",
-            "get_player_exp_to_level", "get_player_sleep_status", "get_player_attack_cooldown",
-            "get_player_fire_status", "get_player_freeze_status", "get_player_potion_effects",
-            "get_player_absorption", "get_player_arrows_in_body", "get_player_no_damage_ticks",
-            "get_player_fall_distance", "get_player_last_damage", "get_player_sneak_status",
-            "get_player_sprint_status", "get_player_total_exp");
+    private static final Set<String> PROBEABLE_ACTIONS = Set.of("get_player_health", "get_player_food", "get_player_oxygen", "get_player_exp", "get_player_exp_to_level", "get_player_sleep_status", "get_player_attack_cooldown", "get_player_fire_status", "get_player_freeze_status", "get_player_potion_effects", "get_player_absorption", "get_player_arrows_in_body", "get_player_no_damage_ticks", "get_player_fall_distance", "get_player_last_damage", "get_player_sneak_status", "get_player_sprint_status", "get_player_total_exp");
 
     @Override
     public String getName() {
@@ -227,7 +221,7 @@ public class BukkitPlayerStatusSkill extends AbstractBukkitQuerySkill {
     /**
      * 药水效果（method_chain: getActivePotionEffects，返回 Collection<PotionEffect>）
      *
-     * <p>Collection&lt;PotionEffect&gt; 原样存入 raw_result，另提取 effects/effect_count 字段。</p>
+     * <p>Collection<PotionEffect> 原样存入 raw_result，另提取 effects/effect_count 字段。</p>
      */
     private SkillResult getPotionEffects(Player player) {
         var effects = player.getActivePotionEffects();

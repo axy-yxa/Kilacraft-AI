@@ -28,7 +28,7 @@ public enum OutputChannelEnum {
     /**
      * 物品栏上方 ActionBar
      * <p>特性：单行、自动覆盖更新、不占聊天空间</p>
-     * <p>适用场景：短文本回复（&lt;50字符）、流式输出</p>
+     * <p>适用场景：短文本回复（<50字符）、流式输出</p>
      */
     ACTION_BAR,
 
@@ -42,7 +42,7 @@ public enum OutputChannelEnum {
     /**
      * 屏幕中央 Title
      * <p>特性：全屏居中、定时消失、不适合频繁更新</p>
-     * <p>适用场景：极短提示（&lt;30字符）、重要通知</p>
+     * <p>适用场景：极短提示（<30字符）、重要通知</p>
      */
     TITLE,
 

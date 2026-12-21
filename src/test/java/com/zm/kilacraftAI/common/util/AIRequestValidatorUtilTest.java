@@ -28,7 +28,7 @@ import static org.mockito.Mockito.*;
 /**
  * AIRequestValidatorUtil 单元测试（流程驱动 F1：冷却时间算术 + 世界限制）。
  *
- * <p>Tier 2。MockedStatic&lt;KilacraftAI&gt; + Mock ConfigManager。</p>
+ * <p>Tier 2。MockedStatic<KilacraftAI> + Mock ConfigManager。</p>
  *
  * @author Zm_Mmm
  * @since 2026-06-16

@@ -11,19 +11,18 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 /**
  * ProfileManager 单元测试（流程驱动 F9：画像摘要构建 + profile 注入）。
  *
- * <p>Tier 2，MockedStatic&lt;KilacraftAI&gt; + Mock ConfigManager。</p>
+ * <p>Tier 2，MockedStatic<KilacraftAI> + Mock ConfigManager。</p>
  *
  * @author Zm_Mmm
  * @since 2026-06-16
@@ -51,7 +50,9 @@ class ProfileManagerTest {
     }
 
     @AfterEach
-    void tearDown() { staticMock.close(); }
+    void tearDown() {
+        staticMock.close();
+    }
 
     @SuppressWarnings("unchecked")
     private void putInCache(PlayerProfile profile) throws Exception {
@@ -98,11 +99,7 @@ class ProfileManagerTest {
     @Test
     @DisplayName("多维度 → 全部包含")
     void multipleDimensions() throws Exception {
-        putInCache(profileWithData(Map.of(
-            "playstyle", "PVP爱好者",
-            "personality", "外向",
-            "interests", "建筑"
-        )));
+        putInCache(profileWithData(Map.of("playstyle", "PVP爱好者", "personality", "外向", "interests", "建筑")));
         String summary = manager.buildProfileSummary(uuid);
         assertTrue(summary.contains("PVP爱好者"));
         assertTrue(summary.contains("外向"));

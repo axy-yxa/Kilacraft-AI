@@ -14,7 +14,7 @@ import java.util.List;
  * <ul>
  *   <li>在 DB 中创建 {@code kca_schema_version} 表，记录当前 schema 版本号</li>
  *   <li>每次 initialize() 时，对比 DB 版本与代码期望版本</li>
- *   <li>如果 DB 版本 &lt; 期望版本 → 依次执行增量 DDL</li>
+ *   <li>如果 DB 版本 < 期望版本 → 依次执行增量 DDL</li>
  *   <li>所有 DDL 使用 IF NOT EXISTS / DEFAULT 值，确保幂等安全</li>
  * </ul>
  *
