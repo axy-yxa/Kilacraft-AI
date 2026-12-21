@@ -421,6 +421,49 @@ class ConfigSchemaMigrationTest {
     }
 
     @Test
+    @DisplayName("staging 校验失败（贡献组件删掉了一个生成文件）：活跃配置仍是 2.3.0 的文件，日志停在 BACKED_UP，归档恰一份")
+    void stagingVerificationFailureKeepsTheActiveTree() throws IOException {
+        install230(false);
+        ConfigRebuilder.Contribution saboteur = (from, archive, staging) -> {
+            Files.delete(staging.resolve("llm.yml"));
+            return List.of();
+        };
+
+        ConfigSchemaMigration.Outcome outcome = prepare("zh", saboteur);
+
+        assertFalse(outcome.upgraded());
+        assertNull(ConfigSchemaMarker.read(dataFolder));
+        assertEquals(ConfigRebuildJournal.Phase.BACKED_UP, ConfigRebuildJournal.read(dataFolder).phase());
+        assertTrue(Files.readString(dataFolder.resolve("llm.yml"), StandardCharsets.UTF_8).contains("_en"), "活跃目录未被改动");
+        assertEquals(1, archives().size());
+    }
+
+    @Test
+    @DisplayName("连续两次在 staging 阶段中断、第三次完成：沿用第一次的归档，最终状态与无中断一致，归档恰一份")
+    void convergesAfterRepeatedInterruption() throws IOException {
+        install230(false);
+        int[] runs = {0};
+        ConfigRebuilder.Contribution flaky = (from, archive, staging) -> {
+            if (runs[0]++ < 2) {
+                throw new IllegalStateException("simulated crash #" + runs[0]);
+            }
+            return List.of();
+        };
+
+        ConfigSchemaMigration.Outcome first = prepare("zh", flaky);
+        ConfigSchemaMigration.Outcome second = prepare("zh", flaky);
+        ConfigSchemaMigration.Outcome third = prepare("zh", flaky);
+
+        assertFalse(first.upgraded());
+        assertFalse(second.upgraded());
+        assertTrue(third.upgraded());
+        assertTrue(third.archiveReused());
+        assertEquals(1, archives().size(), "归档恰一份");
+        assertNewLayout("zh");
+        assertEquals(fixture("llm.yml"), Files.readString(third.archive().resolve("llm.yml"), StandardCharsets.UTF_8), "归档仍是升级前的旧文件");
+    }
+
+    @Test
     @DisplayName("贡献组件从归档读取并往 staging 写文件，其说明行进入启动提示")
     void contributionsFeedStagingAndTheReport() throws IOException {
         install230(false);
