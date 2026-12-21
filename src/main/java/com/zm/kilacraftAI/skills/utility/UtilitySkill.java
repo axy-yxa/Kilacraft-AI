@@ -86,11 +86,6 @@ public class UtilitySkill implements Skill {
         KilacraftAI plugin = KilacraftAI.getInstance();
         this.utilityConfigManager = (plugin != null) ? plugin.getUtilityConfigManager() : null;
 
-        // 如果配置不存在，保存默认配置并动态加载
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
     }
 
     @Override

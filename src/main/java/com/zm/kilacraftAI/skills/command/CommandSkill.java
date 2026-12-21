@@ -48,12 +48,6 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
     public CommandSkill() {
         this.configManager = SkillConfigManager.getInstance();
 
-        // 如果配置不存在，保存默认配置并动态加载
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
-
         this.commandDocument = CommandDocumentParser.parse(resolveCommandDocPath());
     }
 

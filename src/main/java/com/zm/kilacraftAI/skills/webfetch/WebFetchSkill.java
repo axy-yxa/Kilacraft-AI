@@ -83,10 +83,6 @@ public class WebFetchSkill implements Skill {
 
     public WebFetchSkill() {
         this.configManager = SkillConfigManager.getInstance();
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
     }
 
     private SkillConfig getConfig() {

@@ -35,10 +35,6 @@ public class AuditLogSkill implements Skill {
 
     public AuditLogSkill() {
         this.configManager = SkillConfigManager.getInstance();
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
     }
 
     private SkillConfig getConfig() {

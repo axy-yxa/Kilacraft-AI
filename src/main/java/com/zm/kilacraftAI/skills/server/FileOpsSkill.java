@@ -87,10 +87,6 @@ public class FileOpsSkill implements Skill, DynamicContextProvider {
     public FileOpsSkill() {
         SkillConfigManager cm = SkillConfigManager.getInstance();
         this.configManager = cm;
-        if (cm != null && cm.getSkillConfig(this) == null) {
-            cm.saveDefaultSkillConfig(this);
-            cm.loadSingleSkillConfig(this);
-        }
         // 编辑暂存与续体槽位同生命周期：续体被取消/清理/下线时同步清空对应暂存，
         // 防止旧 patch 被未来的确认请求误领
         PendingResumeManager.registerCleanupCallback((uuid, sid) -> this.pendingEditStash.clear(uuid, sid));

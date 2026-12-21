@@ -27,10 +27,6 @@ public class PlayerWatchSkill implements Skill {
 
     public PlayerWatchSkill() {
         this.configManager = SkillConfigManager.getInstance();
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
     }
 
     private SkillConfig getConfig() {

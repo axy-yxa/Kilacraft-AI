@@ -72,7 +72,6 @@ class I18nLanguageCoverageTest {
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/personalities.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("commands_ru.md")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("internal/vocabulary/ru/items.txt")), issues.toString());
-            assertTrue(issues.stream().anyMatch(s -> s.contains("AuditLogSkill_ru.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/admin.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/language.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/skills/admin/AuditLogSkill.yml")), issues.toString());
@@ -87,7 +86,6 @@ class I18nLanguageCoverageTest {
         try {
             checkLanguageYaml(issues);
             checkIntentPrompts(issues);
-            checkSkillConfigs(issues);
             checkCommandDocs(issues);
             checkVocabulary(issues);
             checkConfigEnFields(issues);
@@ -152,30 +150,6 @@ class I18nLanguageCoverageTest {
         }
     }
 
-    private void checkSkillConfigs(List<String> issues) throws IOException {
-        Path skillsRoot = RESOURCES.resolve("skills");
-        List<Path> ymlFiles;
-        try (Stream<Path> files = Files.walk(skillsRoot)) {
-            ymlFiles = files.filter(Files::isRegularFile).filter(p -> p.getFileName().toString().endsWith(".yml")).sorted().toList();
-        }
-        Set<String> languages = new LinkedHashSet<>(languages());
-        for (Path path : ymlFiles) {
-            String name = path.getFileName().toString();
-            String stem = name.substring(0, name.length() - 4);
-            if (isLocalizedSkillFile(stem, languages)) {
-                continue;
-            }
-            for (String lang : languages()) {
-                Path localized = path.resolveSibling(stem + "_" + lang + ".yml");
-                if (!Files.exists(localized)) {
-                    issues.add("skills/" + skillsRoot.relativize(path).toString().replace('\\', '/') + " 缺少对应语言文件 " + stem + "_" + lang + ".yml");
-                    continue;
-                }
-                compareStructure("skills/" + skillsRoot.relativize(localized).toString().replace('\\', '/'), loadYaml(path), loadYaml(localized), issues);
-            }
-        }
-    }
-
     private static boolean isLocalizedSkillFile(String stem, Set<String> languages) {
         for (String lang : languages) {
             if (stem.endsWith("_" + lang)) {
@@ -186,16 +160,13 @@ class I18nLanguageCoverageTest {
     }
 
     @Test
-    @DisplayName("翻译目录与旧位置的语言文件内容一致：整份文件逐字节相同")
+    @DisplayName("language / intent_prompts / commands 的翻译目录与旧位置文件逐字节相同")
     void catalogMirrorsLegacyLanguageFiles() throws IOException {
         List<String> mismatches = new ArrayList<>();
         List<Path> legacy = new ArrayList<>();
         legacy.add(RESOURCES.resolve("language_en.yml"));
         legacy.add(RESOURCES.resolve("intent_prompts_en.yml"));
         legacy.add(RESOURCES.resolve("commands/commands_en.md"));
-        try (Stream<Path> files = Files.walk(RESOURCES.resolve("skills"))) {
-            legacy.addAll(files.filter(p -> p.getFileName().toString().endsWith("_en.yml")).sorted().toList());
-        }
         for (Path path : legacy) {
             String relative = RESOURCES.relativize(path).toString().replace('\\', '/');
             // commands_en.md 在翻译目录里是 commands.md；其余文件去掉扩展名前的 _en

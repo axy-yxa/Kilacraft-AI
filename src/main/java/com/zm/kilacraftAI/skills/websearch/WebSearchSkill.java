@@ -41,10 +41,6 @@ public class WebSearchSkill implements Skill {
 
     public WebSearchSkill() {
         this.configManager = SkillConfigManager.getInstance();
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
 
         KilacraftAI plugin = KilacraftAI.getInstance();
         this.providers = new ArrayList<>();

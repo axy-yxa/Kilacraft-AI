@@ -238,8 +238,15 @@ public class ConfigResourceUtil {
             }
         }
 
+        return toConfiguration(merged, resourcePath);
+    }
+
+    /**
+     * 把合并后的映射包装成 Bukkit 配置对象，供按路径取值的调用方使用；无法序列化时返回空配置
+     */
+    public static FileConfiguration toConfiguration(Map<String, Object> merged, String resourcePath) {
         try {
-            return YamlConfiguration.loadConfiguration(new StringReader(yaml.dump(merged)));
+            return YamlConfiguration.loadConfiguration(new StringReader(new Yaml().dump(merged)));
         } catch (Exception e) {
             PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
             return new YamlConfiguration();

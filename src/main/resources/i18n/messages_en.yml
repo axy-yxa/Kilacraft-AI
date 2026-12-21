@@ -179,10 +179,7 @@ messages:
   # ==================== SkillConfigManager ====================
   "已加载 {} 个技能配置": "Loaded {} skill configs"
   "加载技能配置失败：{}": "Failed to load skill config: {}"
-  "动态加载技能配置失败：{}": "Failed to dynamically load skill config: {}"
   "技能配置重载完成": "Skill config reload complete"
-  "扫描 JAR 包技能目录失败: skills/{}": "Failed to scan skill directory in JAR: skills/{}"
-  "扫描 JAR 包技能配置目录失败: {}": "Failed to scan skill config directory in JAR: {}"
 
   # ==================== KilacraftAI ====================
   "已加载 {} 个内置词汇": "Loaded {} internal vocabulary words"

@@ -47,10 +47,6 @@ public abstract class AbstractBukkitQuerySkill implements Skill, ProbeSource {
 
     protected AbstractBukkitQuerySkill() {
         this.configManager = SkillConfigManager.getInstance();
-        if (configManager != null && configManager.getSkillConfig(this) == null) {
-            configManager.saveDefaultSkillConfig(this);
-            configManager.loadSingleSkillConfig(this);
-        }
     }
 
     /**

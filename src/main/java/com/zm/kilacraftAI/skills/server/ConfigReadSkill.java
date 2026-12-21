@@ -60,10 +60,6 @@ public class ConfigReadSkill implements Skill {
     public ConfigReadSkill() {
         SkillConfigManager cm = SkillConfigManager.getInstance();
         this.configManager = cm;
-        if (cm != null && cm.getSkillConfig(this) == null) {
-            cm.saveDefaultSkillConfig(this);
-            cm.loadSingleSkillConfig(this);
-        }
     }
 
     private SkillConfig getConfig() {
