@@ -9,13 +9,14 @@ settings:
   # 插件语言：zh = 中文，en = English
   # 决定安装包内置资源使用的语言：日志、技能消息、提示词模板、命令文档、分词器、搜索供应商偏好
   # 修改后执行 /kila reload 即时生效
-  # 注意：已生成的功能配置文件（llm/admin/behavior/database/knowledge/output）在首次生成时就固定为
-  # 当时安装包的语言，不随此项切换；要换成另一种语言的配置文本，请删除这些文件后换用对应语言的安装包重新启动
+  # 注意：功能配置文件（config/llm/web/admin/behavior/database/knowledge/output）在首次生成时就固定为
+  # 当时安装包的语言，不随此项切换；要换成另一种语言的配置文本，请删除这 8 个文件后换用对应语言的安装包重新启动
   # Plugin language: zh = Chinese, en = English
   # Selects the language of the resources shipped inside the jar: logs, skill messages, prompt templates,
   # command docs, tokenizer and search provider preference. Run /kila reload to apply changes.
-  # The generated config files keep the language of the package that first created them and do not follow
-  # this setting; to switch their language, delete them and start the server with the package of that language.
+  # The generated functional configs (config/llm/web/admin/behavior/database/knowledge/output) keep the language
+  # of the package that first created them and do not follow this setting; to switch their language, delete
+  # those 8 files and start the server with the package of that language.
   # 默认值在构建时按发布渠道注入（Gitee 包为 zh，GitHub 包为 en）
   # The default is injected at build time by release channel (zh for Gitee, en for GitHub)
   language: ${kilacraft.default.language}

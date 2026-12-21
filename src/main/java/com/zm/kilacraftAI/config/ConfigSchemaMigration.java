@@ -20,7 +20,8 @@ import java.util.List;
  *   <li>没有标记也没有功能配置：全新初始化，按安装包默认语言生成，最后写标记，不碰已有归档；</li>
  *   <li>没有标记但已有配置：视为旧版安装，按 {@link #LEGACY_SCHEMA} 升级；</li>
  *   <li>标记低于当前版本：升级——归档整树、重建、回填、校验、切换，最后写标记；</li>
- *   <li>标记等于当前版本：只补齐缺失的文件（语言取标记记录的生成语言）；若此时重建日志还在，
+ *   <li>标记等于当前版本：缺少的生成文件按需补齐——部分缺失用标记记录的生成语言（标记缺该字段才用 JAR 默认），
+ *       全部缺失（换语言时删除功能配置）按安装包默认语言重新生成并改写标记；若此时重建日志还在，
  *       说明上次在写标记之后、删日志之前中断，升级其实已经完成，清掉日志即可；</li>
  *   <li>标记高于当前版本：降级，只告警，不改动任何文件。</li>
  * </ul>
@@ -79,6 +80,13 @@ public final class ConfigSchemaMigration {
         }
         if (marker.schema() == ConfigSchemaMarker.CURRENT_SCHEMA) {
             finishCompletedUpgrade(dataFolder);
+            if (!hasFunctionalConfig(dataFolder)) {
+                // 全部功能配置都不在了：换语言或手工删除后的重新生成，按安装包默认语言（引导时已配置的当前语言）补齐，
+                // 并把标记的生成语言改写为新语言；部分缺失才用标记记录的生成语言补齐
+                new FunctionalConfigFiles(loader).generate(dataFolder, LanguageRegistry.current(), true);
+                writeMarker(dataFolder, pluginVersion);
+                return Outcome.NONE;
+            }
             LanguageProfile generated = marker.language().isBlank() ? LanguageRegistry.current() : LanguageRegistry.of(marker.language());
             new FunctionalConfigFiles(loader).generate(dataFolder, generated, true);
             return Outcome.NONE;

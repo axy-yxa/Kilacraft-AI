@@ -404,6 +404,22 @@ class ConfigSchemaMigrationTest {
     }
 
     @Test
+    @DisplayName("标记为当前版本但功能配置全部缺失（换语言时删除了文件）：按安装包默认语言重新生成，标记的生成语言随之改写，不归档")
+    void currentMarkerWithoutFunctionalConfigRegeneratesInPackageLanguage() throws IOException {
+        ConfigSchemaMarker.write(dataFolder, new ConfigSchemaMarker.Marker(ConfigSchemaMarker.CURRENT_SCHEMA, "3.0.0", "zh", "t"));
+
+        ConfigSchemaMigration.Outcome outcome = prepare("en");
+
+        assertFalse(outcome.upgraded());
+        assertEquals("Thinking...", thinkingMessage(), "按当前安装包的语言重新生成，而不是标记里的旧语言");
+        assertEquals("en", ConfigSchemaMarker.read(dataFolder).language(), "标记的生成语言改写为新语言");
+        assertEquals(List.of(), archives());
+        for (String file : FunctionalConfigFiles.FILES) {
+            assertTrue(Files.isRegularFile(dataFolder.resolve(file)), file + " 应已生成");
+        }
+    }
+
+    @Test
     @DisplayName("staging 阶段失败（贡献组件抛异常）：活跃配置不变，日志停在 BACKED_UP，下次可续做")
     void failureBeforeSwitchKeepsTheActiveTree() throws IOException {
         install230(false);
