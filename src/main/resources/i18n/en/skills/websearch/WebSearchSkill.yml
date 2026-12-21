@@ -1,0 +1,32 @@
+# English version of WebSearchSkill.yml — keep action keys in sync with the Chinese version
+# ═══════════════════════════════════════════════════════════
+# Web Search (WebSearchSkill)
+# Retrieve real-time information from the internet; multi-provider pluggable (domestic: DeepSeek/Zhipu/Baidu Qianfan/Qiniu/Volcano/Alibaba; international: Tavily/Brave/Exa/You).
+# Auto-selects the first configured provider by i18n language and config; results are summarized by the AI before being shown to the player.
+# Permission: WEB_SEARCH (depends on search.enabled being on in web.yml).
+# ═══════════════════════════════════════════════════════════
+
+description: |
+  Retrieves real-time/latest information from the internet (news, real-time data, external references) and presents an AI-generated summary to the player. When the player explicitly asks to retrieve information online (semantic judgment: the player wants the AI to fetch content from the internet rather than rely on the AI's own knowledge), you MUST use this skill whether the content is static knowledge or time-sensitive information.
+  Triggers: used to complement the accuracy of your own knowledge — when the information the player needs may not be in your knowledge or may be outdated: ① the player explicitly asks to retrieve information online — HIGHEST priority: when the player explicitly requests a search, execute it even for static knowledge; ② latest news/version updates (beyond training-data cutoff); ③ real-time data (today's gold price/exchange rate/weather/sports scores); ④ fact-checking (need to verify the actual situation).
+  Non-use scenarios: in-game static knowledge (crafting recipes, enchanting mechanics, mob behaviors — MC internal knowledge) is answered directly from your own knowledge, no web search needed — UNLESS the player explicitly asks to go online; in-game data queries (market prices, item prices, player status, world info, stats, etc.) prefer the corresponding skill when one exists in the list.
+  Reverse boundary: not for querying in-game data or a local knowledge base (when a corresponding skill exists); not for viewing a specific web link the player already provided (that belongs to the web page fetching skill category); not for static guides/tutorials your own knowledge can answer accurately (when the player has not explicitly asked to go online).
+
+action_descriptions:
+  search: |
+    Function: perform a single web search and return several results (title, URL, snippet) for the AI to summarize.
+    Parameters:
+      - query (required, string): search keywords; keep them concise and extract core terms rather than using a full sentence.
+      - count (optional, default from web.yml config, integer): number of results to return; clamped within the configured hard upper limit.
+      - recency (optional, default unlimited, string): time range filter; one of day/week/month/year, used to emphasize freshness.
+    Returns data fields: query (search term), provider (the search provider that served the request), total_count (actual number of results returned), results (array, each entry has title/url/snippet).
+
+hints:
+  - |
+    query should be concise keywords, not a full sentence: rewrite spoken questions into core search terms (e.g. "what's new in 1.21" → "Minecraft 1.21 update content"; "recommend good mods" → "Minecraft best mods 2026").
+  - |
+    When searching for real-time/today information (explicit same-day freshness requests like "today" or "right now"), convert the time expression to an absolute date and append it to the query (based on the current time in the input: e.g. "yesterday's gold price" → "August 12 2026 gold price"; "the 1st of this month" → "August 1 2026", rather than leaving "yesterday's gold price" as-is), and set recency=day. When the freshness level is unclear (vague requests like "latest news" or "recent updates"), simply omit recency — the search source's default ranking already accounts for freshness and omitting loses nothing; do not hesitate over choosing a freshness tier.
+  - |
+    For multiple independent sub-questions, create multiple web_search steps with different keywords; each step should focus on a single topic, at most 5 steps. Suitable split scenarios: the user explicitly asked multiple independent questions (e.g. "how is A? what about B? and C?"), needs to compare multiple things (e.g. "what's the difference between Java Edition and Bedrock Edition"), or the search scope is broad and needs multiple angles. Multiple search steps execute sequentially, so control the count reasonably.
+  - |
+    When the user explicitly says "first N results" or "N results", set count=N; omit count to use the default when no specific number is given.

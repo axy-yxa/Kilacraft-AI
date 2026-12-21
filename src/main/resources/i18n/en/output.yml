@@ -1,0 +1,4 @@
+# English catalog for output.yml: translatable leaves only, paths mirror the shipped file.
+output:
+  sidebar:
+    max_chars_per_line: 64

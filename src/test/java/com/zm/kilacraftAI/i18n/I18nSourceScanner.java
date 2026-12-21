@@ -33,7 +33,15 @@ final class I18nSourceScanner {
     /**
      * 把标点当数据检查的方法：判断、切分、替换，不产生输出
      */
-    private static final Pattern INSPECTION = Pattern.compile(".*\\.(?:endsWith|startsWith|contains|equals|equalsIgnoreCase|split|replace|replaceAll|indexOf|lastIndexOf|charAt|trim)$");
+    private static final String INSPECTION_METHODS = "(?:endsWith|startsWith|contains|equals|equalsIgnoreCase|split|replace|replaceAll|indexOf|lastIndexOf|charAt|trim)";
+    /**
+     * 字面量作为实参时的被调方法；回看窗口可能跨行，通配要能越过换行
+     */
+    private static final Pattern INSPECTION_CALLEE = Pattern.compile(".*\\." + INSPECTION_METHODS + "$", Pattern.DOTALL);
+    /**
+     * 字面量作为接收者：{@code "…".equals(x)}
+     */
+    private static final Pattern INSPECTION_RECEIVER = Pattern.compile("\\s*\\." + INSPECTION_METHODS + "\\s*\\(");
 
     private I18nSourceScanner() {
     }
@@ -159,6 +167,7 @@ final class I18nSourceScanner {
         Set<String> allLiterals = new LinkedHashSet<>();
         List<CallSite> calls = new ArrayList<>();
 
+        // 先收齐全部文件的字符串常量：跨文件引用不依赖文件的处理顺序
         for (Path path : paths) {
             String raw = Files.readString(path, StandardCharsets.UTF_8);
             SourceFile file = new SourceFile(path, relative(root, path), raw, stripComments(raw));
@@ -169,7 +178,8 @@ final class I18nSourceScanner {
             if (!constants.isEmpty()) {
                 constantsByClass.put(className(path), constants);
             }
-
+        }
+        for (SourceFile file : files) {
             List<StringLiteral> literals = extractLiterals(file);
             for (StringLiteral literal : literals) {
                 allLiterals.add(literal.value());
@@ -279,7 +289,7 @@ final class I18nSourceScanner {
             String before = code.substring(Math.max(0, literal.start() - 40), literal.start()).stripTrailing();
             String callee = before.endsWith("(") ? before.substring(0, before.length() - 1).stripTrailing() : "";
             boolean translated = callee.endsWith("I18nService.tr");
-            boolean inspected = INSPECTION.matcher(callee).matches();
+            boolean inspected = INSPECTION_CALLEE.matcher(callee).matches() || INSPECTION_RECEIVER.matcher(code).region(literal.end(), Math.min(code.length(), literal.end() + 40)).lookingAt();
             if (!translated && !inspected) {
                 int line = file.lineOf(literal.start());
                 out.add(new CallSite(file.relativePath(), line, CallKind.BARE_PUNCTUATION, value, null, "\"" + value + "\"", null, false, false, file.lineText(line)));

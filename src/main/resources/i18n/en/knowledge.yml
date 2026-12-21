@@ -1,0 +1,11 @@
+# English catalog for knowledge.yml: translatable leaves only, paths mirror the shipped file.
+knowledge:
+  custom_dictionary:
+    words:
+      - "redstone"
+      - "enchantment"
+      - "villager"
+      - "ender-dragon"
+      - "netherite"
+      - "mob-farm"
+      - "claim"

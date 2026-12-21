@@ -1,0 +1,4 @@
+# English catalog for config.yml: translatable leaves only, paths mirror the shipped file.
+messages:
+  thinking_message: "Thinking..."
+  searching_message: "Searching the web..."
