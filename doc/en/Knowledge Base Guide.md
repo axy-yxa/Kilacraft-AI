@@ -442,11 +442,10 @@ knowledge:
 
   custom_dictionary:
     enabled: true                  # Whether to enable the custom dictionary
-    words:                         # Chinese custom words (merged with the built-in vocabulary and corpus-seeded words, deduplicated)
+    words:                         # Custom words, Chinese or English (merged with the built-in vocabulary and corpus-seeded words, deduplicated; excerpt)
       - "claim"
       - "territory"
       - "redstone"
-    words_en: []                   # English custom words (excerpt — the default file ships with 7 English words)
 ```
 
 **Final filter gate**: `max(noise_floor, max score × relative_threshold)`. This two-stage filter mathematically guarantees that as long as the top-scoring chunk exceeds the noise floor, **at least 1** relevant result is returned — never the "relevant content exists but nothing is returned" case.
@@ -815,7 +814,7 @@ This translates the retrieval system's concrete behavior into "what to do when w
 
 When your server has custom commands (provided by Essentials/CMI etc., such as `/back`, `/home`, `/spawn`, `/tpa`, `/menu`) and you want players to trigger them with natural language, use the **command skill** (skill name `command`, class `CommandSkill`).
 
-The command mechanism is now **independent of the knowledge base**: commands are registered in `commands/commands.md` (English: `commands/commands_en.md`) and do NOT go through the knowledge base's segmentation/retrieval/scoring pipeline, nor do they rely on corpus seeding (the HanLP dictionary only scans `knowledge/`, not `commands/`). The command skill is always registered — no toggle needed.
+The command mechanism is now **independent of the knowledge base**: commands are registered in `commands/commands.md` and do NOT go through the knowledge base's segmentation/retrieval/scoring pipeline, nor do they rely on corpus seeding (the HanLP dictionary only scans `knowledge/`, not `commands/`). The command skill is always registered — no toggle needed.
 
 For the full example, the command document format, design notes, and the checklist, see the standalone document **"CommandSkill Knowledge Base Example.md"**.
 

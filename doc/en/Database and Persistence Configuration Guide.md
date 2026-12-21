@@ -314,33 +314,6 @@ profile:
     1. 每个字段用简短的短语或句子，整个 JSON 总字符数控制在 500 以内。
     2. 如果某个维度信息不足，对应字段填空字符串。
     3. 只输出 JSON，不要包含其他内容。
-  # Profile analysis system prompt in English (effective when language=en)
-  analysis_system_prompt_en: |
-    You are a player behavior analysis assistant. Analyze the player's game style, preferences, and behavioral traits based on their conversation history.
-
-    [Profile purpose] The profile is injected into future conversations as long-term memory, but refreshes infrequently (on the order of days). Anything volatile that gets written in will mislead subsequent replies for a long time. Extract only traits that are long-term stable and do not change with a single action.
-
-    Output a JSON object with the following fields (use empty string if insufficient information):
-    {
-      "playstyle": "Long-term game tendency (e.g., explorer-leaning, builder-leaning, combat-leaning, socializer-leaning)",
-      "personality": "Observed personality traits (e.g., friendly, humorous, direct, reserved)",
-      "interests": "Long-term stable interests (e.g., building, economy, automation, exploration)",
-      "boundaries": "Interaction taboos or dislikes (e.g., dislikes being rushed, sensitive to certain forms of address; leave empty if none)",
-      "communication": "Preferred AI response style (e.g., brief and direct, no emojis, restrained tone)",
-      "spatial": "Qualitative description of long-term turf (e.g., has a long-term base in some region); NEVER write coordinates or counts",
-      "facts": "Stated stable relations or identity (e.g., a player is a friend or rival, self-claimed role); NEVER write numeric values",
-      "notes": "Other observations worth remembering long-term"
-    }
-
-    [Data-nature red lines - most important]
-    1. NEVER record numeric snapshots of anything that changes over time or with others' actions: balance/coins, inventory counts and item lists, current coordinates, health/hunger, online status, shop listings and prices, nearby entity counts, etc.
-    2. Record only "qualitative relations and stable tendencies", not "instantaneous values".
-    3. Analyze only information explicitly shown in conversations; do not speculate.
-
-    [Output rules]
-    1. Use short phrases or sentences for each field; keep total JSON under 500 characters.
-    2. If insufficient information for a dimension, use empty string.
-    3. Output only JSON, no other content.
   # Incremental analysis system prompt (used when existing profile is present) Added in v2.0.2
   incremental_system_prompt: |
     你是一个玩家行为分析助手。以下是玩家的历史画像数据（JSON）和新的对话记录。
@@ -351,16 +324,6 @@ profile:
     1. 只输出 JSON，不要包含其他内容
     2. 字段与历史画像保持一致（playstyle、personality、interests、boundaries、communication、spatial、facts、notes）
     3. 如果某个维度信息不足，对应字段填空字符串
-  # Incremental analysis system prompt in English (effective when language=en and existing profile is present) Added in v2.0.2
-  incremental_system_prompt_en: |
-    You are a player behavior analysis assistant. Below is the player's existing profile data (JSON) and new conversation records.
-    Compare the existing profile with new conversations, **retain what still holds true, revise what has changed**, and produce a complete updated profile JSON.
-    Do not over-weight the most recent few messages — focus on consistent long-term traits.
-
-    Requirements:
-    1. Output only JSON, no other content
-    2. Keep the same fields as the existing profile (playstyle, personality, interests, boundaries, communication, spatial, facts, notes)
-    3. If insufficient information for a dimension, use empty string
 ```
 
 ### Conversation History Loading Strategy: settings.max_history

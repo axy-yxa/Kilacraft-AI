@@ -140,7 +140,7 @@ For the full parameter format, callback mechanism, async best practices and Myth
 | **Streaming output** | ✅ All scenarios | ❌ Not supported |
 | **Personality system** | ❌ Not supported (default system prompt only) | ✅ Required (any personality) |
 | **Callback mechanism** | ❌ Not needed | ✅ Required (passed to caller) |
-| **History** | Isolated by player UUID | Isolated by `UUID_personality` combination |
+| **History** | Isolated by player UUID | Isolated by `UUID_personality-id` combination |
 | **Typical scenarios** | Player interaction, task execution | Content generation, plugin integration |
 
 ---
@@ -162,6 +162,7 @@ One-line positioning of each subsystem with pointers to details (not expanded he
 | Mod client bridge | Protocol channel and visual panel of the optional client mod | Lifecycle and Hooks Technical Documentation + server `service/mod` package |
 | Intent recognition prompts | 3 keys / 4 strings configuration, two-conclusion format | Intent Recognition Prompt Configuration Guide |
 | Skill framework (SPI) | 20 built-in Skills + third-party registration | Skill SPI Integration Guide |
+| Config & i18n | The 8 functional configs are generated once on first start in the package language and never rewritten; `config-schema-version` records the schema version and a major version with a changed structure archives and rebuilds automatically; customizable texts (`language` / `intent_prompts` / `personalities` / skill configs) live in the JAR by default and the same-path files in the data folder are sparse overlays | Server Owner Guide + Internationalization Translation Guide and Glossary |
 
 ---
 

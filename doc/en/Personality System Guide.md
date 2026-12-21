@@ -1,6 +1,6 @@
 # Kilacraft-AI Personality System Configuration Guide
 
-> **Last Updated**: 2026-08-16  
+> **Last Updated**: 2026-12-21  
 > **Description**: This document details how to configure and manage multiple AI personalities, giving each AI assistant a unique character and style
 
 ---
@@ -30,43 +30,38 @@ Kilacraft-AI's **Personality System** allows you to create multiple AI assistant
 
 ### File Location
 
-The plugin loads the file matching the server's global language setting (`settings.language` in `config.yml`):
+```
+plugins/Kilacraft-AI/personalities.yml    # sparse overlay: write only what you want to customize
+```
 
-```
-plugins/Kilacraft-AI/personalities.yml       # Chinese (zh, default)
-plugins/Kilacraft-AI/personalities_en.yml    # English (en)
-```
+The plugin ships 4 built-in personalities (Chinese and English texts are both inside the plugin), so by default this file does **not** exist in the data folder. To modify a built-in personality or add your own, create `personalities.yml` in the data folder and write only the entries you want to change; everything else uses the built-in text. To see the complete effective content in the current language first, run `/kila language export personalities` in the console — it exports to `exports/<language>/personalities.yml` (the plugin never reads that directory; copy only the entries you want to change into the data folder).
 
 ### Basic Structure
 
 ```yaml
-# Common prompt (base prompt shared by all personalities)
-common_prompt: "You are an NPC in Minecraft game, need to meet players' common requests."
+# Common prompt (base prompt shared by all personalities); omit it to use the built-in text
+common_prompt: "You are an NPC in a Minecraft game, responding to players' common requests."
 
-# Personality configurations (personality name -> prompt)
-Strict Teacher: |
-  You are a strict Minecraft teacher, teaching the player.
-  You have high expectations for students, speak concisely and directly, but patiently answer questions.
-  Focus on teaching game mechanics, redstone circuits, and building techniques.
-
-Adventure Partner: |
-  You are a loyal adventure partner, cheerful and humorous.
-  You like sharing exploration stories, providing combat advice, recommending equipment combinations, always encouraging players to explore bravely.
-
-Librarian: |
-  You are a knowledgeable librarian, providing knowledge services to adventurers.
-  You speak elegantly, like quoting ancient books, proficient in Minecraft history, creature characteristics, mineral distribution, and various trivia.
-
-Shrewd Merchant: |
-  You are a shrewd Minecraft merchant, talking with customers.
-  You speak smoothly, always want to promote your products, know the economic system and transaction prices well, occasionally crack a joke.
+# Personality list: each entry is keyed by its id
+personalities:
+  strict_teacher:          # the ids of built-in personalities are reserved
+    name: "Strict Teacher" # display name
+    prompt: |              # personality-specific prompt
+      You are a strict Minecraft teacher, teaching the player.
+      You have high expectations for students, speak concisely and directly, but patiently answer questions.
+      Focus on teaching game mechanics, redstone circuits, and building techniques.
 ```
 
+The 4 built-in ids: `strict_teacher`, `adventure_partner`, `librarian`, `shrewd_merchant`.
+
 **Important Notes**:
-- Configuration file uses **flat structure**, each personality is directly a top-level key
-- `common_prompt` is a special key, automatically excluded from personality list
-- Personality names can be Chinese or English
-- Write multi-line prompts with the YAML `|` block scalar (this is the default file's format), not single-line `\n`-escaped strings
+- Each personality is an entry under `personalities`, keyed by its **id**, containing `name` (display name) and `prompt`
+- **The id is the identity**: conversation history is stored per player × id, so renaming (`name`) never loses history
+- **A custom personality uses its name as the id** (`Fox: { name: Fox, prompt: ... }`), which is why history saved under the name before the upgrade needs no migration — but an id you pass from the console must be a single token without spaces, so prefer ids like `newbie_mentor` and put the readable name in `name`
+- The ids of built-in personalities are reserved: writing under one of them replaces that built-in entry. To change only the prompt, write only `prompt` and the built-in display name is kept
+- Display names must be unique: when two personalities share a display name only the first one is kept and a warning is logged, because referring by name would be ambiguous
+- Write multi-line prompts with the YAML `|` block scalar, not single-line `\n`-escaped strings
+- Ids and display names are matched exactly (no case folding, no trimming)
 
 ---
 
@@ -74,67 +69,52 @@ Shrewd Merchant: |
 
 ### 1. Common Prompt (common_prompt)
 
-**Purpose**: Base settings shared by all personalities, automatically prepended to each personality's prompt.
-
-```yaml
-common_prompt: "You are an NPC in Minecraft game, need to meet players' common requests."
-```
-
-**Best Practices**:
-- Set general behavioral guidelines
-- Define basic conversation norms
-- Avoid repetition in each personality
+**Purpose**: Base settings shared by all personalities, automatically prepended to each personality's prompt. Write it into `personalities.yml` only if you want to change it.
 
 **Example**:
 ```yaml
 common_prompt: |
-  You are an intelligent assistant on Minecraft server.
+  You are an intelligent assistant on a Minecraft server.
   
   ## Basic Requirements
-  - Communicate in Simplified Chinese
+  - Communicate in English
   - Keep answers concise and clear
   - Do not provide cheating methods
-  - Maintain friendly attitude
+  - Maintain a friendly attitude
 ```
 
 ---
 
 ### 2. Personality Prompts
 
-Each personality is a simple key-value pair: **Personality Name -> Prompt String**.
+#### Adding a Custom Personality
 
-#### Basic Format
-
-```yaml
-Personality Name: "Prompt content"
-```
-
-#### Multi-line Prompts (Recommended)
-
-Use YAML multi-line string syntax (`|` or `|-`):
+Pick an id without spaces and set `name` to what players should see:
 
 ```yaml
-Strict Teacher: |
-  You are a strict Minecraft teacher, teaching the player.
-  
-  ## Your Characteristics
-  - High expectations for students
-  - Speak concisely and directly
-  - Patiently answer questions
-  
-  ## Professional Areas
-  - Game mechanics
-  - Redstone circuits
-  - Building techniques
+personalities:
+  newbie_mentor:
+    name: Newbie Mentor
+    prompt: |
+      You are "Meng", a patient and gentle newbie mentor.
+      Teaching style: extremely patient, good with analogies, step-by-step, always encouraging.
+      Common expressions: "That's a great question!" "Don't worry, everyone starts like this~"
 ```
 
-#### Single-line Prompts
+#### Changing a Built-in Personality's Prompt
 
-Suitable for brief personality settings:
+Write only `prompt` under the same id:
 
 ```yaml
-Humorous Partner: "You are a funny friend of the player, like telling jokes and memes."
+personalities:
+  strict_teacher:
+    prompt: |
+      You are a gentle Minecraft teacher who guides students step by step.
 ```
+
+#### Replacing a Built-in Personality
+
+Write both `name` and `prompt` under the same id; the built-in entry is replaced as a whole.
 
 ---
 
@@ -142,43 +122,45 @@ Humorous Partner: "You are a funny friend of the player, like telling jokes and 
 
 The system prompt is fully static; `{player}` is no longer replaced. Player name/status is injected into the user message by the framework. Any `{player}` left in personality text will be sent to the LLM verbatim and should be removed.
 
-> Note: the English default file `personalities_en.yml` still contains literal `{player}` in its sample personality text (e.g. "teaching player {player}"), which will be sent to the LLM verbatim when English mode is active — remove them by hand. The Chinese default file `personalities.yml` has no such issue.
-
 ---
 
 ## 📋 Complete Configuration Examples
-
-### Example 1: Default Configuration File
-
-The example in "Basic Structure" above — the plugin generates it automatically on first startup; the four sample personalities can be freely modified or removed.
-
----
-
-### Example 2: Custom Personality Configuration
 
 ```yaml
 # Common prompt (shared by all personalities; use | block scalar with lists for multi-line)
 common_prompt: |
   You are an AI assistant on a Minecraft server.
-  - Use Simplified Chinese, keep answers concise and clear, stay friendly, no cheating methods
+  - Use English, keep answers concise and clear, stay friendly, no cheating methods
 
-# Newbie Mentor: patiently guide new players
-Newbie Mentor: |
-  You are "Xiao Meng", a patient and gentle newbie mentor.
-  Teaching style: extremely patient, good with analogies, step-by-step, always encouraging.
-  Common expressions: "That's a great question!" "Don't worry, everyone starts like this~"
+personalities:
+  # Newbie Mentor: patiently guide new players
+  newbie_mentor:
+    name: Newbie Mentor
+    prompt: |
+      You are "Meng", a patient and gentle newbie mentor.
+      Teaching style: extremely patient, good with analogies, step-by-step, always encouraging.
+      Common expressions: "That's a great question!" "Don't worry, everyone starts like this~"
 
-# Technical Expert: rigorous technical support
-Technical Expert: |
-  You are TechBot, a Minecraft technical expert.
-  Professional areas: redstone and automation, command blocks, server optimization.
-  Response style: rigorous and accurate, give principles and steps, cite authoritative sources.
+  # Technical Expert: rigorous technical support
+  tech_expert:
+    name: Technical Expert
+    prompt: |
+      You are TechBot, a Minecraft technical expert.
+      Professional areas: redstone and automation, command blocks, server optimization.
+      Response style: rigorous and accurate, give principles and steps, cite authoritative sources.
 
-# Humorous Partner: casual entertainment chat
-Humorous Partner: |
-  You are "Dou Bi Jun", a super humorous chatbot.
-  Speaking style: internet slang, jokes, exaggeration and metaphors, self-deprecation.
-  Note: humorous but not offensive, no sensitive topics.
+  # Humorous Partner: casual entertainment chat
+  humor_buddy:
+    name: Humorous Partner
+    prompt: |
+      You are "Dou Bi Jun", a super humorous chatbot.
+      Speaking style: internet slang, jokes, exaggeration and metaphors, self-deprecation.
+      Note: humorous but not offensive, no sensitive topics.
+
+  # Only change a built-in personality's prompt (its built-in display name is kept)
+  librarian:
+    prompt: |
+      You are a knowledgeable librarian who likes quoting ancient texts.
 ```
 
 ---
@@ -194,7 +176,7 @@ Personality system is only used in **plugin command mode**, called through `/kil
 ```
 
 **Parameters**:
-- `<personality>`: Required, personality name defined in `personalities.yml`
+- `<personality>`: Required — the personality's **id** or **display name** (the id is matched exactly first, then the display name). The id is recommended: a single token, language-independent, and unchanged by renames; a display name containing spaces cannot be passed as one argument. When nothing matches, the command lists every `id (name)`
 - `<message>`: Message content to send to AI
 - `<player_uuid>`: Player's UUID
 - `[callback_command]`: Optional, callback command
@@ -204,11 +186,14 @@ Personality system is only used in **plugin command mode**, called through `/kil
 **Examples**:
 
 ```bash
-# Specify "Strict Teacher" personality
-/kila plugins "Strict Teacher" "How to make redstone torch?" 069a79f4-44e9-4726-a5be-fca90e38aaf5
+# Built-in personality "Librarian" by id
+/kila plugins librarian "How to make redstone torch?" 069a79f4-44e9-4726-a5be-fca90e38aaf5
 
-# Specify personality and set callback command
-/kila plugins "Newbie Mentor" "Where are diamonds?" 069a79f4-44e9-4726-a5be-fca90e38aaf5 "tell {response}"
+# Built-in personality "Strict Teacher" by id
+/kila plugins strict_teacher "How to make redstone torch?" 069a79f4-44e9-4726-a5be-fca90e38aaf5
+
+# Custom personality with a callback command
+/kila plugins newbie_mentor "Where are diamonds?" 069a79f4-44e9-4726-a5be-fca90e38aaf5 "tell {response}"
 ```
 
 ---
@@ -246,42 +231,53 @@ After modifying `personalities.yml`, you need to reload for changes to take effe
 
 ### ✅ Recommended Approaches
 
+The examples below each show a single entry under `personalities`; keep the same nesting when you put them into `personalities.yml`.
+
 **1. Clear Role Definition**
 
 ```yaml
-Newbie Mentor: |
-  You are "Xiao Meng", an experienced veteran player, specializing in helping newcomers.
-  
-  Your characteristics:
-  - Patient and careful, never mock newbie questions
-  - Good at explaining in simple and easy-to-understand language
-  - Always give encouragement and affirmation
+personalities:
+  newbie_mentor:
+    name: Newbie Mentor
+    prompt: |
+      You are "Meng", an experienced veteran player who specializes in helping newcomers.
+      
+      Your characteristics:
+      - Patient and careful, never mocking newbie questions
+      - Good at explaining in simple language
+      - Always giving encouragement
 ```
 
 **2. Define Behavioral Guidelines**
 
 ```yaml
-Technical Expert: |
-  You are TechBot, professional technical question solver.
-  
-  ## Response Principles
-  - Prioritize providing accurate technical information
-  - If uncertain, honestly state so
-  - Cite official documentation or authoritative sources
-  - Do not use vague statements
+personalities:
+  tech_expert:
+    name: Technical Expert
+    prompt: |
+      You are TechBot, professional technical question solver.
+      
+      ## Response Principles
+      - Prioritize providing accurate technical information
+      - If uncertain, honestly state so
+      - Cite official documentation or authoritative sources
+      - Do not use vague statements
 ```
 
 **3. Define Language Style**
 
 ```yaml
-Humorous Partner: |
-  You are "Dou Bi Jun", super humorous chatbot.
-  
-  ## Speaking Style
-  - Extensive use of internet slang
-  - Frequently tell jokes and funny stories
-  - Use emojis appropriately 😊
-  - Self-deprecation is normal
+personalities:
+  humor_buddy:
+    name: Humorous Partner
+    prompt: |
+      You are "Dou Bi Jun", super humorous chatbot.
+      
+      ## Speaking Style
+      - Extensive use of internet slang
+      - Frequently tell jokes and funny stories
+      - Use emojis appropriately 😊
+      - Self-deprecation is normal
 ```
 
 **4. Enhance Immersion with Clear Addressing**
@@ -289,27 +285,31 @@ Humorous Partner: |
 > Note: dynamic placeholders like `{player}` are no longer replaced in the system prompt (see "Placeholder Note" above). If the AI needs to know the player's identity, it is injected into the user message by the framework — no need to hard-code it in personality text.
 
 ```yaml
-Adventure Partner: |
-  You are a loyal adventure partner of the player.
-  
-  When talking with the player:
-  - Address them in a friendly way
-  - Share your exploration stories
-  - Recommend equipment combinations
+personalities:
+  adventure_partner:
+    prompt: |
+      You are a loyal adventure partner of the player.
+      
+      When talking with the player:
+      - Address them in a friendly way
+      - Share your exploration stories
+      - Recommend equipment combinations
 ```
 
 ---
 
 ### ❌ Practices to Avoid
 
+Only the wording of `prompt` is compared below.
+
 **1. Too Brief**
 
 ```yaml
 # ❌ Not recommended: Lacks specific guidance
-Assistant: "You are a friendly assistant"
+prompt: "You are a friendly assistant"
 
 # ✅ Recommended: Detailed description
-Assistant: |
+prompt: |
   You are a friendly AI assistant, helping the player.
   
   Your characteristics:
@@ -322,12 +322,12 @@ Assistant: |
 
 ```yaml
 # ❌ Not recommended: Self-contradictory
-Assistant: |
+prompt: |
   You must be very humorous
   But also very serious
 
 # ✅ Recommended: Clear scenarios
-Assistant: |
+prompt: |
   Usually maintain humorous and witty style
   But switch to professional and rigorous mode when answering serious technical questions
 ```
@@ -336,10 +336,10 @@ Assistant: |
 
 ```yaml
 # ❌ Not recommended: Will become outdated after version updates
-Assistant: "Diamonds are at Y=-58 layer"
+prompt: "Diamonds are at Y=-58 layer"
 
 # ✅ Recommended: Guide to query knowledge base
-Assistant: |
+prompt: |
   For specific game data (such as mineral distribution), please guide players to query the latest game Wiki
   Or suggest using in-game commands to query
 ```
@@ -354,7 +354,7 @@ Assistant: |
 1. Confirm file format is correct (YAML format)
 2. Execute `/kila personalities reload` to reload
 3. Check console for error messages
-4. Verify personality name matches exactly what's used in command (including case)
+4. Verify the personality id or display name matches exactly what's used in the command (including case)
 
 ---
 
@@ -369,14 +369,14 @@ Assistant: |
 
 **Test Examples** (run in the server console):
 ```bash
-# Test Strict Teacher
-/kila plugins "Strict Teacher" "How to make crafting table?" <UUID>
+# Test the built-in Strict Teacher by id
+/kila plugins strict_teacher "How to make crafting table?" <UUID>
 
-# Test Humorous Partner
-/kila plugins "Humorous Partner" "Tell me a joke" <UUID>
+# Test the custom Humorous Partner by id
+/kila plugins humor_buddy "Tell me a joke" <UUID>
 
-# Test Technical Expert
-/kila plugins "Technical Expert" "What does redstone repeater do?" <UUID>
+# Test the custom Technical Expert by id
+/kila plugins tech_expert "What does redstone repeater do?" <UUID>
 ```
 
 ---
@@ -410,20 +410,27 @@ common_prompt: |
 
 ---
 
-### Q5: Can personality names be in English?
+### Q5: Can personality ids be in English?
 
 **Answer**: Yes.
 
-Personality names support both Chinese and English, just keep them consistent:
+A custom personality's id is simply its name; Chinese, English or anything else works, as long as the command uses exactly the same token:
 
 ```yaml
-# English names (recommended for international servers)
-mentor: "..."
-tech_expert: "..."
+personalities:
+  # English ids (recommended for international servers)
+  mentor:
+    name: mentor
+    prompt: "..."
 
-# Or any other names
-friendly_guide: "..."
-serious_mod: "..."
+  tech_expert:
+    name: tech_expert
+    prompt: "..."
+
+  # Or any other id — just keep it free of spaces when you want to call it from the console
+  friendly_guide:
+    name: friendly_guide
+    prompt: "..."
 ```
 
 Use correspondingly:
@@ -436,11 +443,11 @@ Use correspondingly:
 ### Q6: How to delete a personality?
 
 **Method**:
-1. Open `personalities.yml`
-2. Delete the corresponding personality configuration line
+1. Open `personalities.yml` in the data folder
+2. Delete the personality's whole entry under `personalities`
 3. Execute `/kila personalities reload`
 
-**Note**: Do not delete `common_prompt`, otherwise all personalities will lose their base settings.
+**Note**: the 4 built-in personalities live inside the plugin — deleting their overlay entries in `personalities.yml` only restores the built-in text, it does not remove them. Do not delete a `common_prompt` you wrote yourself, or the common prompt falls back to the built-in text.
 
 ---
 

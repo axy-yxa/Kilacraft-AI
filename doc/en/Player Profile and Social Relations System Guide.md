@@ -291,12 +291,8 @@ profile:
   # First-time analysis prompt (used when no existing profile)
   analysis_system_prompt: |
     ...（8-dimension output + data quality red lines; see database.yml or the Database Guide for full content）
-  analysis_system_prompt_en: |
-    ...
   # Incremental analysis prompt (used when existing profile is present, since v2.0.2)
   incremental_system_prompt: |
-    ...
-  incremental_system_prompt_en: |
     ...
 ```
 

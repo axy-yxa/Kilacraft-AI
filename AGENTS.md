@@ -88,6 +88,13 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 - **H2/MySQL 双兼容 SQL**：反引号列名、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引。改任何 SQL 必须两库都验。
 - **共享表 vs 隔离表 + 水位策略**：`player_profile`/`social_relation` 跨服共享；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位，社交提取用带 server_id 的水位。改分布式定时任务前先确认用哪类。
 
+**配置结构版本与升级**
+
+- **两个版本号各管各的**：数据目录的 `config-schema-version`（`ConfigSchemaMarker`，管生成配置文件树的结构）与数据库的 `kca_schema_version` 表（`SchemaManager`，管表结构）互不联动——改配置结构只升前者，改表结构只升后者，不要为了「对齐」把两个数字绑在一起。
+- **升 `ConfigSchemaMarker.CURRENT_SCHEMA` 必须同时提供 `config-schema/migrations/<from>-to-<to>.yml` 逃生规格**（`CarryOverSpec`，只写路径不写值）；缺某一步时跨版本升级不做回填、只告警。规格里只放连接与密钥类字段，默认值会演进的字段不要放——非空旧值会被无条件带回，把旧默认固定住。
+- **升级流程的顺序是不变量**（`ConfigRebuilder`）：旧值一律从归档读取而不是从活跃目录读取 → staging 生成并校验通过 → 才清除活跃的生成类文件 → 移入 → 标记最后写。不要改成边读边写或先删后建；中途崩溃靠重建日志续做，续做时 staging 一律从归档重新生成。
+- **归档放 `config-backups/`，不放 `backups/`**：后者归 AI 文件操作备份，`BackupRetentionTask` 按份数与天数清理，放进去的归档第一次清理就会被删到只剩几份。
+
 **第三方与加载顺序**
 
 - **MythicMobs 必须在 `plugin.yml` 的 `loadbefore` 里**，本插件 `onEnable` 时**只挂 `MythicPlaceholdersLoadEvent` 的监听器**，在事件回调里登记占位符。不要在本插件 `onEnable` 时直接 `register`（那一刻它的占位符体系还没建），也不要用 `PluginEnableEvent`（触发时负缓存已形成）。原因见 `MythicMobsPlaceholderManager` 的类注释。

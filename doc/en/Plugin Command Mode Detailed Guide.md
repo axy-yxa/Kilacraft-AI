@@ -68,7 +68,7 @@ Plugin command mode is a dedicated interface designed by Kilacraft-AI for **thir
    - Direct normal AI calls are faster (about 1-3 seconds)
 
 4. **Semantic clarity**
-   - `/kila plugins default Hello UUID` = "Answer 'hello' with default personality"
+   - `/kila plugins librarian Hello UUID` = "Answer 'hello' with the Librarian personality"
    - Not "Help me execute certain tasks"
 
 ---
@@ -78,14 +78,14 @@ Plugin command mode is a dedicated interface designed by Kilacraft-AI for **thir
 ### Basic Format
 
 ```
-/kila plugins <personality_name> <message_content> <player_uuid> [callback_command...]
+/kila plugins <personality> <message_content> <player_uuid> [callback_command...]
 ```
 
 ### Parameter Details
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `<personality_name>` | String | ✅ | Personality name defined in `personalities.yml` |
+| `<personality>` | String | ✅ | The personality's **id** or **display name** (the id is matched exactly first, then the display name). The id is recommended — a single token, language-independent, unchanged by renames; a display name containing spaces cannot be passed as one argument. Built-in ids: `strict_teacher` / `adventure_partner` / `librarian` / `shrewd_merchant` |
 | `<message_content>` | String | ✅ | Message to send to AI (**must be a single word**; wrap multi-word phrases in double quotes, e.g. `"What are the server rules"`) |
 | `<player_uuid>` | UUID | ✅ | Target player's UUID (standard format) |
 | `[callback_command...]` | String | ❌ | Command to auto-execute after AI completion (supports `{response}` placeholder) |
@@ -174,8 +174,8 @@ When the server has MythicMobs installed and runs on JDK ≥ 21, Kilacraft-AI au
 
 **Placeholder format**: `<caster.ai.answer{type=personality}>`
 
-- `type` is the personality name defined in `personalities.yml` (must be pre-configured); dynamic placeholders are supported: `<caster.ai.answer{type=<skill.puppet>}>`
-- Under the hood it calls `ConversationManager.pollLatestAIResponse(playerUUID, personality)` — **read-and-delete** (one-time consumption), sharing the same latest-reply cache (key = `UUID_personality`) as callback commands
+- `type` is the personality's **id** or **display name** (resolved exactly like `/kila plugins`; must be pre-configured). The id is recommended. Dynamic placeholders are supported: `<caster.ai.answer{type=<skill.puppet>}>`
+- Under the hood it resolves `type` to the personality id and calls `ConversationManager.pollLatestAIResponse(playerUUID, id)` — **read-and-delete** (one-time consumption), sharing the same latest-reply cache (keyed by `UUID_id`) as callback commands
 - Returns `UNDEFINED` while the AI has not finished generating a reply; the skill must handle waiting/retry itself
 
 **MythicMobs skill example**:
@@ -385,7 +385,7 @@ Your plugin receives command and displays:
 
 ### Configuration File Location
 
-`plugins/Kilacraft-AI/personalities.yml`
+`plugins/Kilacraft-AI/personalities.yml` (a sparse overlay: write only the entries you want to customize; everything else comes from the 4 built-in personalities)
 
 ### Configuration Example
 
@@ -393,20 +393,21 @@ Your plugin receives command and displays:
 # Common prompt (shared by all personalities)
 common_prompt: "You are an NPC on a Minecraft server, conversing with the player."
 
-# Custom personalities
-Fox: |
-  You are a clever fox NPC who speaks playfully and cutely.
-  Like to end sentences with "~", often use emojis.
-  Well-versed in server rules, answer player questions in interesting ways.
+personalities:
+  # Custom personality: its name is its id
+  Fox:
+    name: Fox
+    prompt: |
+      You are a clever fox NPC who speaks playfully and cutely.
+      Like to end sentences with "~", often use emojis.
+      Well-versed in server rules, answer player questions in interesting ways.
 
-Strict Teacher: |
-  You are a strict Minecraft teacher with high standards for students.
-  Speak concisely and directly, but patiently answer questions.
-  Focus on teaching game mechanics, redstone circuits, and building techniques.
-
-Adventure Partner: |
-  You are a loyal adventure partner, cheerful and humorous.
-  Love sharing adventure stories, providing combat advice, always encouraging players to explore bravely.
+  # Change a built-in personality's prompt (its id is reserved; the built-in display name is kept)
+  strict_teacher:
+    prompt: |
+      You are a strict Minecraft teacher with high standards for students.
+      Speak concisely and directly, but patiently answer questions.
+      Focus on teaching game mechanics, redstone circuits, and building techniques.
 ```
 
 ### Reload Personality Configuration
@@ -417,9 +418,9 @@ Adventure Partner: |
 
 ### Personality Matching Rules
 
-- Personality name must **exactly match** definition in `personalities.yml`
-- Case-sensitive
-- Dynamic personality creation not supported, must pre-configure
+- The `<personality>` argument matches the id exactly first, then the display name; case-sensitive
+- In MythicMobs skills prefer the id (e.g. `type=librarian`): a single token, language-independent, unchanged by renames
+- Dynamic personality creation not supported, must pre-configure; when nothing matches, the command lists every `id (name)`
 
 ---
 
@@ -463,10 +464,10 @@ Conversations are organized into sessions: `new` starts a fresh session (the old
 
 ### Q1: How to retrieve the AI reply from commands without callbacks?
 
-**A:** Commands without callbacks write the AI reply into the `ConversationManager` latest-reply cache (key = `UUID_personality`), with two official retrieval paths:
+**A:** Commands without callbacks write the AI reply into the `ConversationManager` latest-reply cache (keyed by `UUID_id`), with two official retrieval paths:
 
-- **Java plugins**: call `KilacraftAI.getInstance().getConversationManager().pollLatestAIResponse(playerUUID, personality)` to poll. This method is **read-and-delete** (one-time consumption); if never read, the cache entry stays in memory.
-- **Native MythicMobs placeholder**: when MythicMobs is installed (JDK ≥ 21), the plugin automatically registers `<caster.ai.answer{type=personality}>`, usable without a callback command; it returns `UNDEFINED` while the AI has not replied. See the "Native MythicMobs Placeholder Integration" section.
+- **Java plugins**: call `KilacraftAI.getInstance().getConversationManager().pollLatestAIResponse(playerUUID, personalityId)` to poll. The second argument is the personality **id** (the cache is keyed by id; a custom personality's id is its name, a built-in one is a fixed id such as `strict_teacher`) — if you only have a display name, resolve it first with `KilacraftAI.getInstance().getPersonalitiesConfigManager().resolveId(name)`. This method is **read-and-delete** (one-time consumption); if never read, the cache entry stays in memory.
+- **Native MythicMobs placeholder**: when MythicMobs is installed (JDK ≥ 21), the plugin automatically registers `<caster.ai.answer{type=personality}>` (`type` accepts the id or the display name), usable without a callback command; it returns `UNDEFINED` while the AI has not replied. See the "Native MythicMobs Placeholder Integration" section.
 
 **Recommended practice:** Callback commands remain the simplest and preferred integration method; MythicMobs scenarios can use the native placeholder; pure polling suits only plugins with their own scheduling, and remember to consume the cache promptly.
 
@@ -528,10 +529,10 @@ if (player != null && player.isOnline()) {
 **A:** Can manually test in console:
 
 ```
-# Test basic functionality
-/kila plugins default Hello 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin test_callback {response}
+# Test basic functionality (built-in personality by id)
+/kila plugins librarian Hello 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin test_callback {response}
 
-# Test different personalities (wrap multi-word messages in double quotes)
+# Test a custom personality (wrap multi-word messages in double quotes)
 /kila plugins Fox "What are the server rules" 069a79f4-44e9-4726-a5be-fca90e38aaf5 myplugin handle_ai {response} player_name
 ```
 

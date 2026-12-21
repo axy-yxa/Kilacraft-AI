@@ -75,7 +75,7 @@
 
 ## 3. One-Minute Setup
 
-**1. Install**: Download `Kilacraft-AI.jar`, put it into the `plugins/` directory, and start the server.
+**1. Install**: Download `Kilacraft-AI.jar`, put it into the `plugins/` directory, and start the server. The config files are generated on first start in the **language of the package** (the GitHub package is English, the Gitee package is Chinese).
 
 **2. Configure API**: Edit `plugins/Kilacraft-AI/llm.yml` and fill in your LLM API info:
 
@@ -239,17 +239,18 @@ On login the AI automatically sends a personalized greeting — built from offli
 
 ### Personality System & NPC Dialogue
 
-Define AI personalities with different styles in `personalities.yml`, and pair with MythicMobs to give NPCs independent personalities:
+Define AI personalities with different styles in `personalities.yml`, and pair with MythicMobs to give NPCs independent personalities. The file does not need to be a full copy: write only what you want to customize; everything else comes from the 4 built-in personalities.
 
 ```yaml
-common_prompt: "You are an NPC on a Minecraft server, answering players' questions."
-
-Fox: |
-  You are a clever fox NPC who speaks playfully and cutely.
-  Likes to end sentences with "~", often uses emojis.
+personalities:
+  Fox:
+    name: Fox
+    prompt: |
+      You are a clever fox NPC who speaks playfully and cutely.
+      Likes to end sentences with "~", often uses emojis.
 ```
 
-NPC integration has two options: the callback command (`kilacraft plugins <personality> <message> <UUID> <callback>`, console only) and the MythicMobs placeholder (`<caster.ai.answer{type=personality}>`, auto-registered on JDK 21+). Each player × personality combination has independent conversation history.
+A custom personality uses its name as its id, and conversation history is stored per id. The ids of the built-in personalities (`strict_teacher` / `adventure_partner` / `librarian` / `shrewd_merchant`) are reserved: writing `prompt` under one of them replaces that built-in prompt. NPC integration has two options: the callback command (`kilacraft plugins <personality> <message> <UUID> <callback>`, console only) and the MythicMobs placeholder (`<caster.ai.answer{type=personality}>`, auto-registered on JDK 21+). `<personality>` accepts the id or the display name; the id is recommended — a single token, language-independent, and unchanged by renames. Each player × personality combination has independent conversation history.
 
 ### Deep Thinking
 
@@ -303,6 +304,29 @@ H2 embedded database (default, zero-config) or MySQL (recommended for multi-serv
 
 Data retention days are configurable in `database.yml`, with expired data cleaned up automatically; multi-server (group server) data isolation is supported.
 
+### Config Files and Backups
+
+**How config files are generated**: the 8 functional configs — `config.yml`, `llm.yml`, `web.yml`, `admin.yml`, `behavior.yml`, `database.yml`, `knowledge.yml`, `output.yml` — are generated once on first start, in the language of the package, and the plugin never rewrites them afterwards; `config-schema-version` records the config schema version and language they were generated with. `settings.language` only switches the language of the plugin's built-in resources (prompts, copy, knowledge base, command document template, personalities) — the text inside the functional configs does not change with it, and the startup log warns when the two disagree. To switch the whole set to another language: stop the server → delete those 8 files and `config-schema-version` (also delete `personalities.yml` if it exists in the data folder and you do not want to keep the prompts in it) → start with the package in the other language.
+
+**Major version upgrades**: a release whose config structure changed (for example 2.x → 3.0.0) upgrades itself on first start, no manual migration needed:
+
+1. the entire config tree from before the upgrade is archived to `config-backups/v<old>-to-v<new>-<timestamp>/`, with a README inside;
+2. the configs are regenerated with the new structure, and connection settings such as the database and API keys are carried over automatically;
+3. the startup notes list which settings, personalities and prompts were preserved.
+
+Any change not listed in the startup notes can be copied back from the archive to the same location in the data folder. A crash halfway through needs no attention — the next start resumes from the archive. **Forced regeneration**: delete `config-schema-version` and restart; the plugin runs the upgrade flow again (archive → rebuild → carry over connection settings).
+
+**What the four places are for**:
+
+| Path | Written by | Content | Cleanup |
+|------|------------|---------|---------|
+| `backups/` | the `file_ops` AI file skill (`file_revert` rolls back through it) | a snapshot of each file before every write | 10 copies per file for 30 days (`server_ops.backup` in `config.yml`), cleaned automatically every 12 hours |
+| `config-backups/` | config schema upgrades | complete copies of the config tree before each upgrade | the latest 2 are kept; not affected by the `backups/` cleanup rules |
+| `commands/commands.md.bak` | command document sync | the full file as it was before the sync, one generation only | never read by the plugin, overwritten by the next sync |
+| `exports/` | `/kila language export` | full export of the customizable texts in the current language | never read by the plugin, safe to delete anytime |
+
+**Customizing texts (sparse overlays)**: `language.yml`, `intent_prompts.yml`, `personalities.yml` and the skill configs under `skills/` are no longer extracted into the data folder — their defaults live inside the plugin. To change one of them: run `/kila language export <language|intent|personalities|skills|all>` in the console; the complete effective content of the current language is exported to `exports/<language>/`. Copy **only the entries you want to change** to the same path in the data folder (for example `plugins/Kilacraft-AI/language.yml`); the plugin uses those entries to override the built-in values. Write only what you change — a full copy stops later plugin updates from reaching those entries.
+
 ### Security Mechanisms
 
 - **Player Data Isolation**: built-in non-cooperative security filter — scans all values in skill parameters; anything pointing at another player's data is replaced with the player themselves unless whitelisted. Even if a third-party skill tries to operate on other players, the filter intercepts it automatically
@@ -345,15 +369,15 @@ Yes. In MySQL mode, sub-server data (conversations/events/audit) is isolated by 
 
 **Q: Does it support English servers?**
 
-Fully. `settings.language: en` switches everything in one step — all prompts, copy, the knowledge base, and command docs have English versions.
+Fully. The GitHub release is the English package and the Gitee release is the Chinese package — whichever package you install decides the language of the config files; `settings.language` switches the language of the plugin's built-in resources (prompts, copy, knowledge base, command document template, personalities). When the two disagree the startup log warns, and the text in the functional configs stays as it is — the full procedure for switching languages is in Section 8, "Config Files and Backups".
 
 **Q: What should I watch out for when upgrading from an old version?**
 
-Back up the `plugins/Kilacraft-AI/` directory, replace the JAR, restart — the database migrates automatically. The old AFK task system has been removed; its capabilities are replaced by Player Custom Watch and online/offline subscriptions (stronger, natural-language versions).
+Back up the `plugins/Kilacraft-AI/` directory, replace the JAR, restart — the database migrates automatically. Going from 2.x to 3.0.0 changes the config structure, and the first start handles it automatically: the old config tree is archived to `config-backups/`, the configs are regenerated with the new structure, database and API key settings are carried over, and the startup notes list what was preserved; copy everything else back from the archive (see Section 8). The old AFK task system has been removed; its capabilities are replaced by Player Custom Watch and online/offline subscriptions (stronger, natural-language versions).
 
 **Q: How do I update?**
 
-Back up the config directory → replace the JAR → restart. Config files are only generated on first run and are never overwritten by upgrades — all your customizations are preserved.
+Back up the config directory → replace the JAR → restart. Functional config files are generated only on first start and never overwritten by upgrades, so all your customizations are preserved; only a major version with a changed config structure archives and rebuilds them.
 
 ***
 

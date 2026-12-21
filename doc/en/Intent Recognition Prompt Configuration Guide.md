@@ -45,17 +45,14 @@ Task orchestration (1 step or N steps) / invalid intent
 
 ```
 plugins/Kilacraft-AI/
-├── intent_prompts.yml          # Intent recognition prompts (Chinese mode)
-├── intent_prompts_en.yml       # Intent recognition prompts (English mode, used when language: en)
+├── intent_prompts.yml          # Intent recognition prompts (optional sparse overlay: only the keys you change; without this file the built-in prompts are used)
 ├── llm.yml                     # LLM API config (model, temperature, API key, etc.)
 ├── config.yml                  # Main config (language settings.language, debug mode, etc.)
-└── skills/                     # Descriptions and action definitions of each Skill
-    ├── bukkit/*.yml            # 5 API skills (71 read-only actions) + sound_fx + player_stats
-    ├── watch/WatchSkill.yml
-    └── ...
+└── skills/                     # Optional: sparse overlays for skill configs, or configs shipped by third-party skills
+    └── ...                     # The built-in skills' descriptions and actions live inside the plugin; /kila language export skills exports them for reading
 ```
 
-On first startup the plugin copies the default configs from the JAR. The prompt file is selected automatically by language (`zh` → `intent_prompts.yml`, `en` → `intent_prompts_en.yml`). After editing, run `/kila reload` to hot-reload — no restart needed.
+The default intent recognition prompts live inside the plugin (Chinese and English), so by default there is **no** `intent_prompts.yml` in the data folder. To change them: run `/kila language export intent` in the console — the complete prompts of the current language are exported to `exports/<language>/intent_prompts.yml`; copy the keys you want to change into `intent_prompts.yml` in the data folder (the plugin never reads `exports/`). After editing, run `/kila reload` to hot-reload — no restart needed.
 
 ---
 
@@ -258,12 +255,14 @@ This section estimates the token savings of the two-phase architecture versus th
 ### How to Reproduce the Estimate
 
 ```bash
-# Full skill size (pre-redesign skill list)
-cd plugins/Kilacraft-AI/skills
-grep -h -vE '^\s*#|^\s*$' bukkit/*.yml | wc -m            # All actions in bukkit dir (5 API skills, 71 actions + sound_fx/player_stats)
-find . -name "*.yml" ! -name "*_en.yml" -path "*/bukkit/*" -prune -o -name "*.yml" -print | xargs grep -hvE '^\s*#|^\s*$' | wc -m
+# The built-in skill configs live inside the plugin; export the current language first (to exports/<language>/)
+/kila language export skills
 
-# Prompt rules size
+# Full skill size (pre-redesign skill list) — run inside exports/<language>/skills
+grep -h -vE '^\s*#|^\s*$' bukkit/*.yml | wc -m            # All actions in bukkit dir (5 API skills, 71 actions + sound_fx/player_stats)
+find . -name "*.yml" | xargs grep -hvE '^\s*#|^\s*$' | wc -m
+
+# Prompt rules size — run inside exports/<language>/
 grep -vE '^\s*#|^\s*$' intent_prompts.yml | wc -m
 ```
 
@@ -283,10 +282,9 @@ The log will output "意图识别提示词配置重载完成" (intent recognitio
 
 ### Language Switching
 
-- `settings.language: zh` in `config.yml` → uses `intent_prompts.yml`
-- `settings.language: en` → uses `intent_prompts_en.yml`
-
-In English mode, `intent_prompts_en.yml` is generated automatically on first startup.
+- `settings.language: zh` in `config.yml` → the built-in Chinese prompts; `en` → the built-in English prompts
+- The overlay entries you write in the data folder's `intent_prompts.yml` **apply to every language** (key-level overlay, there are no language-suffixed copies): a Chinese overlay also takes effect on an English server — move the file away before switching languages if you want a different set per language
+- To see the complete prompts of the current language: `/kila language export intent`
 
 ### Customizing Prompts
 
@@ -327,8 +325,8 @@ All 4 prompt strings can be freely edited. **Please note**:
 
 ## ⚠️ Notes
 
-- Prompts evolve with versions. After upgrading, if you want the latest prompt effects, delete the old `intent_prompts.yml` (and `_en.yml`) and restart to regenerate
-- All prompt blocks have code-level defaults — **even deleting the whole file the plugin runs normally** (using the built-in default prompts)
+- Prompts evolve with versions. After upgrading, if you want the latest prompt effects, delete the corresponding overlay entries from the data folder's `intent_prompts.yml` — that is exactly why only the keys you change should be written; a full copy keeps the old prompts on top of every new version
+- All prompt blocks have code-level defaults — **the plugin runs normally without `intent_prompts.yml` at all** (using the built-in default prompts)
 - Third-party SPI skill descriptions are also injected into 【Available skills list】 dynamically; the prompt rules apply to them equally
 
 ---
@@ -336,7 +334,7 @@ All 4 prompt strings can be freely edited. **Please note**:
 ## ❓ FAQ
 
 **Q: Why didn't my edits to `intent_prompts.yml` take effect?**  
-A: Check whether you ran `/kila reload`; check that `settings.language` matches the file suffix (Chinese uses `intent_prompts.yml`, English uses `_en.yml`); check that you edited one of the 4 valid keys (editing a nonexistent legacy key name is silently ignored by the code).
+A: Check whether you ran `/kila reload`; check that the overlay sits at `intent_prompts.yml` in the data folder root (exported files under `exports/` are never read); check that you edited one of the 4 valid keys (editing a nonexistent legacy key name is silently ignored by the code).
 
 **Q: How to improve intent recognition accuracy?**  
 A: First optimize each skill's own `description` (Phase 1 only reads this one line), then adjust the matching criteria and decision flow in `phase2.system_prompt`. If accuracy is low, focus on how multi-step tasks are recognized.
