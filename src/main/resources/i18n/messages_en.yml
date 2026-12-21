@@ -26,6 +26,7 @@ modules:
   "人格配置": "Personality"
   "技能配置": "Skill Config"
   "语言导出": "Language Export"
+  "配置升级": "Config Upgrade"
   "词典系统": "Dictionary"
   "命令注册": "Command"
   "命令": "Command"
@@ -155,8 +156,6 @@ messages:
   "人格配置加载完成": "Personality config loading complete"
 
   # ==================== ConfigResourceUtil ====================
-  "已创建默认配置文件: {}": "Created default config file: {}"
-  "创建配置文件失败: {}": "Failed to create config file: {}"
   "扫描内置资源目录失败: {}": "Failed to scan internal resource directory: {}"
   "关闭 JAR 文件系统失败: {}": "Failed to close the JAR file system: {}"
   "JAR 内缺少默认配置: {}": "The JAR has no default config: {}"
@@ -165,11 +164,24 @@ messages:
   "功能配置生成完成（语言：{}）：写入 {} 个，保留 {} 个，失败 {} 个": "Config files generated (language: {}): {} written, {} kept, {} failed"
   "配置文件 {} 缺失，使用内置默认值，重启后自动补齐": "Config file {} is missing, using built-in defaults; it is restored on the next restart"
 
-  # ==================== ConfigSchemaMigration ====================
-  "数据目录已有配置文件但没有 {}，本次启动未改动任何文件": "The data folder already contains config files but no {}; nothing was changed on this start"
+  # ==================== ConfigSchemaMigration / ConfigRebuilder ====================
   "配置结构版本为 {}，当前插件支持 {}，本次启动未改动任何文件": "Config schema version is {} while this build supports {}; nothing was changed on this start"
   "写入配置结构版本标记失败: {}": "Failed to write the config schema marker: {}"
   "功能配置是按 {} 语言生成的，不随 settings.language 切换；切换语言的方法见更新日志": "The config files were generated in '{}' and do not follow settings.language; see the changelog for how to switch languages"
+  "检测到上次未完成的配置升级，继续执行": "An unfinished config upgrade was found, resuming it"
+  "复用已有归档，未重新备份: {}": "Reusing the existing archive, nothing was backed up again: {}"
+  "重建日志引用的归档不完整，已中止升级，活跃配置未被改动: {}": "The archive referenced by the rebuild journal is incomplete, upgrade aborted, active config left untouched: {}"
+  "配置升级未完成，已中止；排查后重启会从归档处继续": "The config upgrade did not finish and was aborted; after fixing the cause, restart to resume from the archive"
+  "已清理残留的临时目录: {}": "Removed a leftover temporary directory: {}"
+  "命令文档已按旧语言设置 {} 改名为 commands.md": "The command document commands_<language>.md was renamed to commands.md according to the previous language setting {}"
+  "读取旧配置的语言设置失败，按 {} 处理: {}": "Could not read the language setting of the old config, assuming {}: {}"
+  "配置已升级到结构版本 v{}：旧配置归档在 {}": "Config upgraded to schema v{}: the previous config is archived at {}"
+  "上次配置升级已完成，已清理残留的重建日志": "The previous config upgrade had already completed; the leftover rebuild journal was removed"
+  "清理残留的重建日志失败: {}": "Failed to remove the leftover rebuild journal: {}"
+  "==================== Kilacraft-AI 配置升级 ====================": "==================== Kilacraft-AI config upgrade ===================="
+  "旧配置已归档到: {}": "The previous config was archived at: {}"
+  "（沿用上次中断时留下的归档，未重新备份）": "(the archive left by the interrupted previous run was reused, nothing was backed up again)"
+  "归档是升级前配置的完整副本；下面没有列出的修改，需要从归档复制回数据目录的同一位置": "The archive is a complete copy of the config before the upgrade; any change not listed below must be copied from there back to the same location in the data folder"
 
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"

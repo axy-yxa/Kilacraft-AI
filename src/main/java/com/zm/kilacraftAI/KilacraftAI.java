@@ -313,9 +313,10 @@ public final class KilacraftAI extends JavaPlugin {
     public void onEnable() {
         instance = this;
         bootstrapLanguage();
-        ConfigSchemaMigration.prepare(this);
+        ConfigSchemaMigration.Outcome configUpgrade = ConfigSchemaMigration.prepare(this);
 
         initializeManagers();
+        ConfigSchemaMigration.report(configUpgrade);
         initializeKnowledgeSystem();
         initializeStreamOutput();
         initializeSoundEffect();
