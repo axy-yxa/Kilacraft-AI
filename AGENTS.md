@@ -102,12 +102,16 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 
 | 场景 | 走哪套 | 资源 |
 |------|--------|------|
-| 玩家在游戏里直接看到的命令提示/交互文案 | `LanguageManager.getXxx()`，代码里**不出现**中文面量 | `language.yml`（+ `language_en.yml`） |
+| 玩家在游戏里直接看到的命令提示/交互文案 | `LanguageManager.getXxx()`，代码里**不出现**中文面量 | `language.yml`（译文在 `i18n/<lang>/language.yml`） |
 | 控制台日志、内部提示、技能返回文本 | `I18nService.tr(...)` 或经 `PluginLoggerUtil` 自动翻译 | `i18n/messages_en.yml` |
 
 `I18nService` 以**中文原文为 key**：zh 模式原样返回；非 zh 模式查表，**key 不在表里 → 静默回退中文**（这就是漏翻的来源）。
 
-`i18n/messages_<lang>.yml` 是 **JAR 内部纯翻译表**：不生成到数据目录、不读数据目录同名文件、不给服主修改、无 override；升级后新增/修改的译文自动生效，更新日志不再要求删除 `messages_en.yml`。`language_<lang>.yml`、`intent_prompts_<lang>.yml`、`personalities_<lang>.yml`、`skills/**/*_<lang>.yml`、`commands/commands_<lang>.md` 才是可定制语言配置文件（JAR 基线 + 数据目录外部覆盖，新增 key 自动补齐）。
+`i18n/messages_<lang>.yml` 是 **JAR 内部纯翻译表**：不生成到数据目录、不读数据目录同名文件、不给服主修改、无 override；升级后新增/修改的译文自动生效，更新日志不再要求删除 `messages_en.yml`。
+
+**可定制资源的翻译目录 `i18n/<lang>/`**：镜像 JAR 基线的相对路径、只放可翻译叶子——`language.yml`、`intent_prompts.yml`、`personalities.yml`、`skills/<包>/<技能>.yml`、8 个功能配置里的可翻译叶子（命令文档模板例外，平铺为 `i18n/<lang>/commands.md`）。合并链固定为 **JAR 基线 → 英文 catalog → 当前语言 catalog → 数据目录同路径的稀疏覆盖**，经 `ConfigResourceUtil.loadMergedMap`（按路径取值用 `loadMergedYaml`）。**没有语言后缀文件，也没有 `_en` 配置字段**：新增或修改可定制文案时，中文写基线、译文写 `i18n/<lang>/`，不要恢复任何后缀机制。数据目录的覆盖文件默认不生成、只写要改的 key；服主查看默认值用 `/kila language export`（导出到惰性目录 `exports/<lang>/`，插件不读取）。
+
+**功能配置**（`config/llm/web/admin/behavior/database/knowledge/output.yml`）由 `FunctionalConfigFiles` 在首次启动时按安装包语言生成一次，之后只读不写、Manager 不再各自落盘；文本不随 `settings.language` 切换（标记文件 `config-schema-version` 记录生成语言）。**人格以 id 为身份**：`personalities.<id>.name/prompt`，内置 id 是保留字，自定义人格以名称作 id，命令与占位符的 token 先匹配 id 再匹配显示名。
 
 **所有日志必须经 `PluginLoggerUtil`**，禁止直接 `plugin.getLogger()`。它自动翻译消息与模块名，但须按内容形态选对重载：
 
@@ -120,13 +124,14 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 
 **流程铁律**：任何代码变更只要出现新的或被修改的中文文案，就必须检查 i18n 并同步新增 key。**方案设计 / plan 模式同样生效**：方案里一出现中文文案就标注「需同步 i18n」。
 
-**翻译自动审计**：改完中文文案先跑 `mvn -o test -Dtest=MessagesEnRegistryContractTest,I18nLanguageCoverageTest`，按 `target/i18n/audit-report.txt` 的 `文件:行` 定位与标签补齐译文（只报告、不失败的 `STALE_KEY` 与 `DYNAMIC_*` 供人工复核）；AI 可按《国际化翻译规范与术语表》起草，但必须经占位符/格式校验与人工审阅 `git diff` 后才能提交；最终跑 `mvn -o clean test`。新增语言按该文档 §5 的清单逐项落地，不要硬编码 `"zh"`/`"en"` 分支。
+**翻译自动审计**：改完中文文案先跑 `mvn -o test -Dtest=MessagesEnRegistryContractTest,I18nLanguageCoverageTest`，按 `target/i18n/audit-report.txt` 的 `文件:行` 定位与标签补齐译文（只报告、不失败的 `STALE_KEY` 与 `DYNAMIC_*` 供人工复核；`CATALOG_*` 与 `MISSING_LANGUAGE_RESOURCES` 来自 catalog 审计——基线里值含汉字的叶子必须在 `i18n/<lang>/` 有同路径译文，占位符集合与类型一致，英文译文残留汉字需进豁免清单）；AI 可按《国际化翻译规范与术语表》起草，但必须经占位符/格式校验与人工审阅 `git diff` 后才能提交；最终跑 `mvn -o clean test`。新增语言按该文档 §5 的清单逐项落地，不要硬编码 `"zh"`/`"en"` 分支。
 
 **清单**（§4.5 自审流程的第一步）：
 
 - [ ] 新增/修改的中文字符串都走了 `LanguageManager` 或 `I18nService.tr` / `PluginLoggerUtil`
 - [ ] 玩家可见文案在 `language.yml`；日志/内部文本在 `messages_en.yml`
 - [ ] 每个 key 与代码逐字符一致，已补进资源文件
+- [ ] 基线里新增或修改的可定制文案在 `i18n/en/` 有同路径译文（`language` / `intent_prompts` / `personalities` / `skills` / 功能配置）
 - [ ] 动态文案用 `{}` 模板重载，没有字符串拼接
 - [ ] 动态 + 异常用了「先 `tr()` 再传 Throwable」
 - [ ] 新日志模块名已登记 `modules:` 段
@@ -156,9 +161,9 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
   1. `KilacraftCommand` 分发 + `command/impl/` 处理器
   2. `TabCompleter` 补全（带权限门控）
   3. `plugin.yml` 权限节点（管理类节点加入 `kilacraft.admin.*` 的 children）+ `PluginPermissionEnum`——操作权限与信息可见性是两种语义，各立节点，不复用别的命令的
-  4. `commands/commands.md` + `commands_en.md`——**权限字段只能是精确权限节点或整行省略**，写自然语言会让命令从玩家的 AI 可见列表里整个消失
-  5. `language.yml` + `language_en.yml`：`help:` 段帮助行 + `commands:` 段交互文案，`LanguageManager` 同步字段
-  6. Mod 面板命令列表 `ModChannelHandler.sendCommandList`
+  4. `commands/commands.md`（中文模板）+ `i18n/en/commands.md`（英文模板）——**权限字段只能是精确权限节点或整行省略**，写自然语言会让命令从玩家的 AI 可见列表里整个消失
+  5. `language.yml` + `i18n/en/language.yml`：`help:` 段帮助行 + `commands:` 段交互文案，`LanguageManager` 同步字段
+  6. Mod 面板命令列表 `ModChannelHandler.sendCommandList`（仅控制台可用的命令不列）
   7. 玩家可见的功能同步服主指南（中英）；更新日志在发版时统一处理
 
 ### 4.4 批量修改安全
