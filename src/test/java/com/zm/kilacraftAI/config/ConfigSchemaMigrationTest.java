@@ -136,7 +136,7 @@ class ConfigSchemaMigrationTest {
                 assertFalse(key.endsWith("_en"), file + " 的 " + key + " 不应带语言后缀");
             }
         }
-        assertTrue(files().stream().noneMatch(path -> path.matches("(language|intent_prompts|personalities).*\\.yml")), "旧的语言类副本应被清除: " + files());
+        assertTrue(files().stream().filter(path -> path.matches("(language|intent_prompts|personalities).*\\.yml")).allMatch("personalities.yml"::equals), "旧的语言类文件应被清除，只允许留下人格转换器写出的稀疏 personalities.yml: " + files());
         assertFalse(Files.exists(dataFolder.resolve("skills")), "只含插件生成文件的 skills/ 目录应被清掉");
         assertFalse(Files.exists(dataFolder.resolve(ConfigArchiver.ROOT).resolve(ConfigRebuilder.STAGING)));
         assertFalse(Files.exists(ConfigRebuildJournal.file(dataFolder)));
@@ -456,5 +456,22 @@ class ConfigSchemaMigrationTest {
         assertTrue(report.contains("已自动保留"), report);
         assertTrue(report.contains("llm.yml: llm.api_url, llm.api_key, llm.model"), report);
         assertFalse(report.contains("sk-e2e-secret") || report.contains("e2e-pw"), "启动提示不得出现密钥或密码的值: " + report);
+    }
+
+    @Test
+    @DisplayName("人格转换器接在重建之后：英文服 2.3.0 的自定义人格写进新的稀疏 personalities.yml，旧的两个语言文件归档后清除")
+    void personalityConverterRunsInsideTheUpgrade() throws IOException {
+        install230(true);
+        write("personalities_en.yml", fixture("personalities_en.yml").replace("\r\n", "\n") + "\nFox: |\n  You are a fox living in the taiga.\n");
+
+        ConfigSchemaMigration.Outcome outcome = prepare("en", new PersonalityConverter(getClass().getClassLoader()));
+
+        assertTrue(outcome.upgraded());
+        assertNewLayout("en");
+        String converted = read("personalities.yml");
+        assertTrue(converted.contains("Fox:"), converted);
+        assertFalse(Files.exists(dataFolder.resolve("personalities_en.yml")), "旧的语言副本应被清除");
+        assertTrue(Files.isRegularFile(outcome.archive().resolve("personalities_en.yml")), "归档里有旧文件");
+        assertTrue(String.join("\n", outcome.notes()).contains("自定义人格 1 个（Fox）"));
     }
 }

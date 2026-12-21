@@ -196,6 +196,16 @@ messages:
   "读取旧配置失败，跳过回填: {}": "Could not read the old config, carry-over skipped: {}"
   "已自动保留 {} 项连接与密钥设置（值不显示）": "{} connection and key setting(s) were carried over automatically (values not shown)"
 
+  # ==================== PersonalityConverter ====================
+  "旧人格配置 {} 里的「{}」不是提示词文本，未保留": "Legacy personality file {}: '{}' is not prompt text and was not kept"
+  "旧人格配置 {} 没有人格条目，未做转换": "Legacy personality file {} has no personality entries, nothing was converted"
+  "旧人格配置 {} 无法解析，未做转换": "Legacy personality file {} cannot be parsed, nothing was converted"
+  "Kilacraft-AI 人格覆盖文件（升级时由 {} 转换而来）": "Kilacraft-AI personality overlay (converted from {} during the upgrade)"
+  "只写在这里的条目生效，其余使用插件内置文本；删掉某个条目即恢复内置文本": "Only the entries written here take effect, everything else uses the built-in text; delete an entry to restore the built-in text"
+  "人格配置已折算为 personalities.yml：自定义人格 {} 个（{}）": "Personalities were converted into personalities.yml: {} custom personality(ies) ({})"
+  "改过的内置人格提示词已保留：{}（删除 personalities.yml 里的对应条目即改用新版）": "Modified built-in personality prompts were kept: {} (delete the corresponding entries in personalities.yml to switch to the new version)"
+  "改过的 common_prompt 已保留": "The modified common_prompt was kept"
+
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"
   "基线 YAML 顶层不是映射": "Baseline YAML top level is not a mapping"

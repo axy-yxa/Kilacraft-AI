@@ -60,7 +60,7 @@ public final class ConfigSchemaMigration {
      */
     public static Outcome prepare(KilacraftAI plugin) {
         ClassLoader loader = plugin.getClass().getClassLoader();
-        return prepare(loader, plugin.getDataFolder().toPath(), plugin.getDescription().getVersion(), List.of(new CarryOver(loader)));
+        return prepare(loader, plugin.getDataFolder().toPath(), plugin.getDescription().getVersion(), List.of(new CarryOver(loader), new PersonalityConverter(loader)));
     }
 
     static Outcome prepare(ClassLoader loader, Path dataFolder, String pluginVersion, List<ConfigRebuilder.Contribution> contributions) {

@@ -288,7 +288,7 @@ final class ConfigRebuilder {
     /**
      * 旧安装的 {@code settings.language}，只用于判断哪个文件当时是活跃的；旧配置缺失或没有该字段时按中文
      */
-    private static String oldLanguage(Path archive) {
+    static String oldLanguage(Path archive) {
         Path oldConfig = archive.resolve("config.yml");
         if (!Files.isRegularFile(oldConfig)) {
             return LanguageRegistry.defaultCode();

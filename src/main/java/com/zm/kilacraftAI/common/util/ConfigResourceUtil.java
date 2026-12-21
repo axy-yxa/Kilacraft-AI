@@ -213,8 +213,8 @@ public class ConfigResourceUtil {
     /**
      * 四级链合并某份 YAML 资源：JAR 基线 → 英文 catalog → 当前语言 catalog → 数据目录外部覆盖。
      *
-     * <p>映射递归合并，标量与列表整体替换。源语言不叠 catalog，英文只叠一次，其他语言先英文再当前语言，
-     * 新语言因此自动获得英文回退；外部文件与 catalog 都只覆盖写到的 key，删除的 key 会从基线补回。
+     * <p>映射递归合并，标量与列表整体替换。前三级的说明见 {@link #loadShippedMap}；
+     * 外部文件与 catalog 都只覆盖写到的 key，删除的 key 会从基线补回。
      * 外部文件与基础路径同名（{@code language.yml}、{@code skills/<包>/<技能>.yml}），没有语言后缀。</p>
      *
      * @param loader       提供基线与 catalog 的类加载器（插件 JAR）
@@ -223,6 +223,34 @@ public class ConfigResourceUtil {
      * @return 合并后的新映射；任一环节读取或解析失败时返回其余环节的结果
      */
     public static Map<String, Object> loadMergedMap(ClassLoader loader, Path dataFolder, String resourcePath) {
+        Map<String, Object> merged = loadShippedMap(loader, LanguageRegistry.current().code(), resourcePath);
+        Path external = dataFolder.resolve(resourcePath);
+        if (Files.isRegularFile(external)) {
+            try (InputStream in = Files.newInputStream(external)) {
+                Object loaded = new Yaml().load(in);
+                if (loaded instanceof Map<?, ?> map) {
+                    mergeInto(merged, map);
+                } else if (loaded != null) {
+                    PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath));
+                }
+            } catch (Exception e) {
+                PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
+            }
+        }
+        return merged;
+    }
+
+    /**
+     * 某门语言在 JAR 内的完整文本：基线 → 英文 catalog → 该语言 catalog，不叠数据目录的外部覆盖。
+     * 源语言不叠 catalog，英文只叠一次，其他语言先英文再当前语言，新语言因此自动获得英文回退。
+     * 供升级组件比较「出厂文本」——那一刻数据目录里的同名文件还是旧版，不能参与合并
+     *
+     * @param loader       提供基线与 catalog 的类加载器（插件 JAR）
+     * @param code         语言代码；未知代码按英文处理
+     * @param resourcePath 基础路径
+     * @return 合并后的新映射；基线缺失或无法解析时只有 catalog 的内容
+     */
+    public static Map<String, Object> loadShippedMap(ClassLoader loader, String code, String resourcePath) {
         Map<String, Object> merged = new LinkedHashMap<>();
         try (InputStream base = loader.getResourceAsStream(resourcePath)) {
             if (base != null) {
@@ -237,26 +265,12 @@ public class ConfigResourceUtil {
             PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
         }
 
-        LanguageProfile profile = LanguageRegistry.current();
+        LanguageProfile profile = LanguageRegistry.of(code);
         if (!profile.sourceLanguage()) {
             if (!LanguageProfile.FALLBACK_CODE.equals(profile.code())) {
                 mergeInto(merged, catalog(loader, LanguageProfile.FALLBACK_CODE).getOrDefault(resourcePath, Map.of()));
             }
             mergeInto(merged, catalog(loader, profile.code()).getOrDefault(resourcePath, Map.of()));
-        }
-
-        Path external = dataFolder.resolve(resourcePath);
-        if (Files.isRegularFile(external)) {
-            try (InputStream in = Files.newInputStream(external)) {
-                Object loaded = new Yaml().load(in);
-                if (loaded instanceof Map<?, ?> map) {
-                    mergeInto(merged, map);
-                } else if (loaded != null) {
-                    PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath));
-                }
-            } catch (Exception e) {
-                PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
-            }
         }
         return merged;
     }
