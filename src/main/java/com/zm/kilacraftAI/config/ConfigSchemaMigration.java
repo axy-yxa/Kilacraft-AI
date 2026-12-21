@@ -59,7 +59,8 @@ public final class ConfigSchemaMigration {
      * 按数据目录的标记生成或升级配置。必须在语言引导之后、各 Manager 构造之前调用
      */
     public static Outcome prepare(KilacraftAI plugin) {
-        return prepare(plugin.getClass().getClassLoader(), plugin.getDataFolder().toPath(), plugin.getDescription().getVersion(), List.of());
+        ClassLoader loader = plugin.getClass().getClassLoader();
+        return prepare(loader, plugin.getDataFolder().toPath(), plugin.getDescription().getVersion(), List.of(new CarryOver(loader)));
     }
 
     static Outcome prepare(ClassLoader loader, Path dataFolder, String pluginVersion, List<ConfigRebuilder.Contribution> contributions) {

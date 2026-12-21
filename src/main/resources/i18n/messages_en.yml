@@ -183,6 +183,19 @@ messages:
   "（沿用上次中断时留下的归档，未重新备份）": "(the archive left by the interrupted previous run was reused, nothing was backed up again)"
   "归档是升级前配置的完整副本；下面没有列出的修改，需要从归档复制回数据目录的同一位置": "The archive is a complete copy of the config before the upgrade; any change not listed below must be copied from there back to the same location in the data folder"
 
+  # ==================== CarryOverSpec / CarryOver ====================
+  "逃生配置规格 {} 不是映射，未做回填": "Carry-over spec {} is not a mapping, nothing was carried over"
+  "逃生配置规格 {} 不合法，未做回填: {}": "Carry-over spec {} is invalid, nothing was carried over: {}"
+  "逃生配置规格 {} 无法解析，未做回填": "Carry-over spec {} cannot be parsed, nothing was carried over"
+  "缺少 schema v{} 到 v{} 的逃生配置步骤，未做回填": "No carry-over step from schema v{} to v{}, nothing was carried over"
+  "回填目标文件不存在: {}": "Carry-over target file does not exist: {}"
+  "逃生字段未回填（{}）: {}": "Setting not carried over ({}): {}"
+  "新默认配置里没有这个路径": "the path is absent from the new default config"
+  "类型与新默认值不一致": "the type differs from the new default"
+  "旧值为空": "the old value is empty"
+  "读取旧配置失败，跳过回填: {}": "Could not read the old config, carry-over skipped: {}"
+  "已自动保留 {} 项连接与密钥设置（值不显示）": "{} connection and key setting(s) were carried over automatically (values not shown)"
+
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"
   "基线 YAML 顶层不是映射": "Baseline YAML top level is not a mapping"

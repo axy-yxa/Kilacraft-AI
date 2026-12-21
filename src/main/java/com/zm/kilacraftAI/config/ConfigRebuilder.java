@@ -48,9 +48,11 @@ final class ConfigRebuilder {
 
     /**
      * staging 的组成部分：从归档里的旧配置读取，往 staging 写文件，返回要写进启动提示的说明行
+     *
+     * @param fromSchema 旧 schema 版本（跨版本回填按它选择规格）
      */
     interface Contribution {
-        List<String> apply(Path archive, Path staging) throws IOException;
+        List<String> apply(int fromSchema, Path archive, Path staging) throws IOException;
     }
 
     /**
@@ -103,7 +105,7 @@ final class ConfigRebuilder {
         new FunctionalConfigFiles(loader).generate(staging, LanguageRegistry.current(), false);
         List<String> notes = new ArrayList<>();
         for (Contribution contribution : contributions) {
-            notes.addAll(contribution.apply(archive, staging));
+            notes.addAll(contribution.apply(journal.from(), archive, staging));
         }
         verifyStaging(staging);
         ConfigRebuildJournal.write(dataFolder, journal.at(ConfigRebuildJournal.Phase.STAGED));

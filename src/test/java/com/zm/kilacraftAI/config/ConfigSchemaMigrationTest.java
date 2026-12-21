@@ -104,7 +104,7 @@ class ConfigSchemaMigrationTest {
     }
 
     private ConfigSchemaMigration.Outcome prepare(String language) {
-        return prepare(language, (archive, staging) -> List.of());
+        return prepare(language, (from, archive, staging) -> List.of());
     }
 
     private ConfigSchemaMigration.Outcome prepare(String language, ConfigRebuilder.Contribution contribution) {
@@ -246,7 +246,7 @@ class ConfigSchemaMigrationTest {
     @DisplayName("归档后中断（日志 BACKED_UP）：重启跳过归档、续做后续步骤，最终状态与无中断一致，归档恰一份")
     void resumesAfterArchiveStep() throws IOException {
         install230(false);
-        ConfigRebuilder.Contribution crash = (archive, staging) -> {
+        ConfigRebuilder.Contribution crash = (from, archive, staging) -> {
             throw new IOException("simulated crash after the archive was committed");
         };
         ConfigSchemaMigration.Outcome first = prepare("zh", crash);
@@ -407,7 +407,7 @@ class ConfigSchemaMigrationTest {
     @DisplayName("staging 阶段失败（贡献组件抛异常）：活跃配置不变，日志停在 BACKED_UP，下次可续做")
     void failureBeforeSwitchKeepsTheActiveTree() throws IOException {
         install230(false);
-        ConfigRebuilder.Contribution broken = (archive, staging) -> {
+        ConfigRebuilder.Contribution broken = (from, archive, staging) -> {
             throw new IllegalStateException("simulated staging failure");
         };
 
@@ -424,7 +424,7 @@ class ConfigSchemaMigrationTest {
     @DisplayName("贡献组件从归档读取并往 staging 写文件，其说明行进入启动提示")
     void contributionsFeedStagingAndTheReport() throws IOException {
         install230(false);
-        ConfigRebuilder.Contribution contribution = (archive, staging) -> {
+        ConfigRebuilder.Contribution contribution = (from, archive, staging) -> {
             String oldPrompt = Files.readString(archive.resolve("personalities.yml"), StandardCharsets.UTF_8);
             Files.writeString(staging.resolve("personalities.yml"), "personalities:\n  狐狸:\n    name: 狐狸\n    prompt: " + (oldPrompt.isEmpty() ? "?" : "保留\n"));
             return List.of("保留了自定义人格: 狐狸");
@@ -435,5 +435,26 @@ class ConfigSchemaMigrationTest {
         assertTrue(outcome.upgraded());
         assertEquals(List.of("保留了自定义人格: 狐狸"), outcome.notes());
         assertTrue(Files.readString(dataFolder.resolve("personalities.yml"), StandardCharsets.UTF_8).contains("prompt: 保留"));
+    }
+
+    @Test
+    @DisplayName("逃生配置回填接在重建之后：改过的 api_key 与数据库密码从归档写进新生成的配置，归档里的旧文件原样，提示只列路径")
+    void carryOverRunsInsideTheUpgrade() throws IOException {
+        install230(false);
+        write("llm.yml", fixture("llm.yml").replaceAll("(?m)^(\\s*)api_key:.*$", "$1api_key: \"sk-e2e-secret\""));
+        write("database.yml", fixture("database.yml").replaceAll("(?m)^(\\s*)password:.*$", "$1password: \"e2e-pw\""));
+
+        ConfigSchemaMigration.Outcome outcome = prepare("zh", new CarryOver(getClass().getClassLoader()));
+
+        assertTrue(outcome.upgraded());
+        assertNewLayout("zh");
+        YamlConfiguration llm = YamlConfiguration.loadConfiguration(dataFolder.resolve("llm.yml").toFile());
+        assertEquals("sk-e2e-secret", llm.getString("llm.api_key"), "改过的 api_key 回填进新生成的 llm.yml");
+        assertEquals("e2e-pw", YamlConfiguration.loadConfiguration(dataFolder.resolve("database.yml").toFile()).getString("mysql.password"));
+        assertEquals(fixture("llm.yml").replace("your-api-key", "sk-e2e-secret"), Files.readString(outcome.archive().resolve("llm.yml"), StandardCharsets.UTF_8), "归档是旧文件的完整副本");
+        String report = String.join("\n", outcome.notes());
+        assertTrue(report.contains("已自动保留"), report);
+        assertTrue(report.contains("llm.yml: llm.api_url, llm.api_key, llm.model"), report);
+        assertFalse(report.contains("sk-e2e-secret") || report.contains("e2e-pw"), "启动提示不得出现密钥或密码的值: " + report);
     }
 }

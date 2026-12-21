@@ -1,0 +1,53 @@
+# schema 2 -> 3 的逃生配置：升级时自动带到新生成配置里的字段。
+#
+# 目的是让「只改数据库和 API Key、其余都用默认」的服主升级后直接可用；不替代归档，也不猜测默认/自定义。
+# 只写路径不写值。file 只允许是功能配置；paths 里的路径在旧配置与新生成配置里同名，
+# 需要改名的条目用 from / to。默认值会演进的字段（max_tokens、默认提示词、默认模型别名等）不要放进来：
+# 非空默认值被无条件带回会把旧默认固定住。
+#
+# 本文件不要出现 ${属性名}：Maven 资源过滤对整个资源目录生效。
+from: 2
+to: 3
+carry:
+  - file: database.yml
+    paths:
+      - type
+      - h2.file
+      - mysql.host
+      - mysql.port
+      - mysql.database
+      - mysql.username
+      - mysql.password
+      - pool.maximum_pool_size
+      - pool.minimum_idle
+      - pool.connection_timeout
+      - pool.idle_timeout
+      - pool.max_lifetime
+  - file: llm.yml
+    paths:
+      - llm.api_url
+      - llm.api_key
+      - llm.model
+  - file: admin.yml
+    paths:
+      - thinking_model.api_url
+      - thinking_model.api_key
+      - thinking_model.model
+  - file: web.yml
+    paths:
+      - web.search.provider
+      - web.search.deepseek.api_key
+      - web.search.zhipu.api_key
+      - web.search.baidu_qianfan.api_key
+      - web.search.volcengine_doubao.api_key
+      - web.search.qiniu_baidu.api_key
+      - web.search.alibaba_iqs.api_key
+      - web.search.tavily.api_key
+      - web.search.brave.api_key
+      - web.search.exa.api_key
+      - web.search.you_com.api_key
+  - file: knowledge.yml
+    paths:
+      - knowledge.embedding.api_url
+      - knowledge.embedding.api_key
+      - knowledge.embedding.model
