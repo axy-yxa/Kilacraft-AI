@@ -570,10 +570,8 @@ public class LanguageManager {
      * 加载语言配置文件
      */
     public void loadConfig() {
-        // 当前语言对应的可定制语言配置（JAR 缺失时回退英文）
-        String fileName = ConfigResourceUtil.resolveLocalizedResource((KilacraftAI) plugin, "language", ".yml");
-
-        // JAR 基线 + 数据目录外部覆盖（缺失的新 key 自动从基线补齐）
+        // JAR 基线 → 英文 catalog → 当前语言 catalog → 数据目录 language.yml 的稀疏覆盖（缺失的 key 从基线补齐）
+        String fileName = "language.yml";
         try {
             this.config = ConfigResourceUtil.loadMergedYaml((KilacraftAI) plugin, fileName);
         } catch (Exception e) {

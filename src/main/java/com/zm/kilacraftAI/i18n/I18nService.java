@@ -88,9 +88,8 @@ public final class I18nService {
             }
 
             Translation fallback = Translation.EMPTY;
-            String fallbackResource = profile.fallbackTranslationResource();
-            if (fallbackResource != null) {
-                Translation en = readTranslation(fallbackResource);
+            if (!LanguageProfile.FALLBACK_CODE.equals(profile.code())) {
+                Translation en = readTranslation(LanguageProfile.FALLBACK_TRANSLATION_RESOURCE);
                 if (en != null) {
                     fallback = en;
                 }

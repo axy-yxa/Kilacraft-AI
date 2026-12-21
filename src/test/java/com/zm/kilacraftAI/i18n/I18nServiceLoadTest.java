@@ -30,7 +30,7 @@ class I18nServiceLoadTest {
     }
 
     private static void registerRussianProfile() {
-        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, "_ru", EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
+        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
     }
 
     @AfterEach

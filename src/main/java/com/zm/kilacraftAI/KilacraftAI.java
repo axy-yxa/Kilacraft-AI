@@ -24,7 +24,6 @@ import com.zm.kilacraftAI.model.profile.SocialGraph;
 import com.zm.kilacraftAI.scheduler.ManagedTask;
 import com.zm.kilacraftAI.scheduler.TaskScheduler;
 import com.zm.kilacraftAI.service.announcement.AnnouncementService;
-import com.zm.kilacraftAI.service.command.CommandDocumentSync;
 import com.zm.kilacraftAI.service.conversation.ConversationManager;
 import com.zm.kilacraftAI.service.event.EventCollector;
 import com.zm.kilacraftAI.service.event.MarketEventCollector;
@@ -92,8 +91,6 @@ import lombok.Getter;
 import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 import java.util.logging.Logger;
 
@@ -873,11 +870,7 @@ public final class KilacraftAI extends JavaPlugin {
         utilityConfigManager.loadConfig();
 
         // Skills 系统（依赖 skillConfigManager）
-        // 先释放当前语言的命令文档并同步内置段（CommandSkill 构造器解析命令文档，须先于注册）
-        String cmdDocFile = ConfigResourceUtil.resolveLocalizedResource(this, "commands/commands", ".md");
-        ConfigResourceUtil.saveDefaultResource(this, cmdDocFile);
-        Path cmdDocPath = Paths.get(getDataFolder().toString(), cmdDocFile);
-        CommandDocumentSync.sync(cmdDocPath, CommandDocumentSync.loadTemplate(getResource(cmdDocFile)));
+        // 命令文档由 CommandSkill 构造器负责首次生成、同步内置段与解析，须先于其余技能注册
         skillManager = new SkillManager();
         registerDefaultSkills();
 

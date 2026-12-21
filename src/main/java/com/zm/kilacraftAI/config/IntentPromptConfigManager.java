@@ -7,7 +7,6 @@ import com.zm.kilacraftAI.i18n.I18nService;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.util.Set;
 
 /**
@@ -56,7 +55,6 @@ public class IntentPromptConfigManager {
             - 把【可用技能列表】视为唯一的白名单
             - 原则：宁多选不少选——当对某个技能是否相关存疑时，应纳入而非排除""";
 
-    private File configFile;
     private FileConfiguration config;
 
     private String phase2SystemPrompt;
@@ -74,10 +72,8 @@ public class IntentPromptConfigManager {
      */
     public void loadConfig() {
         try {
-            String fileName = ConfigResourceUtil.resolveLocalizedResource((KilacraftAI) plugin, "intent_prompts", ".yml");
-            configFile = new File(plugin.getDataFolder(), fileName);
-
-            config = ConfigResourceUtil.loadMergedYaml((KilacraftAI) plugin, fileName);
+            // JAR 基线 → 英文 catalog → 当前语言 catalog → 数据目录 intent_prompts.yml 的稀疏覆盖
+            config = ConfigResourceUtil.loadMergedYaml((KilacraftAI) plugin, "intent_prompts.yml");
 
             this.phase2SystemPrompt = config.getString("phase2.system_prompt", DEFAULT_PHASE2_SYSTEM_PROMPT);
             this.phase1RoleDefinition = config.getString("phase1.role_definition", DEFAULT_PHASE1_ROLE_DEFINITION);

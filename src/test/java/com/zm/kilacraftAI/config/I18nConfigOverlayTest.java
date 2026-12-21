@@ -9,8 +9,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.ByteArrayInputStream;
-import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 可定制语言配置文件（意图提示词、人格）的 JAR 基线 + 数据目录外部覆盖加载。
+ * 可定制语言配置文件（意图提示词、人格）的四级链加载：JAR 基线 → 英文 catalog → 当前语言 catalog → 数据目录基础路径的稀疏覆盖。
  *
  * @author Zm_Mmm
  * @since 2026-12-19
@@ -35,29 +35,27 @@ class I18nConfigOverlayTest {
         ConfigResourceUtil.invalidateCatalogs();
     }
 
-    private static KilacraftAI plugin(Path dataDir, String language, String resourceName, byte[] base) {
-        LanguageRegistry.configure(language);
+    @Test
+    @DisplayName("意图提示词：外部稀疏覆盖只改写到的提示词，其余取 catalog 英文")
+    void intentPromptsMergeBaseCatalogAndExternal(@TempDir Path dataDir) throws Exception {
+        LanguageRegistry.configure("en");
         KilacraftAI plugin = mock(KilacraftAI.class);
         when(plugin.getDataFolder()).thenReturn(dataDir.toFile());
-        when(plugin.getResource(resourceName)).thenAnswer(inv -> new ByteArrayInputStream(base));
-        return plugin;
-    }
-
-    @Test
-    @DisplayName("意图提示词：外部覆盖单字段，其余从 JAR 基线英文补齐")
-    void intentPromptsMergeBaseAndExternal(@TempDir Path dataDir) throws Exception {
-        byte[] base = Files.readAllBytes(Path.of("src/main/resources/intent_prompts_en.yml"));
-        KilacraftAI plugin = plugin(dataDir, "en", "intent_prompts_en.yml", base);
-        Files.writeString(dataDir.resolve("intent_prompts_en.yml"), """
+        Files.writeString(dataDir.resolve("intent_prompts.yml"), """
                 phase2:
                   system_prompt: "Custom phase2"
                 """, StandardCharsets.UTF_8);
 
         IntentPromptConfigManager manager = new IntentPromptConfigManager(plugin);
-        YamlConfiguration baseConfig = YamlConfiguration.loadConfiguration(new File("src/main/resources/intent_prompts_en.yml"));
 
         assertTrue(manager.buildSystemPrompt("skills", Set.of()).startsWith("Custom phase2"));
-        assertTrue(manager.buildPhase1SystemPrompt("skills").startsWith(baseConfig.getString("phase1.role_definition")));
+        assertTrue(manager.buildPhase1SystemPrompt("skills").startsWith(englishCatalogPrompt("phase1.role_definition")));
+    }
+
+    private static String englishCatalogPrompt(String path) throws Exception {
+        try (InputStream in = I18nConfigOverlayTest.class.getClassLoader().getResourceAsStream("i18n/en/intent_prompts.yml")) {
+            return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)).getString(path);
+        }
     }
 
     @Test

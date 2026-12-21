@@ -3,19 +3,15 @@ package com.zm.kilacraftAI.skills.command;
 import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.enums.PluginPermissionEnum;
 import com.zm.kilacraftAI.common.util.BukkitCommandUtil;
-import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.SkillConfigManager;
 import com.zm.kilacraftAI.i18n.I18nService;
 import com.zm.kilacraftAI.service.command.CommandDocument;
-import com.zm.kilacraftAI.service.command.CommandDocumentParser;
 import com.zm.kilacraftAI.service.command.CommandDocumentSync;
 import com.zm.kilacraftAI.service.command.CommandEntry;
 import com.zm.kilacraftAI.skills.framework.*;
 import org.bukkit.entity.Player;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -48,7 +44,7 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
     public CommandSkill() {
         this.configManager = SkillConfigManager.getInstance();
 
-        this.commandDocument = CommandDocumentParser.parse(resolveCommandDocPath());
+        this.commandDocument = CommandDocumentSync.load(KilacraftAI.getInstance(), true);
     }
 
     /**
@@ -246,15 +242,6 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
     }
 
     /**
-     * 解析命令文档路径：按当前语言选择平铺文件（中文 commands.md，其他语言 commands_语言代码.md）。
-     * JAR 与数据目录都没有目标语言文件时回退英文模板并告警。
-     */
-    private static Path resolveCommandDocPath() {
-        String resourcePath = ConfigResourceUtil.resolveLocalizedResource(KilacraftAI.getInstance(), "commands/commands", ".md");
-        return Paths.get(KilacraftAI.getInstance().getDataFolder().toString(), resourcePath);
-    }
-
-    /**
      * 命令文档是否包含有效条目（供 DoctorCommand 自检：文档为空时 AI 无命令可用）。
      */
     public boolean hasCommandEntries() {
@@ -263,13 +250,11 @@ public class CommandSkill implements Skill, DynamicContextProvider, CallerDescri
     }
 
     /**
-     * 热重载命令文档（/kila reload 级联调用）：先释放缺失文件并同步内置段（自定义段保留），再重新解析。
+     * 热重载命令文档（/kila reload 级联调用）：对齐内置段（自定义段保留）后重新解析；
+     * 部署文件不存在时直接解析内存里的模板，不落盘（重新生成只在启动时进行）
      */
     public void reloadCommandDocument() {
-        Path docPath = resolveCommandDocPath();
-        ConfigResourceUtil.saveDefaultResource(KilacraftAI.getInstance(), "commands/" + docPath.getFileName());
-        CommandDocumentSync.sync(docPath, CommandDocumentSync.loadTemplate(KilacraftAI.getInstance().getResource("commands/" + docPath.getFileName())));
-        this.commandDocument = CommandDocumentParser.parse(docPath);
+        this.commandDocument = CommandDocumentSync.load(KilacraftAI.getInstance(), false);
         PluginLoggerUtil.info(LOG_PREFIX, "命令文档已重载");
     }
 }

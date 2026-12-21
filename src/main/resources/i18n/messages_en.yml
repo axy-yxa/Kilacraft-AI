@@ -140,7 +140,6 @@ messages:
   "翻译包不存在: {}，将回退为中文原文": "Translation pack not found: {}, falling back to Chinese"
   "当前语言：{}": "Current language: {}"
   "未知语言代码: {}，回退为英文": "Unknown language code: {}, falling back to English"
-  "语言资源 {} 不存在，回退为 {}": "Language resource {} not found, falling back to {}"
   "内置词汇表目录 {} 不存在，回退为 {}": "Built-in vocabulary directory {} not found, falling back to {}"
   "加载翻译包失败: {}": "Failed to load translation pack: {}"
 
@@ -606,6 +605,7 @@ messages:
 
   # ==================== CommandDocumentSync ====================
   "命令文档同步失败，保留原文件: {}": "Command document sync failed, original file kept: {}"
+  "命令文档生成失败，本次使用内置模板: {}": "Failed to generate the command document, using the built-in template for now: {}"
   "命令文档缺少内置分隔标记，已备份并重建，原内容已追加: {}": "Command document missing built-in separator, backed up and rebuilt, original content appended: {}"
   "命令文档内置段已同步：新增 {}，移除 {}": "Command document built-in section synced: added {}, removed {}"
   "命令文档内置段已同步：新增 {}": "Command document built-in section synced: added {}"

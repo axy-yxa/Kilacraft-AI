@@ -1,9 +1,13 @@
 package com.zm.kilacraftAI.service.command;
 
+import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,12 +15,14 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
- * {@link CommandDocumentSync} 单元测试：内置段合并、自定义段保留、备份生命周期、降级路径。
+ * {@link CommandDocumentSync} 单元测试：内置段合并、自定义段保留、备份生命周期、降级路径，以及统一加载入口
+ * （首次生成、reload 的内存回退、跨语言锚点回退）。
  *
- * <p>与 CommandDocumentParserTest 同风格：@TempDir + 文本块，零 mock（日志链路在无 Bukkit
- * 环境下为 zh 原样回显，与 parser 测试一致）。</p>
+ * <p>与 CommandDocumentParserTest 同风格：@TempDir + 文本块，只在加载入口的用例里用 mock 插件提供数据目录。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-16
@@ -45,6 +51,27 @@ class CommandDocumentSyncTest {
             # ============ 以上为内置命令，以下请自行补充 ============
             # ## home
             # 说明: 回家（示例，注释态）
+            """;
+
+    /** 另一种语言的模板：分隔行措辞不同，命令名相同。 */
+    private static final String ENGLISH_TEMPLATE = """
+            # Command knowledge base
+
+            # ============ Built-in Kilacraft-AI commands below ============
+            ## kila reload
+            description: Reload everything
+            example: kila reload
+            permission: kilacraft.reload
+            keywords: reload
+
+            ## kila share
+            description: Share the last N rounds as a book
+            example: kila share 5
+            permission: kilacraft.share
+            keywords: share
+
+            # ============ Built-in commands above; add your own below ============
+            # ## home
             """;
 
     /** 旧版本部署文件：内置段缺 share（模拟升级前），自定义段有一条第三方命令。 */
@@ -258,7 +285,7 @@ class CommandDocumentSyncTest {
     }
 
     @Test
-    @DisplayName("锚点行带前后空格：不精确匹配走重建路径，内容零丢失")
+    @DisplayName("锚点行带前后空格：按分隔样式行识别，照常合并（自定义段零丢失）")
     void anchorWithLeadingSpaces() throws Exception {
         String spaced = OLD_DEPLOYED.replace(
                 "# ============ 以上为内置命令，以下请自行补充 ============",
@@ -266,8 +293,41 @@ class CommandDocumentSyncTest {
         Path file = writeDeployed(spaced);
         CommandDocumentSync.sync(file, TEMPLATE);
         String merged = readNorm(file);
-        assertTrue(merged.contains("## kila share"), "重建后内置段为模板");
-        assertTrue(merged.contains("## home") && merged.contains("essentials.home"), "旧内容全部追加，零丢失");
+        assertTrue(merged.contains("## kila share"), "合并后内置段为模板");
+        assertTrue(merged.contains("## home") && merged.contains("essentials.home"), "自定义条目保留");
+        assertEquals(1, merged.split(java.util.regex.Pattern.quote("以下为 Kilacraft-AI 插件内置命令"), -1).length - 1, "旧内置段被整体替换而不是追加");
+    }
+
+    @Test
+    @DisplayName("跨语言锚点：切过语言后分隔行措辞不同，按分隔样式行回退——内置段整体换成新语言模板，自定义段保留")
+    void languageSwitchFallsBackToSeparatorStyle() throws Exception {
+        Path file = writeDeployed(OLD_DEPLOYED);
+        CommandDocumentSync.sync(file, ENGLISH_TEMPLATE);
+
+        String merged = readNorm(file);
+        assertTrue(merged.startsWith("# Command knowledge base"), "内置段整体换成新语言模板");
+        assertFalse(merged.contains("说明: 重载全部配置"), "旧语言的内置条目不再生效");
+        assertTrue(merged.indexOf("## home") > merged.indexOf("add your own below"), "自定义段保留在新锚点之后");
+        assertTrue(readNorm(tempDir.resolve("commands.md.bak")).contains("说明: 重载全部配置"), "同步前的全文有备份");
+    }
+
+    @Test
+    @DisplayName("跨语言锚点且自定义段里有服主自己画的分隔线：分界不被装饰线带偏，其前的自定义条目保留")
+    void languageSwitchIgnoresDecorativeSeparatorInCustomSection() throws Exception {
+        String decorated = OLD_DEPLOYED + """
+                # ============ 我的分组标记 ============
+                ## warp
+                说明: 传送到地标
+                示例: warp 地标名
+                关键词: 地标
+                """;
+        Path file = writeDeployed(decorated);
+        CommandDocumentSync.sync(file, ENGLISH_TEMPLATE);
+
+        String merged = readNorm(file);
+        assertTrue(merged.contains("## home") && merged.contains("essentials.home"), "装饰线之前的自定义条目保留");
+        assertTrue(merged.contains("## warp") && merged.contains("我的分组标记"), "装饰线及其后的条目保留");
+        assertFalse(merged.contains("说明: 重载全部配置"), "旧语言的内置段被替换");
     }
 
     @Test
@@ -378,5 +438,75 @@ class CommandDocumentSyncTest {
         assertTrue(merged.startsWith("# ============ 以上为内置命令"), "合并结果以锚点行开头");
         assertTrue(merged.contains("## home"), "自定义段保留");
         assertFalse(merged.contains("## kila reload\n说明: 重载全部配置"), "旧内置条目被清除（内置段=仅锚点）");
+    }
+
+    // ==================== 统一加载入口：首次生成 / 内存回退 / 同步后解析 ====================
+
+    @AfterEach
+    void resetLanguage() {
+        LanguageRegistry.configure("zh");
+    }
+
+    private KilacraftAI plugin(Path dataFolder, String language) {
+        LanguageRegistry.configure(language);
+        KilacraftAI plugin = mock(KilacraftAI.class);
+        when(plugin.getDataFolder()).thenReturn(dataFolder.toFile());
+        return plugin;
+    }
+
+    private static String shipped(String resource) throws Exception {
+        try (InputStream in = CommandDocumentSyncTest.class.getClassLoader().getResourceAsStream(resource)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    @DisplayName("首次启动：部署文件不存在时按当前语言模板生成 commands/commands.md，不产生备份")
+    void firstStartGeneratesTheDocumentFromTemplate() throws Exception {
+        Path file = tempDir.resolve("commands/commands.md");
+        CommandDocument doc = CommandDocumentSync.load(plugin(tempDir, "zh"), true);
+
+        assertEquals(shipped("commands/commands.md").replace("\r\n", "\n"), readNorm(file));
+        assertFalse(doc.isEmpty(), "生成的文档可解析");
+        assertFalse(Files.exists(tempDir.resolve("commands/commands.md.bak")), "首次生成不需要备份");
+    }
+
+    @Test
+    @DisplayName("英文：首次生成用的是 i18n/en/commands.md 这份模板")
+    void englishFirstStartUsesTheCatalogTemplate() throws Exception {
+        CommandDocument doc = CommandDocumentSync.load(plugin(tempDir, "en"), true);
+
+        assertEquals(shipped("i18n/en/commands.md").replace("\r\n", "\n"), readNorm(tempDir.resolve("commands/commands.md")));
+        assertTrue(doc.entries().stream().anyMatch(entry -> entry.command().startsWith("kila ")), "英文模板可解析");
+    }
+
+    @Test
+    @DisplayName("reload：部署文件不存在时直接解析内存里的模板，不落盘")
+    void reloadWithoutFileParsesTheTemplateInMemory() throws Exception {
+        CommandDocument doc = CommandDocumentSync.load(plugin(tempDir, "zh"), false);
+
+        assertFalse(doc.isEmpty(), "内存模板可解析");
+        assertFalse(Files.exists(tempDir.resolve("commands")), "reload 不生成文件");
+    }
+
+    @Test
+    @DisplayName("已有部署文件：对齐内置段后解析，自定义段保留")
+    void existingFileIsSyncedAndParsed() throws Exception {
+        Path file = writeDeployed(OLD_DEPLOYED);
+        Files.createDirectories(tempDir.resolve("commands"));
+        Files.move(file, tempDir.resolve("commands/commands.md"));
+        Path deployed = tempDir.resolve("commands/commands.md");
+
+        CommandDocument doc = CommandDocumentSync.load(plugin(tempDir, "zh"), true);
+
+        assertTrue(readNorm(deployed).contains("## kila share"), "内置段已对齐");
+        assertTrue(readNorm(deployed).contains("## home"), "自定义段保留");
+        assertTrue(doc.entries().stream().anyMatch(entry -> entry.command().equals("home")));
+    }
+
+    @Test
+    @DisplayName("插件实例为 null（单测环境）：返回空文档")
+    void nullPluginYieldsEmptyDocument() {
+        assertTrue(CommandDocumentSync.load(null, true).isEmpty());
     }
 }

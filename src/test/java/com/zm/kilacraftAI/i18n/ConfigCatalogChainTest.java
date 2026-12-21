@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * 非英文目标语言下的 catalog 合并链：先叠英文再叠当前语言，新语言只翻译一部分条目也能完整可用。
@@ -55,7 +56,7 @@ class ConfigCatalogChainTest {
                   x: enX
                 """);
         write("i18n/ru/demo.yml", "a: ruA\n");
-        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, "_ru", EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
+        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
 
         try (URLClassLoader loader = new URLClassLoader(new URL[]{temp.toUri().toURL()}, null)) {
             LanguageRegistry.configure("ru");
@@ -65,5 +66,26 @@ class ConfigCatalogChainTest {
             assertEquals("enB", merged.get("b"));
             assertEquals("enX", ((Map<?, ?>) merged.get("nested")).get("x"));
         }
+    }
+
+    @Test
+    @DisplayName("整文件选择的文本：源语言改读基线、catalog 返回 null；其他语言读 catalog 里的同名文件，缺失回退英文")
+    void wholeFileTextFollowsTheCatalogWithEnglishFallback() {
+        ClassLoader loader = getClass().getClassLoader();
+        String english = ConfigResourceUtil.readResourceText(loader, "i18n/en/commands.md");
+        String chinese = ConfigResourceUtil.readResourceText(loader, "commands/commands.md");
+
+        LanguageRegistry.configure("zh");
+        assertNull(ConfigResourceUtil.loadCatalogText(loader, "commands.md"), "源语言没有 catalog");
+        assertEquals(chinese, ConfigResourceUtil.readResourceText(loader, "commands/commands.md"));
+
+        LanguageRegistry.configure("en");
+        assertEquals(english, ConfigResourceUtil.loadCatalogText(loader, "commands.md"));
+
+        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
+        LanguageRegistry.configure("ru");
+        assertEquals(english, ConfigResourceUtil.loadCatalogText(loader, "commands.md"), "没有 ru 的 catalog 时回退英文");
+        assertNull(ConfigResourceUtil.loadCatalogText(loader, "missing.md"));
+        assertNull(ConfigResourceUtil.readResourceText(loader, "commands/missing.md"));
     }
 }

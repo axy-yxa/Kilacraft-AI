@@ -27,8 +27,8 @@ class LanguageRegistryTest {
         LanguageRegistry.resetForTest();
     }
 
-    private static LanguageProfile fakeLanguage(String code, String suffix) {
-        return new LanguageProfile(code, false, suffix, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB);
+    private static LanguageProfile fakeLanguage(String code) {
+        return new LanguageProfile(code, false, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB);
     }
 
     @Test
@@ -37,31 +37,29 @@ class LanguageRegistryTest {
         LanguageProfile zh = LanguageRegistry.current();
         assertEquals("zh", zh.code());
         assertTrue(zh.sourceLanguage());
-        assertEquals("", zh.resourceSuffix());
-        assertEquals(List.of(""), zh.keySuffixes());
-        assertNull(zh.fallbackTranslationResource());
+        assertFalse(zh.isFallback());
         assertFalse(zh.appendEnumTokens());
         assertTrue(zh.preferDomesticProviders());
         assertEquals(LanguageProfile.UpdateSource.GITEE, zh.preferredUpdateSource());
         assertTrue(zh.textProcessorFactory().get() instanceof ChineseTextProcessor);
+        assertEquals(LanguageProfile.SOURCE_VOCABULARY_PREFIX, zh.fallbackVocabularyPrefix());
         assertEquals("zh", LanguageRegistry.defaultCode());
         assertEquals(zh, LanguageRegistry.defaultProfile());
         assertEquals("en", LanguageRegistry.fallbackProfile().code());
     }
 
     @Test
-    @DisplayName("英文档案：资源后缀与配置回退顺序")
+    @DisplayName("英文档案是回退语言")
     void englishProfile() {
         LanguageProfile en = LanguageRegistry.configure("en");
         assertEquals("en", en.code());
         assertFalse(en.sourceLanguage());
-        assertEquals("_en", en.resourceSuffix());
-        assertEquals(List.of("_en"), en.keySuffixes());
-        assertNull(en.fallbackTranslationResource());
+        assertTrue(en.isFallback());
         assertTrue(en.appendEnumTokens());
         assertFalse(en.preferDomesticProviders());
         assertEquals(LanguageProfile.UpdateSource.GITHUB, en.preferredUpdateSource());
         assertTrue(en.textProcessorFactory().get() instanceof EnglishTextProcessor);
+        assertEquals(LanguageProfile.FALLBACK_VOCABULARY_PREFIX, en.fallbackVocabularyPrefix());
     }
 
     @Test
@@ -74,22 +72,21 @@ class LanguageRegistryTest {
     }
 
     @Test
-    @DisplayName("注册新语言后可查询与配置，回退顺序为自身后缀再到英文")
-    void registeredLanguageHasOwnSuffixAndEnglishFallback() {
-        LanguageProfile ru = fakeLanguage("ru", "_ru");
-        LanguageRegistry.registerForTest(ru);
+    @DisplayName("注册新语言后可查询与配置；它不是回退语言，资源按语言代码定位")
+    void registeredLanguageCanBeConfigured() {
+        LanguageRegistry.registerForTest(fakeLanguage("ru"));
 
         assertTrue(LanguageRegistry.codes().contains("ru"));
         LanguageProfile configured = LanguageRegistry.configure("ru");
         assertEquals("ru", configured.code());
-        assertEquals(List.of("_ru", "_en"), configured.keySuffixes());
-        assertEquals("i18n/messages_en.yml", configured.fallbackTranslationResource());
+        assertFalse(configured.isFallback());
+        assertEquals("i18n/messages_en.yml", LanguageProfile.FALLBACK_TRANSLATION_RESOURCE);
     }
 
     @Test
     @DisplayName("resetForTest 移除临时语言并恢复中文")
     void resetRestoresChineseAndRemovesTemporaryLanguages() {
-        LanguageRegistry.registerForTest(fakeLanguage("ru", "_ru"));
+        LanguageRegistry.registerForTest(fakeLanguage("ru"));
         LanguageRegistry.configure("ru");
 
         LanguageRegistry.resetForTest();

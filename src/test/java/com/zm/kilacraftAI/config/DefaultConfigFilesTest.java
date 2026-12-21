@@ -82,7 +82,7 @@ class DefaultConfigFilesTest {
     @DisplayName("所有出厂 yml 都能被 Bukkit 的解析器加载")
     void everyDefaultConfigLoads() {
         for (String r : new String[]{"/config.yml", "/llm.yml", "/web.yml", "/admin.yml", "/behavior.yml", "/database.yml",
-                "/intent_prompts.yml", "/intent_prompts_en.yml", "/knowledge.yml", "/language.yml", "/language_en.yml",
+                "/intent_prompts.yml", "/knowledge.yml", "/language.yml",
                 "/output.yml", "/personalities.yml", "/plugin.yml"}) {
             assertFalse(load(r).getKeys(false).isEmpty(), "解析后没有任何键: " + r);
         }

@@ -15,6 +15,7 @@ import java.io.StringReader;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.stream.Stream;
@@ -175,70 +176,45 @@ public class ConfigResourceUtil {
     }
 
     /**
-     * 解析当前语言对应的可定制资源文件名：JAR 与数据目录都不存在时回退英文版本并告警。
-     *
-     * @param baseName  不含语言后缀的文件基名（可含目录，如 {@code commands/commands}）
-     * @param extension 扩展名（如 {@code .yml}、{@code .md}）
+     * {@link #loadMergedMap(ClassLoader, Path, String)} 的插件入口，返回按路径取值的 Bukkit 配置对象
      */
-    public static String resolveLocalizedResource(KilacraftAI plugin, String baseName, String extension) {
-        LanguageProfile profile = LanguageRegistry.current();
-        String fileName = baseName + profile.resourceSuffix() + extension;
-        if (profile.sourceLanguage() || hasResource(plugin, fileName) || new File(plugin.getDataFolder(), fileName).isFile()) {
-            return fileName;
-        }
-        LanguageProfile fallbackProfile = LanguageRegistry.fallbackProfile();
-        if (fallbackProfile.code().equals(profile.code())) {
-            return fileName;
-        }
-        String fallback = baseName + fallbackProfile.resourceSuffix() + extension;
-        PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("语言资源 {} 不存在，回退为 {}", fileName, fallback));
-        return fallback;
+    public static FileConfiguration loadMergedYaml(KilacraftAI plugin, String resourcePath) {
+        return toConfiguration(loadMergedMap(plugin, resourcePath), resourcePath);
     }
 
     /**
-     * 读取 JAR 内基线 YAML 并与数据目录外部文件深度合并。
+     * 读取「整文件选择」类资源的当前语言文本（不参与合并，如命令文档模板 {@code commands.md}）：
+     * 源语言没有 catalog，返回 {@code null}，调用方改读基线；其他语言读 {@code i18n/<lang>/} 下的该文件，
+     * 缺失时回退英文，再缺失返回 {@code null}。
      *
-     * <p>映射递归合并（外部同名 key 覆盖，未出现的基线 key 保留），列表与标量整体替换；
-     * 只影响内存配置对象，不回写外部文件。外部文件不存在时按现有规则创建一份默认文件。</p>
-     *
-     * @param plugin       插件实例
-     * @param resourcePath 资源路径（同时是数据目录相对路径）
-     * @return 合并后的配置；读取或解析失败时降级为可用的那一份（基线优先）
+     * @param catalogFile 相对 {@code i18n/<lang>/} 的文件名
      */
-    public static FileConfiguration loadMergedYaml(KilacraftAI plugin, String resourcePath) {
-        Yaml yaml = new Yaml();
-        Map<String, Object> merged = new LinkedHashMap<>();
+    public static String loadCatalogText(ClassLoader loader, String catalogFile) {
+        LanguageProfile profile = LanguageRegistry.current();
+        if (profile.sourceLanguage()) {
+            return null;
+        }
+        String localized = readText(loader, CATALOG_ROOT + profile.code() + "/" + catalogFile);
+        if (localized != null || LanguageProfile.FALLBACK_CODE.equals(profile.code())) {
+            return localized;
+        }
+        return readText(loader, CATALOG_ROOT + LanguageProfile.FALLBACK_CODE + "/" + catalogFile);
+    }
 
-        try (InputStream base = plugin.getResource(resourcePath)) {
-            if (base != null) {
-                Object loaded = yaml.load(base);
-                if (loaded instanceof Map<?, ?> map) {
-                    merged = copyMap(map);
-                } else if (loaded != null) {
-                    PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath));
-                }
-            }
-        } catch (Exception e) {
+    /**
+     * 读取 JAR 内一份文本资源的全文（UTF-8）；资源不存在或读取失败返回 {@code null}
+     */
+    public static String readResourceText(ClassLoader loader, String resourcePath) {
+        return readText(loader, resourcePath);
+    }
+
+    private static String readText(ClassLoader loader, String resourcePath) {
+        try (InputStream in = loader.getResourceAsStream(resourcePath)) {
+            return in != null ? new String(in.readAllBytes(), StandardCharsets.UTF_8) : null;
+        } catch (IOException e) {
             PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
+            return null;
         }
-
-        saveDefaultResource(plugin, resourcePath);
-
-        File externalFile = new File(plugin.getDataFolder(), resourcePath);
-        if (externalFile.isFile()) {
-            try (InputStream external = Files.newInputStream(externalFile.toPath())) {
-                Object loaded = yaml.load(external);
-                if (loaded instanceof Map<?, ?> map) {
-                    mergeInto(merged, map);
-                } else if (loaded != null) {
-                    PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath));
-                }
-            } catch (Exception e) {
-                PluginLoggerUtil.error(LOG_MODULE, I18nService.tr("加载 {} 失败", resourcePath), e);
-            }
-        }
-
-        return toConfiguration(merged, resourcePath);
     }
 
     /**

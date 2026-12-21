@@ -1,21 +1,26 @@
 package com.zm.kilacraftAI.service.command;
 
+import com.zm.kilacraftAI.KilacraftAI;
+import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageRegistry;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * 命令文档内置段同步器：部署文件与 jar 模板对齐。
+ * 命令文档的加载入口与内置段同步器：部署文件与 jar 模板对齐。
  *
+ * <p>加载统一经 {@link #load}：部署文件不存在时，启动用当前语言的模板生成一份，reload 直接解析内存里的模板。</p>
  * <p>部署文件按「尾分隔行」（模板中最后一行 {@code # ============} 样式注释，中英文各自措辞）
  * 切为内置段（插件权威管理，随版本新增/移除/更新）与自定义段（服主私有，逐字保留）。
  * 内置段与模板不一致时覆写对齐：先滚动备份整个旧文件为 {@code <name>.bak}（单份，插件从不
@@ -26,8 +31,11 @@ import java.util.List;
  * 解析继续用旧文档——降级 = 不同步，不是损坏。部署文件无分隔行（历史版本/误删）时
  * 备份后重建为全新模板并把旧内容整体追加到尾部，重复条目由后者覆盖语义自动收敛。</p>
  *
- * <p>隔离性：命令文档的读取全部经精确文件名路径（{@code CommandSkill.resolveCommandDocPath}），
- * 本目录无任何遍历逻辑，{@code .bak} 对解析/过滤/自检完全不可见。</p>
+ * <p>部署文件固定为数据目录下的 {@code commands/commands.md}，模板按当前语言整文件选择（中文基线或
+ * {@code i18n/<lang>/commands.md}）。切过语言后部署文件里的分隔行措辞与模板不同，精确锚点失配时按分隔样式行回退
+ * （取第一条模板里没有的条目之前的最后一个），内置段整体换成新模板、自定义段保留；只有连分隔样式行都没有才走重建追加。</p>
+ *
+ * <p>隔离性：命令文档的读取全部经这一条精确路径，本目录无任何遍历逻辑，{@code .bak} 对解析/过滤/自检完全不可见。</p>
  *
  * @author Zm_Mmm
  * @since 2026-08-16
@@ -40,9 +48,42 @@ public final class CommandDocumentSync {
     }
 
     /**
+     * 让部署文件跟上当前语言的模板并解析，是命令文档的唯一加载入口。
+     *
+     * <p>部署文件存在时对齐内置段；不存在时，{@code createIfMissing} 为真就用当前语言的模板生成一份（启动时的首次生成），
+     * 否则直接解析内存里的模板（reload 不落盘）。模板读取失败且部署文件不存在时得到空文档，由调用方的自检提示。</p>
+     *
+     * @param plugin          插件实例；为 {@code null}（单测环境）时返回空文档
+     * @param createIfMissing 部署文件不存在时是否生成
+     * @return 解析结果
+     */
+    public static CommandDocument load(KilacraftAI plugin, boolean createIfMissing) {
+        if (plugin == null) {
+            return CommandDocumentParser.parse("");
+        }
+        // 命令文档模板是整文件选择：中文读基线，其他语言读 catalog 里的 commands.md（缺则英文）
+        ClassLoader loader = plugin.getClass().getClassLoader();
+        String template = LanguageRegistry.current().sourceLanguage() ? ConfigResourceUtil.readResourceText(loader, "commands/commands.md") : ConfigResourceUtil.loadCatalogText(loader, "commands.md");
+        Path deployedFile = plugin.getDataFolder().toPath().resolve("commands/commands.md");
+        if (!Files.exists(deployedFile)) {
+            if (!createIfMissing || template == null || template.isBlank()) {
+                return CommandDocumentParser.parse(template);
+            }
+            try {
+                ConfigResourceUtil.writeAtomically(deployedFile, template.getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                PluginLoggerUtil.warn(LOG_PREFIX, I18nService.tr("命令文档生成失败，本次使用内置模板: {}"), e.getMessage());
+                return CommandDocumentParser.parse(template);
+            }
+        }
+        sync(deployedFile, template);
+        return CommandDocumentParser.parse(deployedFile);
+    }
+
+    /**
      * 同步部署文件与 jar 模板的内置段。
      *
-     * @param deployedFile    部署文件路径（commands.md / commands_语言.md）
+     * @param deployedFile    部署文件路径（commands.md）
      * @param templateContent jar 内模板全文（UTF-8）；null 或空白时静默跳过
      */
     public static void sync(Path deployedFile, String templateContent) {
@@ -53,24 +94,6 @@ public final class CommandDocumentSync {
             doSync(deployedFile, templateContent);
         } catch (Exception e) {
             PluginLoggerUtil.warn(LOG_PREFIX, I18nService.tr("命令文档同步失败，保留原文件: {}"), e.getMessage());
-        }
-    }
-
-    /**
-     * 读取模板资源流为全文。
-     *
-     * @param resourceStream jar 资源流（如经 {@code plugin.getResource} 打开）；null 返回 null
-     * @return 模板内容；读取失败返回 null（调用方按降级处理）
-     */
-    public static String loadTemplate(InputStream resourceStream) {
-        if (resourceStream == null) {
-            return null;
-        }
-        try (InputStream in = resourceStream) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            PluginLoggerUtil.warn(LOG_PREFIX, I18nService.tr("命令文档同步失败，保留原文件: {}"), e.getMessage());
-            return null;
         }
     }
 
@@ -90,6 +113,10 @@ public final class CommandDocumentSync {
         String eol = detectEol(raw);
 
         int anchorIdx = indexOfAnchor(deployedLines, anchor);
+        if (anchorIdx < 0) {
+            // 精确锚点失配（切过语言后分隔行措辞不同）：按分隔样式行回退，内置段整体替换、自定义段保留
+            anchorIdx = fallbackAnchorIndex(deployedLines, templateLines);
+        }
         if (anchorIdx < 0) {
             rebuildWithAppend(deployedFile, templateLines, deployedLines, eol);
             return;
@@ -176,6 +203,31 @@ public final class CommandDocumentSync {
             }
         }
         return -1;
+    }
+
+    /**
+     * 精确锚点失配时的回退位置。切过语言后分隔行措辞不同，无法逐字匹配：取「第一条模板里没有的条目」之前的
+     * 最后一个分隔样式行——自定义段里服主自己画的分隔线排在它之后，不会被误当成分界；没有这样的条目时取最后一个分隔样式行。
+     */
+    private static int fallbackAnchorIndex(List<String> deployedLines, List<String> templateLines) {
+        Set<String> builtInTitles = new HashSet<>();
+        for (String line : templateLines) {
+            String title = titleOf(line);
+            if (title != null) {
+                builtInTitles.add(title);
+            }
+        }
+        int lastSeparator = -1;
+        for (int i = 0; i < deployedLines.size(); i++) {
+            if (isSeparatorLine(deployedLines.get(i))) {
+                lastSeparator = i;
+            }
+            String title = titleOf(deployedLines.get(i));
+            if (title != null && !builtInTitles.contains(title)) {
+                return lastSeparator;
+            }
+        }
+        return lastSeparator;
     }
 
     private static boolean isSeparatorLine(String line) {

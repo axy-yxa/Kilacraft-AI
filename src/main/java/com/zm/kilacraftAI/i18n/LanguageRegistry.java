@@ -12,7 +12,7 @@ import java.util.Map;
  *
  * <p>{@link #current()} 返回不可变 {@link LanguageProfile}，默认源语言中文；唯一写入点是
  * {@code ConfigManager.loadConfig()} 读取 {@code settings.language} 后调用
- * {@link #configure(String)}。新增语言时在此注册一份 profile 并补齐语言资源，审计测试会列出缺口。</p>
+ * {@link #configure(String)}；启动时 {@code KilacraftAI} 先按安装包默认语言引导一次。新增语言时在此注册一份 profile 并补齐语言资源，审计测试会列出缺口。</p>
  *
  * @author Zm_Mmm
  * @since 2026-12-20
@@ -36,8 +36,8 @@ public final class LanguageRegistry {
     private static volatile LanguageProfile current;
 
     static {
-        PROFILES.put(SOURCE_CODE, new LanguageProfile(SOURCE_CODE, true, "", ChineseTextProcessor::new, LANGUAGE_DIRECTIVE_ZH, LanguageProfile.SOURCE_VOCABULARY_PREFIX, false, true, LanguageProfile.UpdateSource.GITEE));
-        PROFILES.put(LanguageProfile.FALLBACK_CODE, new LanguageProfile(LanguageProfile.FALLBACK_CODE, false, LanguageProfile.FALLBACK_SUFFIX, EnglishTextProcessor::new, LANGUAGE_DIRECTIVE_EN, LanguageProfile.FALLBACK_VOCABULARY_PREFIX, true, false, LanguageProfile.UpdateSource.GITHUB));
+        PROFILES.put(SOURCE_CODE, new LanguageProfile(SOURCE_CODE, true, ChineseTextProcessor::new, LANGUAGE_DIRECTIVE_ZH, LanguageProfile.SOURCE_VOCABULARY_PREFIX, false, true, LanguageProfile.UpdateSource.GITEE));
+        PROFILES.put(LanguageProfile.FALLBACK_CODE, new LanguageProfile(LanguageProfile.FALLBACK_CODE, false, EnglishTextProcessor::new, LANGUAGE_DIRECTIVE_EN, LanguageProfile.FALLBACK_VOCABULARY_PREFIX, true, false, LanguageProfile.UpdateSource.GITHUB));
         current = PROFILES.get(SOURCE_CODE);
     }
 

@@ -11,7 +11,7 @@ import java.util.*;
 /**
  * 命令文档解析器
  *
- * <p>解析命令文档（{@code commands/commands.md} 中文默认 / {@code commands/commands_en.md} 英文），
+ * <p>解析命令文档（数据目录的 {@code commands/commands.md}，语言随当前模板），
  * 提取结构化命令条目。格式：{@code ## 命令名} 标题 + 紧跟的字段行
  * （说明/description、示例/example、权限/permission、关键词/keywords，字段名别名大小写不敏感）。</p>
  *
@@ -38,13 +38,25 @@ public final class CommandDocumentParser {
         if (path == null || !Files.exists(path)) {
             return new CommandDocument(true, List.of());
         }
-        List<String> lines;
         try {
-            lines = Files.readAllLines(path);
+            return parse(Files.readString(path));
         } catch (IOException e) {
             PluginLoggerUtil.error(LOG_PREFIX, I18nService.tr("读取命令文档失败：{}", path), e);
             return new CommandDocument(true, List.of());
         }
+    }
+
+    /**
+     * 解析命令文档全文。
+     *
+     * @param content 命令文档全文（为空时返回空文档）
+     * @return 解析结果
+     */
+    public static CommandDocument parse(String content) {
+        if (content == null || content.isBlank()) {
+            return new CommandDocument(true, List.of());
+        }
+        List<String> lines = content.lines().toList();
 
         Map<String, CommandEntry> entries = new LinkedHashMap<>();
         String currentCommand = null;

@@ -18,8 +18,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 语言资源覆盖审计：受支持语言的玩家文案、意图提示词、人格、技能配置、命令文档、
- * 内置词汇表与配置内双语字段是否齐全；同一对基线 / 译文的占位符集合是否一致；
+ * 语言资源覆盖审计：受支持语言的玩家文案、意图提示词、人格、技能配置、功能配置与命令文档在
+ * {@code i18n/<lang>/} 下是否齐全；同一对基线 / 译文的占位符集合是否一致；
  * {@code i18n/<lang>/} 翻译目录是否覆盖基线的全部必翻叶子且没有多余或类型不符的路径。
  * 新增语言时报告会列出需要补齐的全部位置。受支持的目标语言由 {@code LanguageRegistry} 注册的语言码驱动。
  *
@@ -54,7 +54,7 @@ class I18nLanguageCoverageTest {
     private static final Map<String, Set<String>> CJK_EXEMPT = Map.of("llm.yml", Set.of("agent.prompts.system_prompt"), "skills/admin/AuditLogSkill.yml", Set.of("hints"));
 
     @Test
-    @DisplayName("受支持语言覆盖全部语言资源与配置双语字段")
+    @DisplayName("受支持语言的翻译目录覆盖全部必翻叶子，且没有多余、类型不符或占位符不一致的条目")
     void everySupportedLanguageCoversAllShippedResources() throws IOException {
         List<String> issues = collectIssues();
         I18nAuditReport.put("MISSING_LANGUAGE_RESOURCES", issues);
@@ -62,15 +62,13 @@ class I18nLanguageCoverageTest {
     }
 
     @Test
-    @DisplayName("模拟新增语言时审计报告列出缺失的语言资源与配置字段")
+    @DisplayName("模拟新增语言时审计报告列出 i18n/ru/ 下的全部缺口")
     void simulatedNewLanguageReportsMissingResources() {
-        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, "_ru", EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
+        LanguageRegistry.registerForTest(new LanguageProfile("ru", false, EnglishTextProcessor::new, LanguageRegistry.LANGUAGE_DIRECTIVE_EN, "internal/vocabulary/en/", true, false, LanguageProfile.UpdateSource.GITHUB));
         try {
             List<String> issues = collectIssues();
-            assertTrue(issues.stream().anyMatch(s -> s.contains("language_ru.yml")), issues.toString());
-            assertTrue(issues.stream().anyMatch(s -> s.contains("intent_prompts_ru.yml")), issues.toString());
+            assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/intent_prompts.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/personalities.yml")), issues.toString());
-            assertTrue(issues.stream().anyMatch(s -> s.contains("commands_ru.md")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("internal/vocabulary/ru/items.txt")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/admin.yml")), issues.toString());
             assertTrue(issues.stream().anyMatch(s -> s.contains("i18n/ru/language.yml")), issues.toString());
@@ -84,9 +82,6 @@ class I18nLanguageCoverageTest {
     private List<String> collectIssues() {
         List<String> issues = new ArrayList<>();
         try {
-            checkLanguageYaml(issues);
-            checkIntentPrompts(issues);
-            checkCommandDocs(issues);
             checkVocabulary(issues);
             checkConfigEnFields(issues);
             checkCatalogs(issues);
@@ -126,70 +121,6 @@ class I18nLanguageCoverageTest {
         assertTrue(configureSites.size() == 2 && configureSites.stream().anyMatch(site -> site.contains("ConfigManager.java")) && configureSites.stream().anyMatch(site -> site.contains("KilacraftAI.java")), "LanguageRegistry.configure 只应出现在 ConfigManager.loadConfig 与 KilacraftAI 的启动语言引导两处: " + configureSites);
     }
 
-    private void checkLanguageYaml(List<String> issues) throws IOException {
-        Map<String, Object> base = loadYaml("language.yml");
-        for (String lang : languages()) {
-            String file = "language_" + lang + ".yml";
-            Map<String, Object> target = loadOptionalYaml(file, issues);
-            if (target == null) {
-                continue;
-            }
-            compareStructure(file, base, target, issues);
-        }
-    }
-
-    private void checkIntentPrompts(List<String> issues) throws IOException {
-        Map<String, Object> base = loadYaml("intent_prompts.yml");
-        for (String lang : languages()) {
-            String file = "intent_prompts_" + lang + ".yml";
-            Map<String, Object> target = loadOptionalYaml(file, issues);
-            if (target == null) {
-                continue;
-            }
-            compareStructure(file, base, target, issues);
-        }
-    }
-
-    private static boolean isLocalizedSkillFile(String stem, Set<String> languages) {
-        for (String lang : languages) {
-            if (stem.endsWith("_" + lang)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    @Test
-    @DisplayName("language / intent_prompts / commands 的翻译目录与旧位置文件逐字节相同")
-    void catalogMirrorsLegacyLanguageFiles() throws IOException {
-        List<String> mismatches = new ArrayList<>();
-        List<Path> legacy = new ArrayList<>();
-        legacy.add(RESOURCES.resolve("language_en.yml"));
-        legacy.add(RESOURCES.resolve("intent_prompts_en.yml"));
-        legacy.add(RESOURCES.resolve("commands/commands_en.md"));
-        for (Path path : legacy) {
-            String relative = RESOURCES.relativize(path).toString().replace('\\', '/');
-            // commands_en.md 在翻译目录里是 commands.md；其余文件去掉扩展名前的 _en
-            String mirrored = relative.startsWith("commands/") ? relative.substring(relative.lastIndexOf('/') + 1).replace("_en", "") : relative.replaceAll("_en(?=\\.yml$)", "");
-            if (!Files.exists(CATALOG_ROOT.resolve("en").resolve(mirrored))) {
-                mismatches.add("i18n/en/" + mirrored + " 不存在");
-            } else if (!Arrays.equals(Files.readAllBytes(path), Files.readAllBytes(CATALOG_ROOT.resolve("en").resolve(mirrored)))) {
-                mismatches.add("i18n/en/" + mirrored + " 与 " + relative + " 内容不同");
-            }
-        }
-        I18nAuditReport.put("CATALOG_DRIFT", mismatches);
-        assertTrue(mismatches.isEmpty(), () -> "翻译目录与旧位置不一致：\n" + String.join("\n", mismatches));
-    }
-
-    private void checkCommandDocs(List<String> issues) throws IOException {
-        for (String lang : languages()) {
-            Path path = RESOURCES.resolve("commands").resolve("commands_" + lang + ".md");
-            if (!Files.exists(path) || Files.readString(path, StandardCharsets.UTF_8).isBlank()) {
-                issues.add("commands/commands_" + lang + ".md 不存在或为空");
-            }
-        }
-    }
-
     private void checkVocabulary(List<String> issues) {
         for (String lang : languages()) {
             Path path = RESOURCES.resolve("internal").resolve("vocabulary").resolve(lang).resolve("items.txt");
@@ -205,40 +136,6 @@ class I18nLanguageCoverageTest {
                 if (path.substring(path.lastIndexOf('.') + 1).endsWith("_en")) {
                     issues.add(file + " 的 " + path + " 是内嵌的语言后缀字段，译文只放在 i18n/<lang>/ 里");
                 }
-            }
-        }
-    }
-
-    /**
-     * 同一对基线 / 译文的类型形状与占位符集合都必须一致：结构保证 action 名等标识不被翻译，
-     * 占位符保证译文不会丢掉 {@code {count}} 这类运行期要替换的标记。
-     */
-    private static void compareStructure(String file, Map<String, Object> base, Map<String, Object> target, List<String> issues) {
-        Map<String, String> basePaths = flatten(base);
-        Map<String, String> targetPaths = flatten(target);
-        for (Map.Entry<String, String> entry : basePaths.entrySet()) {
-            String value = targetPaths.get(entry.getKey());
-            if (value == null) {
-                issues.add(file + " 缺少键 " + entry.getKey());
-            } else if (!value.equals(entry.getValue())) {
-                issues.add(file + " 的键 " + entry.getKey() + " 结构不一致：期望 " + entry.getValue() + "，实际 " + value);
-            }
-        }
-        for (String path : targetPaths.keySet()) {
-            if (!basePaths.containsKey(path)) {
-                issues.add(file + " 多出键 " + path);
-            }
-        }
-
-        Map<String, Object> targetLeaves = leaves(target);
-        for (Map.Entry<String, Object> entry : leaves(base).entrySet()) {
-            if (!targetLeaves.containsKey(entry.getKey())) {
-                continue;
-            }
-            List<String> expected = placeholders(entry.getValue());
-            List<String> actual = placeholders(targetLeaves.get(entry.getKey()));
-            if (!expected.equals(actual)) {
-                issues.add(file + " 的键 " + entry.getKey() + " 占位符不一致：期望 " + expected + "，实际 " + actual);
             }
         }
     }
@@ -260,7 +157,7 @@ class I18nLanguageCoverageTest {
             baselines.add(RESOURCES.resolve(config));
         }
         try (Stream<Path> files = Files.walk(RESOURCES.resolve("skills"))) {
-            baselines.addAll(files.filter(Files::isRegularFile).filter(p -> p.getFileName().toString().endsWith(".yml")).filter(p -> !isLocalizedSkillFile(p.getFileName().toString().substring(0, p.getFileName().toString().length() - 4), new LinkedHashSet<>(languages()))).sorted().toList());
+            baselines.addAll(files.filter(Files::isRegularFile).filter(p -> p.getFileName().toString().endsWith(".yml")).sorted().toList());
         }
 
         for (String lang : languages()) {
@@ -444,77 +341,5 @@ class I18nLanguageCoverageTest {
             @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) root;
             return map;
         }
-    }
-
-    private static Map<String, Object> loadOptionalYaml(String name, List<String> issues) {
-        Path path = RESOURCES.resolve(name);
-        if (!Files.exists(path)) {
-            issues.add(name + " 不存在");
-            return null;
-        }
-        try (InputStream in = Files.newInputStream(path)) {
-            Object root = new Yaml().load(in);
-            if (!(root instanceof Map)) {
-                issues.add(name + " 顶层不是映射");
-                return null;
-            }
-            @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) root;
-            return map;
-        } catch (Exception e) {
-            issues.add(name + " YAML 解析失败: " + e.getMessage());
-            return null;
-        }
-    }
-
-    private static Map<String, String> flatten(Map<String, Object> root) {
-        Map<String, String> leaves = new TreeMap<>();
-        flattenNode(root, "", leaves);
-        return leaves;
-    }
-
-    private static void flattenNode(Object node, String prefix, Map<String, String> out) {
-        if (node instanceof Map<?, ?> map) {
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                String path = prefix.isEmpty() ? String.valueOf(entry.getKey()) : prefix + "." + entry.getKey();
-                flattenNode(entry.getValue(), path, out);
-            }
-        } else if (node instanceof List<?> list) {
-            StringBuilder sb = new StringBuilder("list:").append(list.size()).append(':');
-            List<String> elementShapes = new ArrayList<>();
-            for (Object item : list) {
-                elementShapes.add(shape(item));
-            }
-            out.put(prefix, sb.append(elementShapes).toString());
-        } else {
-            out.put(prefix, shape(node));
-        }
-    }
-
-    private static String shape(Object value) {
-        if (value == null) {
-            return "null";
-        }
-        if (value instanceof Map<?, ?> map) {
-            List<String> entries = new ArrayList<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                entries.add(entry.getKey() + "=" + shape(entry.getValue()));
-            }
-            entries.sort(String::compareTo);
-            return "map:" + entries;
-        }
-        if (value instanceof List<?> list) {
-            List<String> items = new ArrayList<>();
-            for (Object item : list) {
-                items.add(shape(item));
-            }
-            return "list:" + items.size() + ":" + items;
-        }
-        if (value instanceof Number) {
-            return "number";
-        }
-        if (value instanceof Boolean) {
-            return "boolean";
-        }
-        return "scalar";
     }
 }
