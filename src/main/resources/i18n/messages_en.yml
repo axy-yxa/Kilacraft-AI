@@ -189,6 +189,7 @@ messages:
   "==================== Kilacraft-AI 配置重新生成 ====================": "==================== Kilacraft-AI config regeneration ===================="
   "本次只重新生成了功能配置；数据目录里的稀疏覆盖（language.yml、personalities.yml、skills/ 下自写的文件）与 commands.md 未改动": "Only the config files were regenerated; the sparse overlays in the data folder (language.yml, personalities.yml, files you wrote under skills/) and commands.md were left untouched"
   "原功能配置已归档到: {}": "The previous config files were archived at: {}"
+  "配置结构版本标记 {} 无法解析，按不存在处理": "The config schema marker {} cannot be parsed and is treated as missing"
 
   # ==================== CarryOverSpec / CarryOver ====================
   "逃生配置规格 {} 不是映射，未做回填": "Carry-over spec {} is not a mapping, nothing was carried over"

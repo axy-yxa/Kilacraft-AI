@@ -600,4 +600,19 @@ class ConfigSchemaMigrationTest {
         copy("config.yml");
         assertTrue(ConfigRebuilder.isLegacyLayout(dataFolder), "config.yml 带 thinking_message_en 之类的内嵌字段");
     }
+
+    @Test
+    @DisplayName("标记文件存在但内容无法解析：告警后按不存在处理，稀疏覆盖保留，标记被改写为有效内容")
+    void unreadableMarkerIsTreatedAsMissing() throws IOException {
+        prepare("zh");
+        String personalities = "personalities:\n  狐狸:\n    name: 狐狸\n    prompt: |\n      你是一只狐狸。\n";
+        write("personalities.yml", personalities);
+        write(ConfigSchemaMarker.FILE_NAME, "schema=abc\n");
+
+        ConfigSchemaMigration.Outcome outcome = prepare("zh");
+
+        assertTrue(outcome.upgraded() && outcome.regenerated(), "功能配置已是当前布局：走重新生成");
+        assertEquals(ConfigSchemaMarker.CURRENT_SCHEMA, ConfigSchemaMarker.read(dataFolder).schema());
+        assertEquals(personalities, read("personalities.yml"));
+    }
 }

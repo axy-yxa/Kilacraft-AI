@@ -70,6 +70,10 @@ public final class ConfigSchemaMigration {
     static Outcome prepare(ClassLoader loader, Path dataFolder, String pluginVersion, List<ConfigRebuilder.Contribution> contributions) {
         ConfigSchemaMarker.Marker marker = ConfigSchemaMarker.read(dataFolder);
         if (marker == null) {
+            if (Files.isRegularFile(dataFolder.resolve(ConfigSchemaMarker.FILE_NAME))) {
+                // 标记由插件原子写入，正常不会损坏；出现了一般是被手工改过或被外部工具截断
+                PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("配置结构版本标记 {} 无法解析，按不存在处理"), dataFolder.resolve(ConfigSchemaMarker.FILE_NAME));
+            }
             if (!hasFunctionalConfig(dataFolder)) {
                 new FunctionalConfigFiles(loader).generate(dataFolder, LanguageRegistry.current(), true);
                 writeMarker(dataFolder, pluginVersion);
