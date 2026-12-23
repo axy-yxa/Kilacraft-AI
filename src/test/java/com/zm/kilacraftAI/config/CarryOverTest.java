@@ -209,6 +209,20 @@ class CarryOverTest {
     }
 
     @Test
+    @DisplayName("同一结构内重新生成（旧文件已是当前布局）：逃生路径新旧同名，连接设置照常从归档带回，其余值等于出厂值时原样写回")
+    void sameLayoutRegenerationCarriesConnectionSettings() throws IOException {
+        change(archive, "llm.yml", "llm", "api_key", "api_key: \"sk-regenerated\"");
+        change(archive, "database.yml", "mysql", "password", "password: \"pw-regenerated\"");
+
+        List<String> notes = new CarryOver(getClass().getClassLoader()).apply(ConfigSchemaMarker.CURRENT_SCHEMA, archive, staging);
+
+        assertEquals("sk-regenerated", config(staging, "llm.yml").getString("llm.api_key"));
+        assertEquals("pw-regenerated", config(staging, "database.yml").getString("mysql.password"));
+        assertEquals("deepseek-flash", config(staging, "llm.yml").getString("llm.model"), "未改动的连接字段原样写回，不被别的默认值替换");
+        assertTrue(String.join("\n", notes).contains("已自动保留"), String.join("\n", notes));
+    }
+
+    @Test
     @DisplayName("空串不覆盖新默认；数字 0 与布尔 false 照常带回；列表整体替换；改名条目把旧路径的值写进新路径；目标路径不存在或类型不兼容时跳过")
     void emptyValuesAreSkippedAndZeroAndFalseAreKept() throws IOException {
         change(archive, "llm.yml", "llm", "api_key", "api_key: \"\"");

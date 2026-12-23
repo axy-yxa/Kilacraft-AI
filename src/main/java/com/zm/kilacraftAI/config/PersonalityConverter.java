@@ -51,6 +51,10 @@ final class PersonalityConverter implements ConfigRebuilder.Contribution {
 
     @Override
     public List<String> apply(int fromSchema, Path archive, Path staging) throws IOException {
+        if (fromSchema >= ConfigSchemaMarker.OVERLAY_SCHEMA) {
+            // 2.x 的平铺格式只存在于更早的布局；之后数据目录里的 personalities.yml 已是稀疏覆盖，重新生成功能配置时原样保留
+            return List.of();
+        }
         String language = ConfigRebuilder.oldLanguage(archive);
         String legacyFile = LanguageRegistry.defaultCode().equals(language) ? RESOURCE_PATH : "personalities_" + language + ".yml";
         Path legacy = archive.resolve(legacyFile);

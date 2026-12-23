@@ -38,7 +38,8 @@ final class CarryOver implements ConfigRebuilder.Contribution {
 
     @Override
     public List<String> apply(int fromSchema, Path archive, Path staging) throws IOException {
-        List<CarryOverSpec.Entry> entries = CarryOverSpec.chain(loader, fromSchema, ConfigSchemaMarker.CURRENT_SCHEMA);
+        // 旧文件已是当前布局（同一结构内重新生成）时没有跨版本步骤可复合，逃生路径新旧同名
+        List<CarryOverSpec.Entry> entries = fromSchema == ConfigSchemaMarker.CURRENT_SCHEMA ? CarryOverSpec.currentLayout(loader) : CarryOverSpec.chain(loader, fromSchema, ConfigSchemaMarker.CURRENT_SCHEMA);
         if (entries == null) {
             PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("缺少 schema v{} 到 v{} 的逃生配置步骤，未做回填"), fromSchema, ConfigSchemaMarker.CURRENT_SCHEMA);
             return List.of();

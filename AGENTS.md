@@ -93,6 +93,7 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 - **两个版本号各管各的**：数据目录的 `config-schema-version`（`ConfigSchemaMarker`，管生成配置文件树的结构）与数据库的 `kca_schema_version` 表（`SchemaManager`，管表结构）互不联动——改配置结构只升前者，改表结构只升后者，不要为了「对齐」把两个数字绑在一起。
 - **升 `ConfigSchemaMarker.CURRENT_SCHEMA` 必须同时提供 `config-schema/migrations/<from>-to-<to>.yml` 逃生规格**（`CarryOverSpec`，只写路径不写值）；缺某一步时跨版本升级不做回填、只告警。规格里只放连接与密钥类字段，默认值会演进的字段不要放——非空旧值会被无条件带回，把旧默认固定住。
 - **升级流程的顺序是不变量**（`ConfigRebuilder`）：旧值一律从归档读取而不是从活跃目录读取 → staging 生成并校验通过 → 才清除活跃的生成类文件 → 移入 → 标记最后写。不要改成边读边写或先删后建；中途崩溃靠重建日志续做，续做时 staging 一律从归档重新生成。
+- **清除范围由旧 schema 决定**：`ConfigSchemaMarker.OVERLAY_SCHEMA` 之前，`language` / `intent_prompts` / `personalities` 与内置 `skills/**` 在数据目录里是插件落盘的整份副本，升级时归档后清除；从该版本起这些路径上只会有服主手写的稀疏覆盖，重新生成功能配置时不动。标记缺失时按功能配置有没有内嵌的旧版译文字段区分两者（`ConfigRebuilder.isLegacyLayout`），不要改成按文件名、条数或体积猜。
 - **归档放 `config-backups/`，不放 `backups/`**：后者归 AI 文件操作备份，`BackupRetentionTask` 按份数与天数清理，放进去的归档第一次清理就会被删到只剩几份。
 
 **第三方与加载顺序**

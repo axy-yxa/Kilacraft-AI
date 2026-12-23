@@ -29,6 +29,12 @@ public final class ConfigSchemaMarker {
     public static final int CURRENT_SCHEMA = 3;
 
     /**
+     * 从该结构版本起，可定制资源（language / intent_prompts / personalities / 技能配置）不再落盘，
+     * 数据目录里这些路径上的文件只会是服主手写的稀疏覆盖；标记缺失时靠功能配置有没有内嵌 {@code _en} 字段区分新旧布局
+     */
+    public static final int OVERLAY_SCHEMA = 3;
+
+    /**
      * 标记文件名（数据目录根）
      */
     public static final String FILE_NAME = "config-schema-version";

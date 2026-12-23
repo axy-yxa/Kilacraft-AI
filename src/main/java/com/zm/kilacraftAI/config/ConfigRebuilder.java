@@ -3,6 +3,7 @@ package com.zm.kilacraftAI.config;
 import com.zm.kilacraftAI.common.util.ConfigResourceUtil;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.i18n.I18nService;
+import com.zm.kilacraftAI.i18n.LanguageProfile;
 import com.zm.kilacraftAI.i18n.LanguageRegistry;
 import org.yaml.snakeyaml.Yaml;
 
@@ -28,6 +29,12 @@ import java.util.stream.Stream;
  *
  * <p>续做由 {@link ConfigRebuildJournal} 驱动：日志在就跳过归档（避免把半完成的新文件当成旧版本再归档一次、
  * 挤掉有效的旧归档）；日志引用的归档不完整则中止，此时活跃文件未被改动。</p>
+ *
+ * <p>清除与改名的范围取决于旧 schema：{@value ConfigSchemaMarker#OVERLAY_SCHEMA} 之前，{@code language.yml}、
+ * {@code intent_prompts.yml}、{@code personalities.yml} 与 {@code skills/} 下的内置技能配置是插件落盘的整份副本，
+ * 留着会把新默认全部遮蔽，所以连同 {@code i18n/} 与 {@code commands_<语言>.md} 一起清掉；从该版本起，数据目录里
+ * 这些路径上的文件只会是服主手写的稀疏覆盖，属于用户内容，重新生成功能配置时原地保留。
+ * 没有标记时由 {@link #isLegacyLayout} 判断属于哪种：旧版生成的功能配置带内嵌的 {@code _en} 字段。</p>
  *
  * @author Zm_Mmm
  * @since 2026-12-21
@@ -56,12 +63,16 @@ final class ConfigRebuilder {
     }
 
     /**
-     * @param archive              归档目录
-     * @param reusedArchive        是否沿用了上次中断时留下的归档
+     * @param fromSchema          旧 schema 版本；等于当前版本表示同一结构内重新生成功能配置
+     * @param archive             归档目录
+     * @param reusedArchive       是否沿用了上次中断时留下的归档
      * @param removedGeneratedFiles 从活跃目录清除的生成类文件数
-     * @param notes                各回填组件给出的说明行
+     * @param notes               各回填组件给出的说明行
      */
-    record Outcome(Path archive, boolean reusedArchive, int removedGeneratedFiles, List<String> notes) {
+    record Outcome(int fromSchema, Path archive, boolean reusedArchive, int removedGeneratedFiles, List<String> notes) {
+        boolean regenerated() {
+            return fromSchema == ConfigSchemaMarker.CURRENT_SCHEMA;
+        }
     }
 
     private final ClassLoader loader;
@@ -110,15 +121,56 @@ final class ConfigRebuilder {
         verifyStaging(staging);
         ConfigRebuildJournal.write(dataFolder, journal.at(ConfigRebuildJournal.Phase.STAGED));
 
-        int removed = clearGeneratedFiles();
-        renameCommandDocument(archive);
+        boolean legacyLayout = journal.from() < ConfigSchemaMarker.OVERLAY_SCHEMA;
+        int removed = clearGeneratedFiles(legacyLayout);
+        if (legacyLayout) {
+            renameCommandDocument(archive);
+        }
         moveIn(staging);
         ConfigRebuildJournal.write(dataFolder, journal.at(ConfigRebuildJournal.Phase.SWITCHED));
 
         ConfigSchemaMarker.write(dataFolder, new ConfigSchemaMarker.Marker(ConfigSchemaMarker.CURRENT_SCHEMA, pluginVersion, LanguageRegistry.current().code(), OffsetDateTime.now().toString()));
         ConfigRebuildJournal.delete(dataFolder);
         ConfigArchiver.deleteRecursively(staging);
-        return new Outcome(archive, reused, removed, List.copyOf(notes));
+        return new Outcome(journal.from(), archive, reused, removed, List.copyOf(notes));
+    }
+
+    /**
+     * 没有标记时判断数据目录是不是旧版布局：旧版生成的功能配置带内嵌的 {@code _en} 字段（译文写在字段里），
+     * 当前布局的译文都在 JAR 的 catalog 里、文件中不再有。只要有一份功能配置出现这种字段就是旧版安装；
+     * 无法解析的文件跳过，全部文件都解析不了时按当前布局处理（宁可留下一份可疑的覆盖，也不清除可能是服主手写的内容）
+     */
+    static boolean isLegacyLayout(Path dataFolder) {
+        for (String file : FunctionalConfigFiles.FILES) {
+            Path path = dataFolder.resolve(file);
+            if (Files.isRegularFile(path)) {
+                try (InputStream in = Files.newInputStream(path)) {
+                    if (hasInlineLanguageField(new Yaml().load(in))) {
+                        return true;
+                    }
+                } catch (IOException | RuntimeException e) {
+                    PluginLoggerUtil.warn(LOG_MODULE, I18nService.tr("判断配置布局时无法读取 {}，按当前布局处理"), file);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasInlineLanguageField(Object node) {
+        if (node instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (String.valueOf(entry.getKey()).endsWith(LanguageProfile.LEGACY_INLINE_TRANSLATION_SUFFIX) || hasInlineLanguageField(entry.getValue())) {
+                    return true;
+                }
+            }
+        } else if (node instanceof List<?> list) {
+            for (Object item : list) {
+                if (hasInlineLanguageField(item)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -184,12 +236,16 @@ final class ConfigRebuilder {
     }
 
     /**
-     * 按清除规则删除活跃目录里的生成类文件；返回删除的文件数
+     * 按清除规则删除活跃目录里的生成类文件；返回删除的文件数。功能配置总会被新文件替换；
+     * 旧版布局下还要清掉插件落盘的语言类副本、内置技能配置副本与遗留的 {@code i18n/}，当前布局下这些路径是服主的稀疏覆盖，不动
      */
-    int clearGeneratedFiles() throws IOException {
+    int clearGeneratedFiles(boolean legacyLayout) throws IOException {
         int removed = 0;
         for (String file : FunctionalConfigFiles.FILES) {
             removed += Files.deleteIfExists(dataFolder.resolve(file)) ? 1 : 0;
+        }
+        if (!legacyLayout) {
+            return removed;
         }
         try (Stream<Path> top = Files.list(dataFolder)) {
             for (Path file : top.filter(Files::isRegularFile).toList()) {

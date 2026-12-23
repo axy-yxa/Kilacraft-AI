@@ -314,7 +314,9 @@ Data retention days are configurable in `database.yml`, with expired data cleane
 2. the configs are regenerated with the new structure, and connection settings such as the database and API keys are carried over automatically;
 3. the startup notes list which settings, personalities and prompts were preserved.
 
-Any change not listed in the startup notes can be copied back from the archive to the same location in the data folder. A crash halfway through needs no attention — the next start resumes from the archive. **Forced regeneration**: delete `config-schema-version` and restart; the plugin runs the upgrade flow again (archive → rebuild → carry over connection settings).
+Any change not listed in the startup notes can be copied back from the archive to the same location in the data folder. A crash halfway through needs no attention — the next start resumes from the archive.
+
+**Forced regeneration**: to replace the 8 functional configs with a fresh set of defaults, delete `config-schema-version` and restart. The plugin first archives the data folder, then regenerates those 8 files in the language of the package and carries the database and API key settings back; the sparse overlays you wrote yourself (`language.yml`, `personalities.yml`, files under `skills/`) and `commands/commands.md` stay as they are. It is the same flow as the upgrade above — the plugin tells an old install from a regeneration of a current one by whether the config files still carry the old inline English translation fields.
 
 **What the four places are for**:
 

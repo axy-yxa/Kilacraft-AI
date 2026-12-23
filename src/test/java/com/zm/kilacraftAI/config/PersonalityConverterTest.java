@@ -266,6 +266,17 @@ class PersonalityConverterTest {
     }
 
     @Test
+    @DisplayName("文件已经是当前布局（数据目录里的 personalities.yml 是稀疏覆盖）：不做转换，也不往 staging 写文件")
+    void currentLayoutIsNotConverted() throws IOException {
+        install(FILE, fixture(FILE));
+
+        List<String> notes = new PersonalityConverter(LOADER).apply(ConfigSchemaMarker.OVERLAY_SCHEMA, archive, staging);
+
+        assertTrue(notes.isEmpty(), String.join("\n", notes));
+        assertNull(converted());
+    }
+
+    @Test
     @DisplayName("旧文件缺失、为空或无法解析时不生成文件，也不抛异常；英文服没有 personalities_en.yml 时不读中文文件")
     void missingOrBrokenLegacyFileProducesNothing() throws IOException {
         assertTrue(new PersonalityConverter(LOADER).apply(2, archive, staging).isEmpty());

@@ -32,6 +32,12 @@ public record LanguageProfile(String code, boolean sourceLanguage, Supplier<Text
     public static final String SOURCE_VOCABULARY_PREFIX = "internal/vocabulary/";
 
     /**
+     * 配置结构版本 3 之前，功能配置把英文译文写在带这个后缀的字段里。现在不再有这种字段，
+     * 它只用来认出旧版生成的功能配置（配置升级据此区分新旧布局），不得用来读取任何配置
+     */
+    public static final String LEGACY_INLINE_TRANSLATION_SUFFIX = "_en";
+
+    /**
      * 更新检查与官方公告的发布源
      */
     public enum UpdateSource {

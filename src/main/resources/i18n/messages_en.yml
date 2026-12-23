@@ -182,6 +182,13 @@ messages:
   "旧配置已归档到: {}": "The previous config was archived at: {}"
   "（沿用上次中断时留下的归档，未重新备份）": "(the archive left by the interrupted previous run was reused, nothing was backed up again)"
   "归档是升级前配置的完整副本；下面没有列出的修改，需要从归档复制回数据目录的同一位置": "The archive is a complete copy of the config before the upgrade; any change not listed below must be copied from there back to the same location in the data folder"
+  "判断配置布局时无法读取 {}，按当前布局处理": "Could not read {} while detecting the config layout, assuming the current layout"
+  "数据目录没有 {}，功能配置带内嵌语言字段：按旧版安装升级": "{} is missing from the data folder and the config files still carry inline language fields: upgrading an old install"
+  "数据目录没有 {}，功能配置已是当前布局：重新生成功能配置，稀疏覆盖不动": "{} is missing from the data folder and the config files already use the current layout: regenerating the config files, sparse overlays left untouched"
+  "功能配置已重新生成（结构版本 v{}）：原文件归档在 {}": "Config files regenerated (schema v{}): the previous files are archived at {}"
+  "==================== Kilacraft-AI 配置重新生成 ====================": "==================== Kilacraft-AI config regeneration ===================="
+  "本次只重新生成了功能配置；数据目录里的稀疏覆盖（language.yml、personalities.yml、skills/ 下自写的文件）与 commands.md 未改动": "Only the config files were regenerated; the sparse overlays in the data folder (language.yml, personalities.yml, files you wrote under skills/) and commands.md were left untouched"
+  "原功能配置已归档到: {}": "The previous config files were archived at: {}"
 
   # ==================== CarryOverSpec / CarryOver ====================
   "逃生配置规格 {} 不是映射，未做回填": "Carry-over spec {} is not a mapping, nothing was carried over"

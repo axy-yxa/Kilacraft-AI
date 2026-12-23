@@ -533,4 +533,71 @@ class ConfigSchemaMigrationTest {
         assertTrue(Files.isRegularFile(outcome.archive().resolve("personalities_en.yml")), "归档里有旧文件");
         assertTrue(String.join("\n", outcome.notes()).contains("自定义人格 1 个（Fox）"));
     }
+
+    @Test
+    @DisplayName("同结构强制重新生成（服主删掉标记）：功能配置按安装包语言重新生成并回填连接设置；稀疏覆盖、技能覆盖与 commands.md 自定义段原样保留")
+    void forcedRegenerationKeepsSparseOverlays() throws IOException {
+        assertFalse(prepare("zh").upgraded());
+        write("llm.yml", read("llm.yml").replaceAll("(?m)^(\\s*)api_key:.*$", "$1api_key: \"sk-keep-me\"") + "owner_note: 服主自己加的键\n");
+        String personalities = "personalities:\n  狐狸:\n    name: 狐狸\n    prompt: |\n      你是一只狐狸。\n";
+        String language = "commands:\n  reload-success: \"§a自定义文案\"\n";
+        String skill = "hints:\n  - 自定义提示\n";
+        write("personalities.yml", personalities);
+        write("language.yml", language);
+        write("skills/bukkit/BukkitStatsSkill.yml", skill);
+        write("commands/commands.md", fixture("commands/commands.md") + CUSTOM_COMMAND);
+        Files.delete(dataFolder.resolve(ConfigSchemaMarker.FILE_NAME));
+
+        ConfigSchemaMigration.Outcome outcome = prepare("zh", new CarryOver(getClass().getClassLoader()));
+
+        assertTrue(outcome.upgraded());
+        assertTrue(outcome.regenerated());
+        assertTrue(outcome.archive().getFileName().toString().startsWith("v3-to-v3-"), outcome.archive().toString());
+        assertFalse(read("llm.yml").contains("owner_note"), "功能配置按出厂结构重新生成");
+        assertEquals("sk-keep-me", YamlConfiguration.loadConfiguration(dataFolder.resolve("llm.yml").toFile()).getString("llm.api_key"), "连接设置从归档回填");
+        assertEquals(personalities, read("personalities.yml"), "人格稀疏覆盖不动，也不被当成 2.x 文件转换");
+        assertEquals(language, read("language.yml"));
+        assertEquals(skill, read("skills/bukkit/BukkitStatsSkill.yml"));
+        assertTrue(read("commands/commands.md").contains("## home"), "命令文档自定义段保留");
+        assertEquals(ConfigSchemaMarker.CURRENT_SCHEMA, ConfigSchemaMarker.read(dataFolder).schema());
+        assertEquals("zh", ConfigSchemaMarker.read(dataFolder).language());
+        assertFalse(Files.exists(ConfigRebuildJournal.file(dataFolder)));
+        assertEquals(1, archives().size());
+    }
+
+    @Test
+    @DisplayName("没有标记时按功能配置有没有内嵌 _en 字段区分布局：旧版安装照常清除语言类副本；功能配置读不出来的按当前布局处理，不清除")
+    void markerLessTreeIsClassifiedByInlineLanguageFields() throws IOException {
+        copy("config.yml");
+        write("language.yml", "commands:\n  reload-success: 旧版生成的整份副本\n");
+
+        ConfigSchemaMigration.Outcome legacy = prepare("zh");
+
+        assertTrue(legacy.upgraded());
+        assertFalse(legacy.regenerated());
+        assertTrue(legacy.archive().getFileName().toString().startsWith("v2-to-v3-"), legacy.archive().toString());
+        assertFalse(Files.exists(dataFolder.resolve("language.yml")), "旧版生成的语言副本被清除");
+
+        write("language.yml", "commands:\n  reload-success: \"§a自定义文案\"\n");
+        write("llm.yml", "llm: [unclosed");
+        Files.delete(dataFolder.resolve(ConfigSchemaMarker.FILE_NAME));
+
+        ConfigSchemaMigration.Outcome regenerated = prepare("zh");
+
+        assertTrue(regenerated.upgraded());
+        assertTrue(regenerated.regenerated());
+        assertEquals("commands:\n  reload-success: \"§a自定义文案\"\n", read("language.yml"), "损坏的功能配置不改变布局判断，稀疏覆盖保留");
+        assertEquals("your-api-key", YamlConfiguration.loadConfiguration(dataFolder.resolve("llm.yml").toFile()).getString("llm.api_key"), "损坏的文件被重新生成");
+    }
+
+    @Test
+    @DisplayName("布局判断：功能配置全部无法解析时按当前布局处理")
+    void unreadableFunctionalConfigsAreNotTakenForALegacyLayout() throws IOException {
+        write("web.yml", "web: [unclosed");
+
+        assertFalse(ConfigRebuilder.isLegacyLayout(dataFolder));
+
+        copy("config.yml");
+        assertTrue(ConfigRebuilder.isLegacyLayout(dataFolder), "config.yml 带 thinking_message_en 之类的内嵌字段");
+    }
 }

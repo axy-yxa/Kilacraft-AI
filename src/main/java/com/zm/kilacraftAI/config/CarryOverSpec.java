@@ -72,6 +72,15 @@ final class CarryOverSpec {
     }
 
     /**
+     * 文件已经是当前布局时（同一结构内重新生成功能配置）的逃生清单：到当前版本为止的复合表，旧路径与新路径同名。
+     * 缺少任一步规格时同样返回 {@code null}
+     */
+    static List<Entry> currentLayout(ClassLoader loader) {
+        List<Entry> chain = chain(loader, ConfigRebuilder.LEGACY_SCHEMA, ConfigSchemaMarker.CURRENT_SCHEMA);
+        return chain == null ? null : chain.stream().map(entry -> new Entry(entry.file(), entry.currentPath(), entry.currentPath())).toList();
+    }
+
+    /**
      * 一步规格的条目（不复合）；文件不存在、无法解析或不合法时告警并返回 {@code null}
      */
     static List<Entry> step(ClassLoader loader, int from, int to) {
