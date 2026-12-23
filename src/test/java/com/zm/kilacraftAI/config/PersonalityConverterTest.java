@@ -7,23 +7,30 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.Yaml;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link PersonalityConverter} 的转换规则：未改动的内置人格丢弃、改过的内置人格写成 id 下的 prompt、自定义人格以原名作 id、
- * {@code common_prompt} 不同才保留；比较只看内容，不看换行风格与首尾空白；英文服只读 {@code personalities_en.yml}；
- * 产物能被 3.0.0 的合并链正确读回；旧文件缺失、为空或损坏时不生成文件。
+ * {@code common_prompt} 不同才保留；比较只看内容，不看换行风格与首尾空白；各发行版出厂过的文本（含遗留的 {@code {player}} 写法）
+ * 视为未改动；英文服只读 {@code personalities_en.yml}；产物能被 3.0.0 的合并链正确读回；
+ * 旧文件缺失、为空或损坏时不生成文件。
  *
  * @author Zm_Mmm
  * @since 2026-12-21
@@ -31,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PersonalityConverterTest {
 
     private static final Path FIXTURES = Path.of("src/test/resources/fixtures/v2.3.0");
+    private static final Path RELEASED = Path.of("src/test/resources/fixtures");
+    private static final Path MIGRATIONS = Path.of("src/main/resources/config-schema/migrations");
     private static final ClassLoader LOADER = PersonalityConverterTest.class.getClassLoader();
     private static final String FILE = "personalities.yml";
 
@@ -151,9 +160,76 @@ class PersonalityConverterTest {
         assertEquals("Fox", mergedValue("personalities", "Fox", "name"));
         assertEquals("You are a fox living in the taiga.", String.valueOf(mergedValue("personalities", "Fox", "prompt")).strip());
         assertEquals("Librarian", mergedValue("personalities", "librarian", "name"), "内置人格的显示名来自英文 catalog");
-        // 2.3.0 出厂的英文内置提示词带 {player}，与 3.0.0 的文本不同，按「改过」折算成 id 下的 prompt
-        assertTrue(String.valueOf(mergedValue("personalities", "strict_teacher", "prompt")).contains("{player}"));
-        assertTrue(report.contains("Strict Teacher"), report);
+        // 2.x 出厂的英文内置提示词带 {player}（提示词静态化时英文文件没有同步删除）：这是出厂文本而不是服主的修改，不保留
+        String teacher = String.valueOf(mergedValue("personalities", "strict_teacher", "prompt"));
+        assertFalse(teacher.contains("{player}"), "出厂的旧写法不该被保留: " + teacher);
+        assertEquals("You are a strict Minecraft teacher, teaching the player.", teacher.strip().lines().toList().get(0), "使用 JAR 内置文本");
+        assertFalse(report.contains("Strict Teacher"), "出厂文本不该出现在保留清单里: " + report);
+    }
+
+    @Test
+    @DisplayName("v2.1.x 及更早的中文服：出厂文本带 {player}，没改过的内置人格同样丢弃，不生成文件")
+    void releasedChineseDefaultsWithPlaceholderAreDropped() throws IOException {
+        install(FILE, Files.readString(Path.of("src/test/resources/fixtures/v2.1.3/personalities.yml"), StandardCharsets.UTF_8));
+
+        List<String> notes = new PersonalityConverter(LOADER).apply(2, archive, staging);
+
+        assertTrue(notes.isEmpty(), String.join("\n", notes));
+        assertNull(converted());
+        assertEquals("你是玩家的忠实冒险伙伴，性格开朗幽默。", String.valueOf(mergedValue("personalities", "adventure_partner", "prompt")).strip().lines().toList().get(0), "使用 JAR 内置文本");
+    }
+
+    @Test
+    @DisplayName("服主在出厂文本基础上改过的内置提示词：按原文保留成 id 下的 prompt，残留的 {player} 也原样保留")
+    void modifiedLegacyPromptIsKeptVerbatim() throws IOException {
+        install("personalities_en.yml", fixture("personalities_en.yml").replace("Focus on teaching game mechanics, redstone circuits, and building techniques.", "Focus on redstone only."));
+        language("en");
+        LanguageRegistry.configure("en");
+
+        List<String> notes = new PersonalityConverter(LOADER).apply(2, archive, staging);
+
+        assertTrue(String.join("\n", notes).contains("改过的内置人格提示词已保留：Strict Teacher"), String.join("\n", notes));
+        assertEquals("You are a strict Minecraft teacher, teaching player {player}.\nYou have high expectations for students, speak concisely and directly, but patiently answer questions.\nFocus on redstone only.", String.valueOf(mergedValue("personalities", "strict_teacher", "prompt")).strip());
+        assertEquals("You are a knowledgeable librarian, providing knowledge services to the adventurer.", String.valueOf(mergedValue("personalities", "librarian", "prompt")).strip().lines().toList().get(0), "没改的条目仍走 JAR");
+    }
+
+    @Test
+    @DisplayName("旧出厂文本表：每条都真实发行过（与发行版文件里的同一个人格逐字相同）、都与当前文本不同、人格 id 都是当前内置")
+    void supersededDefaultsMatchReleasedFiles() throws IOException {
+        Map<String, Map<String, List<String>>> table = new Yaml().load(Files.newInputStream(MIGRATIONS.resolve("2-to-3-personalities.yml")));
+        Map<String, String> released = Map.of("zh", Files.readString(RELEASED.resolve("v2.1.3/personalities.yml"), StandardCharsets.UTF_8), "en", Files.readString(RELEASED.resolve("v2.3.0/personalities_en.yml"), StandardCharsets.UTF_8));
+
+        assertEquals(Set.of("zh", "en"), table.keySet());
+        for (String language : List.of("zh", "en")) {
+            Map<?, ?> personalities = (Map<?, ?>) ConfigResourceUtil.loadShippedMap(LOADER, language, FILE).get("personalities");
+            Map<String, Object> releasedFile = new Yaml().load(released.get(language));
+            for (Map.Entry<String, List<String>> byId : table.get(language).entrySet()) {
+                Map<?, ?> fields = (Map<?, ?>) personalities.get(byId.getKey());
+                assertNotNull(fields, language + "." + byId.getKey() + " 不是当前内置人格");
+                assertEquals(1, byId.getValue().size(), language + "." + byId.getKey() + " 只列一段出厂文本");
+                String legacy = byId.getValue().get(0).strip();
+                assertNotEquals(String.valueOf(fields.get("prompt")).strip(), legacy, language + "." + byId.getKey() + " 与当前文本相同，是多余条目");
+                assertEquals(legacy, String.valueOf(releasedFile.get(String.valueOf(fields.get("name")))).strip(), language + "." + byId.getKey() + " 与发行版文件不一致");
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("旧出厂文本表不合法：告警后只按当前文本比较，升级照常完成")
+    void invalidSupersededDefaultsFallBackToCurrentText() throws IOException {
+        language("en");
+        install("personalities_en.yml", fixture("personalities_en.yml"));
+        LanguageRegistry.configure("en");
+        ClassLoader broken = new ClassLoader(LOADER) {
+            @Override
+            public InputStream getResourceAsStream(String name) {
+                return name.endsWith("-personalities.yml") ? new ByteArrayInputStream("en:\n  strict_teacher: 不是列表\n".getBytes(StandardCharsets.UTF_8)) : super.getResourceAsStream(name);
+            }
+        };
+
+        List<String> notes = new PersonalityConverter(broken).apply(2, archive, staging);
+
+        assertTrue(String.join("\n", notes).contains("Strict Teacher"), "表不可用时退回只按当前文本比较: " + notes);
     }
 
     @Test

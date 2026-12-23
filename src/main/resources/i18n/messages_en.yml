@@ -205,6 +205,7 @@ messages:
   "人格配置已折算为 personalities.yml：自定义人格 {} 个（{}）": "Personalities were converted into personalities.yml: {} custom personality(ies) ({})"
   "改过的内置人格提示词已保留：{}（删除 personalities.yml 里的对应条目即改用新版）": "Modified built-in personality prompts were kept: {} (delete the corresponding entries in personalities.yml to switch to the new version)"
   "改过的 common_prompt 已保留": "The modified common_prompt was kept"
+  "旧人格出厂文本 {} 不合法，只按当前文本比较: {}": "Legacy personality defaults {} are invalid, comparing against the current text only: {}"
 
   # ==================== YamlOverlayWriter ====================
   "基线 YAML 无法解析": "Cannot parse the baseline YAML"
