@@ -327,7 +327,7 @@ public final class DoctorCommand {
             var pcm = plugin.getPersonalitiesConfigManager();
             PluginLoggerUtil.info("自检", "知识库：{} | Embedding：{} | 人格：{}套", cm.isKnowledgeEnabled(), cm.isEmbeddingEnabled(), pcm != null ? pcm.getAllPersonalities().size() : 0);
             PluginLoggerUtil.info("自检", "Agent：{} | 画像分析：{}", cm.isAgentEnabled(), cm.isProfileInjectionEnabled());
-            PluginLoggerUtil.info("自检", "命令技能：{} | 待确认续体：{} | 玩家隔离：{}", plugin.getSkillManager() != null && plugin.getSkillManager().getSkill("command") != null ? "已启用" : "未注册", cm.isPendingResumeEnabled(), cm.isSecurityPlayerIsolationEnabled());
+            PluginLoggerUtil.info("自检", "命令技能：{} | 待确认续体：{} | 玩家隔离：{}", plugin.getSkillManager() != null && plugin.getSkillManager().getSkill("command") != null ? I18nService.tr("已启用") : I18nService.tr("未注册"), cm.isPendingResumeEnabled(), cm.isSecurityPlayerIsolationEnabled());
         }
         DatabaseManager db = plugin.getDatabaseManager();
         PluginLoggerUtil.info("自检", "数据库类型：{}", (db != null && db.getConfig() != null) ? db.getConfig().getType() : "?");
