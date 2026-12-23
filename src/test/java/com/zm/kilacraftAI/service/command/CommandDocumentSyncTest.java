@@ -331,6 +331,109 @@ class CommandDocumentSyncTest {
     }
 
     @Test
+    @DisplayName("跨语言且标题带不同语言的参数占位符：旧内置段整体替换，不产生双语条目叠加")
+    void languageSwitchWithLocalizedPlaceholdersDoesNotDuplicate() throws Exception {
+        String zhTemplate = """
+                # 命令知识库模板头
+
+                # ============ 以下为 Kilacraft-AI 插件内置命令 ============
+                ## kila reload
+                说明: 重载全部配置
+
+                ## kila session switch <序号>
+                说明: 切换会话
+
+                ## kila language export <范围>
+                说明: 导出语言
+
+                # ============ 以上为内置命令，以下请自行补充 ============
+                """;
+        String enDeployed = """
+                # Command knowledge base
+
+                # ============ Kilacraft-AI Built-in Commands ============
+                ## kila reload
+                description: Reload everything
+
+                ## kila session switch <index>
+                description: Switch session
+
+                ## kila language export <scope>
+                description: Export language
+
+                # ============ Add your commands below ============
+                ## home
+                description: Go home
+                """;
+        Path file = writeDeployed(enDeployed);
+        CommandDocumentSync.sync(file, zhTemplate);
+
+        String merged = readNorm(file);
+        assertTrue(merged.startsWith("# 命令知识库模板头"), "内置段整体换成新语言模板");
+        assertFalse(merged.contains("<index>") || merged.contains("Switch session"), "旧语言内置条目不再残留");
+        assertEquals(1, merged.split("## kila session switch <序号>", -1).length - 1, "参数占位符不同的同名条目只出现一次");
+        assertEquals(3, merged.split("## kila ", -1).length - 1, "内置条目无重复叠加");
+        assertTrue(merged.contains("## home") && merged.contains("Go home"), "自定义段逐字保留");
+        assertTrue(readNorm(tempDir.resolve("commands.md.bak")).contains("<index>"), "旧文件已备份");
+    }
+
+    @Test
+    @DisplayName("旧版本部署文件含已移除的内置命令且跨语言：旧内置段整体清除，自定义段保留")
+    void oldVersionCrossLanguageDropsRemovedBuiltIns() throws Exception {
+        String oldDeployed = """
+                # 命令知识库模板头
+
+                # ============ 以下为 Kilacraft-AI 插件内置命令 ============
+                ## kila clear
+                说明: 清除对话历史
+
+                ## kila clear <玩家名>
+                说明: 清除指定玩家历史
+
+                ## kila reload
+                说明: 重载全部配置
+
+                # ============ 以上为内置命令，以下请自行补充 ============
+                ## home
+                说明: 回到已设置的家
+                """;
+        Path file = writeDeployed(oldDeployed);
+        CommandDocumentSync.sync(file, ENGLISH_TEMPLATE);
+
+        String merged = readNorm(file);
+        assertTrue(merged.startsWith("# Command knowledge base"), "换成英文模板");
+        assertFalse(merged.contains("kila clear") || merged.contains("说明: 重载全部配置"), "旧版本已移除的内置条目一并清除");
+        assertTrue(merged.contains("## kila reload") && merged.contains("Reload everything"), "内置条目为新语言模板");
+        assertTrue(merged.contains("## home") && merged.contains("回到已设置的家"), "自定义段保留");
+        assertEquals(3, merged.split("## ", -1).length - 1, "仅剩模板内置条目与自定义条目");
+    }
+
+    @Test
+    @DisplayName("内置模板 en→zh→en 往返：每次切换条数稳定，无双语内置条目叠加")
+    void shippedTemplatesRoundTripAcrossLanguages() throws Exception {
+        String zhTemplate = shipped("commands/commands.md");
+        String enTemplate = shipped("i18n/en/commands.md");
+        String custom = """
+                ## home
+                说明: 回到已设置的家
+                """;
+        Path file = writeDeployed(enTemplate + custom);
+        int builtInCount = (int) zhTemplate.lines().filter(line -> line.startsWith("## ")).count();
+
+        CommandDocumentSync.sync(file, zhTemplate);
+        String toZh = readNorm(file);
+        assertEquals(builtInCount + 1, toZh.lines().filter(line -> line.startsWith("## ")).count(), "en→zh 后条数 = 中文模板内置数 + 自定义");
+        assertFalse(toZh.contains("Add your commands below"), "英文旧内置段被整体替换");
+        assertTrue(toZh.contains("## home"), "自定义段保留");
+
+        CommandDocumentSync.sync(file, enTemplate);
+        String backToEn = readNorm(file);
+        assertEquals(builtInCount + 1, backToEn.lines().filter(line -> line.startsWith("## ")).count(), "zh→en 后条数稳定");
+        assertFalse(backToEn.contains("以上为内置命令"), "中文旧内置段被整体替换");
+        assertTrue(backToEn.contains("## home"), "自定义段持续保留");
+    }
+
+    @Test
     @DisplayName("锚点之前塞私有条目：被内置段权威清除（仅存于备份）")
     void contentBeforeAnchorTreatedAsBuiltIn() throws Exception {
         String hostile = OLD_DEPLOYED.replace("# ============ 以下为 Kilacraft-AI 插件内置命令 ============",

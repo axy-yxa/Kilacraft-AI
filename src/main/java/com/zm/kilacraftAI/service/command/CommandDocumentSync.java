@@ -206,15 +206,22 @@ public final class CommandDocumentSync {
     }
 
     /**
-     * 精确锚点失配时的回退位置。切过语言后分隔行措辞不同，无法逐字匹配：取「第一条模板里没有的条目」之前的
-     * 最后一个分隔样式行——自定义段里服主自己画的分隔线排在它之后，不会被误当成分界；没有这样的条目时取最后一个分隔样式行。
+     * 精确锚点失配时的回退位置。切过语言或跨版本升级后，分隔行措辞与内置条目标题都可能不同：
+     * 取「第一条不属于内置段的条目」之前的最后一个分隔样式行——自定义段里服主自己画的分隔线排在它之后，
+     * 不会被误当成分界；没有这样的条目时取最后一个分隔样式行。
+     *
+     * <p>内置条目的判定不依赖完整标题逐字相等：模板里不同语言的参数占位符不同（如 {@code <序号>} 与
+     * {@code <index>}），且旧版本部署文件可能带着已移除的内置命令。占位符归一后比较，或标题首词与模板
+     * 内置命令同根（如 {@code kila}）的条目都视为内置段。</p>
      */
     private static int fallbackAnchorIndex(List<String> deployedLines, List<String> templateLines) {
         Set<String> builtInTitles = new HashSet<>();
+        Set<String> builtInRoots = new HashSet<>();
         for (String line : templateLines) {
             String title = titleOf(line);
             if (title != null) {
-                builtInTitles.add(title);
+                builtInTitles.add(normalizeTitle(title));
+                builtInRoots.add(commandRoot(title));
             }
         }
         int lastSeparator = -1;
@@ -223,11 +230,23 @@ public final class CommandDocumentSync {
                 lastSeparator = i;
             }
             String title = titleOf(deployedLines.get(i));
-            if (title != null && !builtInTitles.contains(title)) {
+            if (title != null && !builtInTitles.contains(normalizeTitle(title)) && !builtInRoots.contains(commandRoot(title))) {
                 return lastSeparator;
             }
         }
         return lastSeparator;
+    }
+
+    private static String commandRoot(String title) {
+        int space = title.indexOf(' ');
+        return space < 0 ? title : title.substring(0, space);
+    }
+
+    /**
+     * 归一参数占位符：{@code <序号>}/{@code <index>}、{@code [页码]}/{@code [page]} 都收敛为 {@code *}。
+     */
+    private static String normalizeTitle(String title) {
+        return title.replaceAll("[<\\[][^<>\\[\\]]*[>\\]]", "*");
     }
 
     private static boolean isSeparatorLine(String line) {
