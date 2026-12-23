@@ -77,6 +77,8 @@ class CarryOverSpecTest {
             assertFalse(entry.originalPath().contains("language"), "settings.language 不得进入逃生清单: " + entry.originalPath());
         }
         assertEquals(CarryOverSpec.step(LOADER, 2, 3), CarryOverSpec.chain(LOADER, 2, 3), "单步链就是规格本身");
+        assertTrue(CarryOverSpec.step(LOADER, 2, 3).contains(new CarryOverSpec.Entry("database.yml", "group.server_id", "group.server_id")),
+                "群组服子服标识必须随升级保留");
         assertEquals(CarryOverSpec.step(LOADER, 2, 3), CarryOverSpec.currentLayout(LOADER), "同结构清单：没有改名时新旧路径同名，条目与规格一致");
         assertEquals("config-schema/migrations/2-to-3.yml", CarryOverSpec.resource(2, 3));
     }

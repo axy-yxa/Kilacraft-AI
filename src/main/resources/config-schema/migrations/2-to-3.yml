@@ -18,6 +18,7 @@ carry:
       - mysql.database
       - mysql.username
       - mysql.password
+      - group.server_id
       - pool.maximum_pool_size
       - pool.minimum_idle
       - pool.connection_timeout
