@@ -83,23 +83,23 @@ class ConversationSessionDaoTest {
         addMessage(s2, 5000);
         addMessage(otherPlayer, 900);
 
-        List<ConversationSessionDao.SessionEntry> list = dao.listSessions(conn, "u1", 0, 30);
+        List<ConversationSessionDao.SessionEntry> list = dao.listSessions(conn, "u1", "", 0, 30);
         assertEquals(2, list.size(), "空会话与他人会话不应出现");
         assertEquals(s2, list.get(0).id(), "按 last_message_at 倒序");
         assertEquals(s1, list.get(1).id());
 
         // 分页
-        assertEquals(1, dao.listSessions(conn, "u1", 1, 1).size());
-        assertTrue(dao.listSessions(conn, "u1", 2, 1).isEmpty(), "越界页返回空");
+        assertEquals(1, dao.listSessions(conn, "u1", "", 1, 1).size());
+        assertTrue(dao.listSessions(conn, "u1", "", 2, 1).isEmpty(), "越界页返回空");
     }
 
     @Test
     @DisplayName("isOwnedBy：归属校验（他人/不存在均为 false）")
     void ownershipCheck() throws SQLException {
         long id = dao.insert(conn, "u1", "会话", 1000, 1000, "");
-        assertTrue(dao.isOwnedBy(conn, id, "u1"));
-        assertFalse(dao.isOwnedBy(conn, id, "u2"), "他人会话应拒绝");
-        assertFalse(dao.isOwnedBy(conn, 99999L, "u1"), "不存在的会话返回 false");
+        assertTrue(dao.isOwnedBy(conn, id, "u1", ""));
+        assertFalse(dao.isOwnedBy(conn, id, "u2", ""), "他人会话应拒绝");
+        assertFalse(dao.isOwnedBy(conn, 99999L, "u1", ""), "不存在的会话返回 false");
     }
 
     @Test

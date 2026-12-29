@@ -89,8 +89,10 @@ public class OfflineEventAggregator {
 
         FoliaCompat.getIOPool().submit(() -> {
             try (Connection conn = databaseManager.getConnection()) {
+                // 玩家事件按子服隔离：只汇总本服写入的行（server_id 为空时不过滤）
+                String serverId = databaseManager.getConfig().getServerId();
                 // 玩家自己的离线事件
-                List<ServerEvent> ownEvents = serverEventDao.loadEventsAfter(conn, playerUuid, afterTime, maxOwnEvents);
+                List<ServerEvent> ownEvents = serverEventDao.loadEventsAfter(conn, playerUuid, afterTime, serverId, maxOwnEvents);
 
                 // 好友离线期间的动态
                 // 先加载社交关系
@@ -99,16 +101,16 @@ public class OfflineEventAggregator {
                 for (SocialRelation r : relations) {
                     friendUuids.add(r.targetUuid());
                 }
-                List<ServerEvent> friendEvents = friendUuids.isEmpty() ? Collections.emptyList() : serverEventDao.loadEventsForPlayers(conn, friendUuids, afterTime, maxFriendEvents);
+                List<ServerEvent> friendEvents = friendUuids.isEmpty() ? Collections.emptyList() : serverEventDao.loadEventsForPlayers(conn, friendUuids, afterTime, serverId, maxFriendEvents);
 
                 // 上次游玩亮点：仅保留 HIGHLIGHT_EVENT_TYPES 中的事件类型
-                List<ServerEvent> highlights = serverEventDao.loadEventsBetween(conn, playerUuid, lastGreetingTime, afterTime, maxSummaryEvents).stream().filter(e -> HIGHLIGHT_EVENT_TYPES.contains(e.getEventType())).toList();
+                List<ServerEvent> highlights = serverEventDao.loadEventsBetween(conn, playerUuid, lastGreetingTime, afterTime, serverId, maxSummaryEvents).stream().filter(e -> HIGHLIGHT_EVENT_TYPES.contains(e.getEventType())).toList();
 
                 // 离线期间全服热度
                 int globalEventCount = serverEventDao.countGlobalEventsBetween(conn, afterTime, System.currentTimeMillis());
 
                 // 好友离线期间登录次数
-                Map<String, Integer> friendLoginCounts = serverEventDao.countFriendLogins(conn, friendUuids, afterTime);
+                Map<String, Integer> friendLoginCounts = serverEventDao.countFriendLogins(conn, friendUuids, afterTime, serverId);
 
                 // 在线好友（带世界+会话时长） + 离线好友最后在线时间
                 List<FriendStatus> onlineFriends = new ArrayList<>();

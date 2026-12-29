@@ -6,6 +6,7 @@ import com.zm.kilacraftAI.KilacraftAI;
 import com.zm.kilacraftAI.common.util.PluginLoggerUtil;
 import com.zm.kilacraftAI.config.ConfigManager;
 import com.zm.kilacraftAI.db.DatabaseManager;
+import com.zm.kilacraftAI.db.dao.ServerScope;
 import com.zm.kilacraftAI.db.dao.WatermarkDao;
 import com.zm.kilacraftAI.model.profile.SocialGraph;
 
@@ -146,12 +147,15 @@ public class SocialRelationExtractor {
         return sb.toString();
     }
 
+    /**
+     * 读取水位之后的白名单技能日志。水位名带 server_id 后缀、各子服独立推进，所以读取同样只取本服写入的行，
+     * 否则群组服里同一条日志会被每个子服各处理一次，共享的社交关系权重被重复累加。
+     */
     private List<SkillLogEntry> loadRecentSkillLogs(Connection conn, long since) throws SQLException {
-        String sql = "SELECT player_uuid, skill_name, entities FROM " + databaseManager.getTablePrefix() + "skill_log " + "WHERE skill_name IN (" + buildSkillFilter() + ") " + "AND created_at >= ? AND success = true";
-
         List<SkillLogEntry> logs = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(recentSkillLogSql(databaseManager.getTablePrefix(), buildSkillFilter(), serverId))) {
             ps.setLong(1, since);
+            ServerScope.bind(ps, 2, serverId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     logs.add(new SkillLogEntry(rs.getString("player_uuid"), rs.getString("skill_name"), rs.getString("entities")));
@@ -159,6 +163,13 @@ public class SocialRelationExtractor {
             }
         }
         return logs;
+    }
+
+    /**
+     * 水位之后白名单技能日志的查询语句；server_id 非空时追加本服谓词，占位符顺序为 水位、server_id。
+     */
+    static String recentSkillLogSql(String tablePrefix, String skillFilter, String serverId) {
+        return "SELECT player_uuid, skill_name, entities FROM " + tablePrefix + "skill_log WHERE skill_name IN (" + skillFilter + ") AND created_at >= ? AND success = true" + ServerScope.clause("server_id", serverId);
     }
 
     private Map<String, UUID> loadPlayerNameMapping(Connection conn) throws SQLException {

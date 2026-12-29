@@ -84,17 +84,19 @@ public class ServerEventDao {
      * @param conn       数据库连接
      * @param playerUuid 玩家 UUID
      * @param afterTime  起始时间戳（ms）
+     * @param serverId   本服 server_id，非空时只读本服写入的事件
      * @param limit      最大条数
      * @return 事件列表（时间倒序，最新的在前）
      */
-    public List<ServerEvent> loadEventsAfter(Connection conn, UUID playerUuid, long afterTime, int limit) throws SQLException {
-        String sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at > ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ") " + "ORDER BY created_at DESC LIMIT ?";
+    public List<ServerEvent> loadEventsAfter(Connection conn, UUID playerUuid, long afterTime, String serverId, int limit) throws SQLException {
+        String sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at > ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ")" + ServerScope.clause("server_id", serverId) + " ORDER BY created_at DESC LIMIT ?";
 
         List<ServerEvent> events = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid.toString());
             ps.setLong(2, afterTime);
-            ps.setInt(3, limit);
+            int idx = ServerScope.bind(ps, 3, serverId);
+            ps.setInt(idx, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     events.add(mapRow(rs));
@@ -111,28 +113,33 @@ public class ServerEventDao {
      * @param playerUuid 玩家 UUID
      * @param afterTime  起始时间戳（ms，不含此时间点），0 表示不限
      * @param beforeTime 截止时间戳（ms，不含此时间点）
+     * @param serverId   本服 server_id，非空时只读本服写入的事件
      * @param limit      最大条数
      * @return 事件列表（时间倒序，最新的在前）
      */
-    public List<ServerEvent> loadEventsBetween(Connection conn, UUID playerUuid, long afterTime, long beforeTime, int limit) throws SQLException {
+    public List<ServerEvent> loadEventsBetween(Connection conn, UUID playerUuid, long afterTime, long beforeTime, String serverId, int limit) throws SQLException {
+        String scope = ServerScope.clause("server_id", serverId);
         String sql;
         if (afterTime > 0) {
-            sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at > ? AND created_at < ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ") " + "ORDER BY created_at DESC LIMIT ?";
+            sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at > ? AND created_at < ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ")" + scope + " ORDER BY created_at DESC LIMIT ?";
         } else {
-            sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at < ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ") " + "ORDER BY created_at DESC LIMIT ?";
+            sql = "SELECT * FROM " + tablePrefix + "server_event " + "WHERE player_uuid = ? AND created_at < ? " + "AND event_type NOT IN (" + lifecycleExcludeFilter + ")" + scope + " ORDER BY created_at DESC LIMIT ?";
         }
 
         List<ServerEvent> events = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid.toString());
+            int idx;
             if (afterTime > 0) {
                 ps.setLong(2, afterTime);
                 ps.setLong(3, beforeTime);
-                ps.setInt(4, limit);
+                idx = 4;
             } else {
                 ps.setLong(2, beforeTime);
-                ps.setInt(3, limit);
+                idx = 3;
             }
+            idx = ServerScope.bind(ps, idx, serverId);
+            ps.setInt(idx, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     events.add(mapRow(rs));
@@ -148,10 +155,11 @@ public class ServerEventDao {
      * @param conn        数据库连接
      * @param playerUuids 目标玩家 UUID 列表（好友）
      * @param afterTime   起始时间戳（ms）
+     * @param serverId    本服 server_id，非空时只读本服写入的事件
      * @param limit       最大条数
      * @return 事件列表（时间倒序，最新的在前，playerName 已填充）
      */
-    public List<ServerEvent> loadEventsForPlayers(Connection conn, List<UUID> playerUuids, long afterTime, int limit) throws SQLException {
+    public List<ServerEvent> loadEventsForPlayers(Connection conn, List<UUID> playerUuids, long afterTime, String serverId, int limit) throws SQLException {
         if (playerUuids == null || playerUuids.isEmpty()) {
             return Collections.emptyList();
         }
@@ -163,7 +171,7 @@ public class ServerEventDao {
         }
 
         // 排除市场事件（隐私）和生命周期事件
-        String sql = "SELECT se.*, pp.name AS player_name FROM " + tablePrefix + "server_event se " + "LEFT JOIN " + tablePrefix + "player_profile pp ON se.player_uuid = pp.uuid " + "WHERE se.player_uuid IN (" + placeholders + ") " + "AND se.created_at > ? " + "AND se.event_type NOT IN (" + playerFacingExcludeFilter + ") " + "ORDER BY se.created_at DESC LIMIT ?";
+        String sql = "SELECT se.*, pp.name AS player_name FROM " + tablePrefix + "server_event se " + "LEFT JOIN " + tablePrefix + "player_profile pp ON se.player_uuid = pp.uuid " + "WHERE se.player_uuid IN (" + placeholders + ") " + "AND se.created_at > ? " + "AND se.event_type NOT IN (" + playerFacingExcludeFilter + ")" + ServerScope.clause("se.server_id", serverId) + " ORDER BY se.created_at DESC LIMIT ?";
 
         List<ServerEvent> events = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -172,6 +180,7 @@ public class ServerEventDao {
                 ps.setString(idx++, uuid.toString());
             }
             ps.setLong(idx++, afterTime);
+            idx = ServerScope.bind(ps, idx, serverId);
             ps.setInt(idx, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -209,19 +218,20 @@ public class ServerEventDao {
      * @param afterTime   起始时间戳（ms）
      * @return Map<玩家名, 登录次数>（按次数降序，LinkedHashMap 保序）
      */
-    public Map<String, Integer> countFriendLogins(Connection conn, List<UUID> friendUuids, long afterTime) throws SQLException {
+    public Map<String, Integer> countFriendLogins(Connection conn, List<UUID> friendUuids, long afterTime, String serverId) throws SQLException {
         if (friendUuids == null || friendUuids.isEmpty()) return Collections.emptyMap();
 
         StringJoiner placeholders = new StringJoiner(",");
         for (int i = 0; i < friendUuids.size(); i++) placeholders.add("?");
 
-        String sql = "SELECT pp.name, COUNT(*) as cnt FROM " + tablePrefix + "server_event se " + "JOIN " + tablePrefix + "player_profile pp ON se.player_uuid = pp.uuid " + "WHERE se.player_uuid IN (" + placeholders + ") " + "AND se.event_type = 'PLAYER_LOGIN' AND se.created_at > ? " + "GROUP BY se.player_uuid, pp.name ORDER BY cnt DESC";
+        String sql = "SELECT pp.name, COUNT(*) as cnt FROM " + tablePrefix + "server_event se " + "JOIN " + tablePrefix + "player_profile pp ON se.player_uuid = pp.uuid " + "WHERE se.player_uuid IN (" + placeholders + ") " + "AND se.event_type = 'PLAYER_LOGIN' AND se.created_at > ?" + ServerScope.clause("se.server_id", serverId) + " GROUP BY se.player_uuid, pp.name ORDER BY cnt DESC";
 
         Map<String, Integer> result = new LinkedHashMap<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             int idx = 1;
             for (UUID uuid : friendUuids) ps.setString(idx++, uuid.toString());
-            ps.setLong(idx, afterTime);
+            ps.setLong(idx++, afterTime);
+            ServerScope.bind(ps, idx, serverId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     result.put(rs.getString("name"), rs.getInt("cnt"));

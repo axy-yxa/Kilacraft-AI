@@ -1090,6 +1090,7 @@ messages:
   "批量写入失败，重试一次: {}": "Batch write failed, retrying once: {}"
   "重试写入仍失败，丢弃 {} 条消息: {}": "Retry write still failed, discarding {} messages: {}"
   "加载历史记录失败，使用空历史: {}": "Failed to load history, using empty history: {}"
+  "历史加载：{} 条（server_id={}）": "History loaded: {} messages (server_id={})"
   "过期清理失败: {}": "Expired cleanup failed: {}"
   "已清理 {} 条过期对话记录（保留天数: {}）": "Cleaned {} expired conversation records (retention days: {})"
   "对话持久化服务已关闭": "Conversation persistence service shut down"

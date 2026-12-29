@@ -236,7 +236,7 @@ public class SchemaManager {
 
         // 会话表（多会话实体；列表按 last_message_at 倒序，EXISTS 过滤空会话）
         try (Statement stmt = conn.createStatement()) {
-            stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "conversation_session (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID / Player UUID'," + "title VARCHAR(64) NOT NULL DEFAULT '' COMMENT '会话标题（首条消息截断） / Session title (truncated first message)'," + "created_at BIGINT NOT NULL COMMENT '创建时间戳ms / Creation timestamp ms'," + "last_message_at BIGINT NOT NULL COMMENT '最近消息时间戳ms / Last message timestamp ms'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID（血缘记录，读取不过滤，与 conversation 一致） / Server ID (lineage only)'" + ")");
+            stmt.execute("CREATE TABLE IF NOT EXISTS " + tablePrefix + "conversation_session (" + "id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '自增主键 / Auto-increment ID'," + "player_uuid VARCHAR(36) NOT NULL COMMENT '玩家UUID / Player UUID'," + "title VARCHAR(64) NOT NULL DEFAULT '' COMMENT '会话标题（首条消息截断） / Session title (truncated first message)'," + "created_at BIGINT NOT NULL COMMENT '创建时间戳ms / Creation timestamp ms'," + "last_message_at BIGINT NOT NULL COMMENT '最近消息时间戳ms / Last message timestamp ms'," + "server_id VARCHAR(64) NOT NULL DEFAULT '' COMMENT '服务器ID（群组服按子服隔离读写）/ Server ID (per sub-server scope)'" + ")");
         }
         createIndex(conn, "idx_session_player_recent", "conversation_session", "player_uuid, last_message_at DESC");
         createIndex(conn, "idx_conv_session", "conversation", "session_id, created_at DESC");

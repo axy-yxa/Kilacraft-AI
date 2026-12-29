@@ -63,18 +63,20 @@ public class ConversationDao {
      * @param playerUuid   玩家 UUID
      * @param personality  人格标识（普通AI为空串）
      * @param sourceFilter 来源过滤（IN 子句值，如 "'chat','command'"）
+     * @param serverId     本服 server_id，非空时只读本服写入的行
      * @param limit        最大加载条数
      * @return 消息列表（时间正序）
      */
-    public Deque<ConversationManager.Message> loadHistory(Connection conn, String playerUuid, String personality, String sourceFilter, int limit) throws SQLException {
+    public Deque<ConversationManager.Message> loadHistory(Connection conn, String playerUuid, String personality, String sourceFilter, String serverId, int limit) throws SQLException {
         // 使用 id 作为二级排序，确保相同时间戳的记录按插入顺序排列
-        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ") " + "ORDER BY created_at DESC, id DESC LIMIT ?";
+        String sql = "SELECT role, content, created_at, trace, elapsed_ms FROM " + tablePrefix + "conversation " + "WHERE player_uuid = ? AND personality = ? AND source IN (" + sourceFilter + ")" + ServerScope.clause("server_id", serverId) + " ORDER BY created_at DESC, id DESC LIMIT ?";
 
         Deque<ConversationManager.Message> messages = new ArrayDeque<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
             ps.setString(2, personality);
-            ps.setInt(3, limit);
+            int idx = ServerScope.bind(ps, 3, serverId);
+            ps.setInt(idx, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 List<ConversationManager.Message> temp = new ArrayList<>();
                 while (rs.next()) {

@@ -40,21 +40,27 @@ mysql:
 # ==================== 群组服配置 / Group Server Configuration ====================
 # 群组服场景下，多个子服共享同一个 MySQL 数据库
 # 每个子服需要配置唯一的 server_id 以区分数据
-# 单机服留空即可（默认值）
-# server_id 仅影响隔离表（conversation / server_event / skill_log）的数据过滤
+# 单机服留空即可（默认值），留空时不做任何过滤
+# server_id 隔离的是 AI 读到的本服数据：会话列表与会话归属、对话上下文、登录问候用到的本人/好友事件、
+# 社交关系提取读取的技能日志、文件版本史（file_revision）
+# 画像分析读取的对话、/kila usage 统计、健康告警与更新提醒的已通知标记仍按全库口径
 # player_profile 和 social_relation 为共享表（无 server_id 字段），天然跨服共享
 # In group server setups, multiple sub-servers share the same MySQL database
 # Each sub-server needs a unique server_id to distinguish data
-# Leave empty for single-server setups (default)
-# server_id only affects data filtering of isolated tables (conversation / server_event / skill_log)
+# Leave empty for single-server setups (default); empty means no filtering
+# server_id scopes what the AI reads from this sub-server: session list and session ownership,
+# conversation context, own/friend events used by the login greeting, skill logs read by social
+# relation extraction, and file revision history (file_revision)
+# Profile analysis reads, /kila usage statistics and health/update notified markers stay database-wide
 # player_profile and social_relation are shared tables (no server_id field), naturally cross-server
 group:
   # 本服唯一标识（群组服中区分不同子服，如 survival / minigame / rpg）
   # 单机服或独立 H2 数据库无需修改
-  # 修改后执行 /kila reload 即时生效（仅影响新写入的数据）
+  # 修改后执行 /kila reload 即时生效（之后的读写都以新值为准，旧值写入的会话不再出现在列表里）
   # Unique identifier for this sub-server (e.g., survival / minigame / rpg)
   # No need to change for single-server or standalone H2 database
-  # Run /kila reload to apply (only affects newly written data)
+  # Run /kila reload to apply; later reads and writes use the new value, and sessions written
+  # under the old value are no longer listed
   server_id: ""
 
 # 连接池配置（HikariCP，自适应策略）

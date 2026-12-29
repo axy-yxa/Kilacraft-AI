@@ -49,14 +49,17 @@ public class ConversationSessionDao {
 
     /**
      * 分页列出玩家的会话（仅含有消息的会话，按最近消息倒序）。
+     *
+     * @param serverId 本服 server_id，非空时只列本服创建的会话
      */
-    public List<SessionEntry> listSessions(Connection conn, String playerUuid, int offset, int limit) throws SQLException {
-        String sql = "SELECT s.id, s.title, s.created_at, s.last_message_at FROM " + tablePrefix + "conversation_session s " + "WHERE s.player_uuid = ? AND EXISTS (SELECT 1 FROM " + tablePrefix + "conversation c WHERE c.session_id = s.id) " + "ORDER BY s.last_message_at DESC, s.id DESC LIMIT ? OFFSET ?";
+    public List<SessionEntry> listSessions(Connection conn, String playerUuid, String serverId, int offset, int limit) throws SQLException {
+        String sql = "SELECT s.id, s.title, s.created_at, s.last_message_at FROM " + tablePrefix + "conversation_session s " + "WHERE s.player_uuid = ?" + ServerScope.clause("s.server_id", serverId) + " AND EXISTS (SELECT 1 FROM " + tablePrefix + "conversation c WHERE c.session_id = s.id) " + "ORDER BY s.last_message_at DESC, s.id DESC LIMIT ? OFFSET ?";
         List<SessionEntry> results = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
-            ps.setInt(2, limit);
-            ps.setInt(3, offset);
+            int idx = ServerScope.bind(ps, 2, serverId);
+            ps.setInt(idx, limit);
+            ps.setInt(idx + 1, offset);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     results.add(new SessionEntry(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getLong(4)));
@@ -69,10 +72,11 @@ public class ConversationSessionDao {
     /**
      * 统计玩家会话总数（仅含有消息的；列表分页总页数）。
      */
-    public int countSessions(Connection conn, String playerUuid) throws SQLException {
-        String sql = "SELECT COUNT(*) FROM " + tablePrefix + "conversation_session s " + "WHERE s.player_uuid = ? AND EXISTS (SELECT 1 FROM " + tablePrefix + "conversation c WHERE c.session_id = s.id)";
+    public int countSessions(Connection conn, String playerUuid, String serverId) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM " + tablePrefix + "conversation_session s " + "WHERE s.player_uuid = ?" + ServerScope.clause("s.server_id", serverId) + " AND EXISTS (SELECT 1 FROM " + tablePrefix + "conversation c WHERE c.session_id = s.id)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, playerUuid);
+            ServerScope.bind(ps, 2, serverId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) return rs.getInt(1);
             }
@@ -104,12 +108,16 @@ public class ConversationSessionDao {
      *
      * <p>归属校验是数据隔离红线：SESSION_SWITCH / USER_INPUT / OPEN_UI 恢复携带的
      * sessionId 必须经此验证，防止伪造他人会话 id 读写他人历史。</p>
+     *
+     * <p>server_id 非空时还要求会话由本服创建：群组服里客户端进程切服后携带的仍是
+     * 上一个子服的会话 id，按不属于本人处理，由调用方回落到新会话。</p>
      */
-    public boolean isOwnedBy(Connection conn, long sessionId, String playerUuid) throws SQLException {
-        String sql = "SELECT 1 FROM " + tablePrefix + "conversation_session WHERE id = ? AND player_uuid = ?";
+    public boolean isOwnedBy(Connection conn, long sessionId, String playerUuid, String serverId) throws SQLException {
+        String sql = "SELECT 1 FROM " + tablePrefix + "conversation_session WHERE id = ? AND player_uuid = ?" + ServerScope.clause("server_id", serverId);
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             ps.setString(2, playerUuid);
+            ServerScope.bind(ps, 3, serverId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next();
             }

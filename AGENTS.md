@@ -86,7 +86,7 @@ mvn -o test -Dtest=<测试类名>         # 只跑某个测试类
 - **软阈值无需「兜底返回 1 条」**（`KnowledgeRetriever.applySoftThreshold`）：数学保证最高分过噪声地板时必返回 ≥1 条。
 - **`DatabaseManager.createProvider` 先 initialize 再发布 volatile**：否则 reload 期间异步刷盘拿到半成品 Provider。
 - **H2/MySQL 双兼容 SQL**：反引号列名、`UPDATE`-first + `INSERT`-fallback（不用 `ON DUPLICATE KEY UPDATE`）、派生表包裹 `LIMIT`、`INFORMATION_SCHEMA` 查索引。改任何 SQL 必须两库都验。
-- **共享表 vs 隔离表 + 水位策略**：`player_profile`/`social_relation` 跨服共享；`conversation`/`server_event`/`skill_log` 按子服隔离。清理/衰减用全局水位，社交提取用带 server_id 的水位。改分布式定时任务前先确认用哪类。
+- **共享表 vs 隔离表 + 水位策略**：`player_profile`/`social_relation` 跨服共享；`conversation`/`conversation_session`/`server_event`/`skill_log`/`file_revision` 按子服隔离——`server_id` 非空时读路径经 `ServerScope` 过滤（会话与对话上下文、问候用的事件、社交提取读的 skill_log、文件版本史），画像分析读取、管理统计与已通知标记读全库。新增隔离表的读路径时先定它属于哪一类。清理/衰减用全局水位，社交提取用带 server_id 的水位。改分布式定时任务前先确认用哪类。
 
 **配置结构版本与升级**
 

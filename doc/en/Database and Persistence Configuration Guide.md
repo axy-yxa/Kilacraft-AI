@@ -216,17 +216,19 @@ Used for distributed mutual exclusion of scheduled tasks (`SELECT FOR UPDATE` ro
 
 ### Table Isolation Strategy
 
-| Table | Strategy | Reason | Has server_id |
+| Table | Strategy | Description | Has server_id |
 |---|:---:|------|:---:|
-| `conversation` | Isolated | Conversation context belongs to sub-server | Yes |
-| `server_event` | Isolated | Events occur on specific sub-server | Yes |
-| `skill_log` | Isolated | Skill execution on specific sub-server | Yes |
+| `conversation` | Isolated | Rows are tagged on write; conversation context reads (session messages, plugin personality history) only return rows written by this sub-server | Yes |
+| `conversation_session` | Isolated | Session list, count and ownership checks only recognize sessions created on this sub-server `v3.0.0` | Yes |
+| `server_event` | Isolated | Own events, friend activity and friend login counts used by the login greeting only return this sub-server's rows | Yes |
+| `skill_log` | Isolated | Social relation extraction only reads logs written by this sub-server (watermark is sharded per sub-server, so relations are not counted repeatedly) | Yes |
+| `file_revision` | Isolated | File paths are relative to each server root; revision history and revert only recognize this sub-server `v3.0.0` | Yes |
 | `player_profile` | Shared | Player profiles accumulate cross-server (no server_id field) | No |
 | `social_relation` | Shared | Social relations are inherently cross-server (no server_id field) | No |
 | `profile_snapshot` | Shared | Same sharing strategy as player_profile `Added in v2.0.2` | No |
 | `watermark` | Global | Distributed mutex locks, distinguished by task name | No |
 
-> **Note**: player_profile, social_relation and profile_snapshot are inherently shared — these tables have no server_id field, so all sub-servers operate on the same data. The watermark table is global, with watermark names based on task type (e.g., `decay_date`, `cleanup_conversation`, `cleanup_events`, `extract_time:server_id`). Watermark names without server_id suffix indicate global single-execution.
+> **Note**: What is isolated is **what the AI reads**, not the whole database. Conversation reads for profile analysis, `/kila usage` and audit statistics, health alert / update reminder notified markers and the global event count stay database-wide — profiles and statistics need to accumulate across sub-servers, and notified markers need network-wide de-duplication. When `server_id` is empty (single server, standalone H2) nothing is filtered. player_profile, social_relation and profile_snapshot are inherently shared — these tables have no server_id field, so all sub-servers operate on the same data. The watermark table is global, with watermark names based on task type (e.g., `decay_date`, `cleanup_conversation`, `cleanup_events`, `extract_time:server_id`). Watermark names without server_id suffix indicate global single-execution.
 
 ### Group Server Setup
 
@@ -234,7 +236,7 @@ Used for distributed mutual exclusion of scheduled tasks (`SELECT FOR UPDATE` ro
 2. Set a unique `group.server_id` for each sub-server (e.g., `survival`, `minigame`, `rpg`)
 3. Run `/kila reload` to apply changes
 
-> **Note**: `server_id` changes only affect newly written data. Existing data is not automatically migrated.
+> **Note**: After `server_id` changes, subsequent reads and writes use the new value. Sessions and history written under the old value are not migrated and no longer appear in this sub-server's session list. Players start a fresh session when moving between sub-servers and do not see sessions from other sub-servers.
 
 ---
 

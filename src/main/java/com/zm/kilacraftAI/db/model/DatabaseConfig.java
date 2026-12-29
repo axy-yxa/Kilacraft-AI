@@ -157,7 +157,9 @@ public class DatabaseConfig {
     /**
      * 本服唯一标识（群组服中区分不同子服，如 survival / minigame / rpg）
      *
-     * <p>单机服或独立 H2 数据库留空即可。server_id 仅影响隔离表的数据过滤和水位标记后缀。</p>
+     * <p>单机服或独立 H2 数据库留空即可。非空时隔离表（conversation / conversation_session /
+     * server_event / skill_log / file_revision）的读路径只取本服写入的行，读取谓词统一经
+     * {@code ServerScope}；水位名带该值后缀。画像分析读取的对话、管理统计与已通知标记不受影响。</p>
      */
     @Builder.Default
     private final String serverId = "";

@@ -333,7 +333,9 @@ public class ConversationPersistenceService {
         // DB 加载量 = maxHistory 条 = maxHistory/2 轮 = 内存容量（maxHistory*2 条）的一半。
         int limit = maxHistory;
         try (Connection conn = databaseManager.getConnection()) {
-            return conversationDao.loadHistory(conn, playerUuid.toString(), personality != null ? personality : "", sourceFilter, limit);
+            Deque<ConversationManager.Message> loaded = conversationDao.loadHistory(conn, playerUuid.toString(), personality != null ? personality : "", sourceFilter, serverId, limit);
+            PluginLoggerUtil.debug("数据库", "历史加载：{} 条（server_id={}）", loaded.size(), serverId.isEmpty() ? I18nService.tr("未配置") : serverId);
+            return loaded;
         }
     }
 
@@ -383,7 +385,7 @@ public class ConversationPersistenceService {
      */
     public boolean isSessionOwnedBy(long sessionId, UUID playerUuid) {
         try (Connection conn = databaseManager.getConnection()) {
-            return sessionDao.isOwnedBy(conn, sessionId, playerUuid.toString());
+            return sessionDao.isOwnedBy(conn, sessionId, playerUuid.toString(), serverId);
         } catch (SQLException e) {
             return false;
         }
@@ -394,7 +396,7 @@ public class ConversationPersistenceService {
      */
     public int countSessions(UUID playerUuid) {
         try (Connection conn = databaseManager.getConnection()) {
-            return sessionDao.countSessions(conn, playerUuid.toString());
+            return sessionDao.countSessions(conn, playerUuid.toString(), serverId);
         } catch (SQLException e) {
             return 0;
         }
@@ -424,7 +426,7 @@ public class ConversationPersistenceService {
 
     public List<ConversationSessionDao.SessionEntry> listSessions(UUID playerUuid, int offset, int limit) {
         try (Connection conn = databaseManager.getConnection()) {
-            return sessionDao.listSessions(conn, playerUuid.toString(), offset, limit);
+            return sessionDao.listSessions(conn, playerUuid.toString(), serverId, offset, limit);
         } catch (SQLException e) {
             PluginLoggerUtil.warn("数据库", "会话列表查询失败: {}", e.getMessage());
             return List.of();
